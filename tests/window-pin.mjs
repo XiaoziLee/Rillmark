@@ -1,0 +1,36 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await q('#view').click();
+  assert.equal(await q('#window-pin').count(),0);
+  await p.addInitScript(()=>{
+    window.messages=[];
+    window.ipc={postMessage:t=>messages.push(JSON.parse(t))};
+  });
+  await p.reload();await p.waitForSelector('body[data-ready]');
+  const send=msg=>p.evaluate(info=>rillNative(info),msg);
+  const pins=()=>p.evaluate(()=>messages.filter(m=>m.op==='windowPin').map(m=>m.active));
+  await send({type:'opened',documentId:21,text:'',name:'稿.md'});
+  await f.fill('窗🌙口');
+  await f.evaluate(t=>t.setSelectionRange(1,3,'backward'));
+  await q('#view').click();await q('#window-pin').click();
+  await send({type:'menu',command:'window-pin'});
+  assert.deepEqual(await pins(),[true]);
+  await send({type:'windowPin',active:true});
+  assert.deepEqual(await f.evaluate(t=>[document.activeElement===t,t.selectionStart,t.selectionEnd,t.selectionDirection]),[true,1,3,'backward']);
+  await send({type:'opened',documentId:22,name:'二.md',text:'新稿'});
+  await q('#view').click();
+  assert.equal(await q('#window-pin').getAttribute('aria-pressed'),'true');
+  await k.press('Escape');
+  await send({type:'fullscreen',active:true});
+  await send({type:'menu',command:'window-pin'});
+  assert.deepEqual(await pins(),[true]);
+  await send({type:'fullscreen',active:false});
+  await send({type:'menu',command:'window-pin'});
+  await send({type:'windowPin',active:false});
+  assert.deepEqual(await pins(),[true,false]);
+  await q('#view').click();
+  assert.equal(await q('#window-pin').getAttribute('aria-pressed'),'false');
+  assert.equal(await p.evaluate(()=>state.text),'新稿');
+});
+console.log('Window pin command, pending request, selection, document switching, fullscreen and release OK');

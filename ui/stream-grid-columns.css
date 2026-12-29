@@ -1,0 +1,10 @@
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy){
+  width:min(400px,90vw);border:1px solid var(--line);border-radius:12px;
+  padding:20px;color:var(--ink);background:var(--paper);font:14px/1.6 var(--text)
+}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy)::backdrop{background:#171a1d55}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy) output{display:block;margin:14px 0;white-space:pre-line}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy) div{display:flex;justify-content:flex-end;gap:10px}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy) button{padding:5px 12px;border:1px solid var(--line)}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy) button:disabled{opacity:.45}
+:is(#stream-grid-columns,#stream-row-confirm,#stream-code-copy) button:focus-visible{outline:2px solid var(--accent)}

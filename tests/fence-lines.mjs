@@ -1,0 +1,47 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+const code='a'.repeat(320)+'\n\n🧪\nlet x = 3;\n';
+const source='~~~rust\n'+code+'~~~\n\n~~~\nplain\n~~~';
+await test(async(p,k,f,q)=>{
+  const load=()=>p.evaluate(text=>loadFile({name:'lines.md',text}),source);
+  await load();
+  const numbers=q('.fence-gutter'),switches=q('.fence-lines');
+  assert.equal(await numbers.count(),0);
+  await switches.first().click();
+  assert.deepEqual(await numbers.allTextContents(),['1\n2\n3\n4','1']);
+  assert.equal(await q('pre code').first().textContent(),code);
+  assert.equal(await switches.last().getAttribute('aria-pressed'),'true');
+  const dimensions=await q('.code').first().evaluate(el=>{
+    const gutter=el.querySelector('.fence-gutter'),pre=el.querySelector('pre');
+    const start=gutter.getBoundingClientRect();
+    pre.scrollLeft=300;
+    const after=gutter.getBoundingClientRect();
+    const code=pre.querySelector('code').getClientRects()[0];
+    return [start.left===after.left,after.right<=pre.getBoundingClientRect().left,pre.scrollLeft,
+      Math.abs(code.top-start.top)<8,getComputedStyle(gutter).lineHeight===getComputedStyle(pre).lineHeight];
+  });
+  assert.deepEqual(dimensions,[true,true,300,true,true]);
+  assert.ok(await p.evaluate(text=>!dirty&&serialized()===text&&document.documentElement.scrollWidth<=innerWidth,source));
+  await q('.syntax-keyword').click();
+  await f.evaluate(el=>el.setSelectionRange(el.value.indexOf('let'),el.value.indexOf('let')+3));
+  assert.equal(await numbers.first().textContent(),'\n1\n2\n3\n4');
+  await switches.first().click();
+  assert.equal(await numbers.count(),0);
+  assert.equal(await f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'let');
+  await switches.first().click();
+  assert.ok(await f.evaluate(el=>el.scrollWidth>el.clientWidth&&document.activeElement===el));
+  await k.insertText('let\ntest');
+  assert.equal(await numbers.first().textContent(),'\n1\n2\n3\n4\n5');
+  await k.press('Control+z');
+  assert.ok(await p.evaluate(text=>!dirty&&serialized()===text,source));
+  await p.reload();await q('body[data-ready]').waitFor();await load();
+  assert.equal(await numbers.count(),2);
+  await p.emulateMedia({media:'print'});
+  assert.equal(await numbers.first().isVisible(),false);
+  assert.equal(await switches.first().isVisible(),false);
+  await p.emulateMedia({media:'screen'});
+  await k.press('Control+/');
+  assert.equal(await f.inputValue(),source);
+  assert.equal(await numbers.count(),0);
+},{width:360,height:690});
+console.log('Line numbers match physical lines, exclude markers, preserve text and stay outside scrolling code');

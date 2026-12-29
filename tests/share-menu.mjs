@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.outbox=[];window.ipc={postMessage:m=>outbox.push(JSON.parse(m))}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const message=o=>p.evaluate(o=>rillNative(o),o);
+  const command=name=>message({type:'menu',command:'share-'+name});
+  const requests=()=>p.evaluate(()=>outbox.filter(m=>m.op==='share'));
+  await command('file');await command('selection');
+  assert.deepEqual(await requests(),[]);
+  await message({type:'opened',name:'私人文件名.md',text:'正文',documentId:83});
+  await command('file');
+  const file={op:'share',kind:'file',documentId:83};
+  assert.deepEqual(await requests(),[file]);
+  await q('#source').click();
+  await f.fill('左侧 只分享🌐 右侧');
+  await f.evaluate(el=>el.setSelectionRange(3,8));
+  await command('file');
+  assert.deepEqual(await requests(),[file]);
+  await command('selection');
+  assert.deepEqual(await requests(),[file,{op:'share',kind:'selection',documentId:83,text:'只分享🌐'}]);
+  await message({type:'shareError',message:'文件已改变'});
+  assert.equal(await q('#toast').textContent(),'文件已改变');
+  assert.equal(await f.inputValue(),'左侧 只分享🌐 右侧');
+  assert.equal(await p.evaluate(()=>dirty),true);
+});

@@ -1,0 +1,48 @@
+import {test} from './browser.mjs';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const file={name:'图 A.png',mimeType:'image/png',buffer:await readFile('docs/media/Rillmark.png')};
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.jobs=[];
+    window.ipc={postMessage:raw=>{
+      const msg=JSON.parse(raw);
+      if(['copyImage','uploadImage','save','saveAs'].includes(msg.op))jobs.push(msg.op);
+    }};
+    localStorage.setItem('rillmark.images.autoCopy','1');
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  const open=info=>p.evaluate(info=>rillNative({type:'opened',name:'未命名.md',documentId:8,text:'',...info}),info);
+  const insert=files=>q('#image-files').setInputFiles(files);
+  const modal=q('#image-embed-once');
+  const inspect=()=>p.evaluate(()=>[state.text,jobs,copyOnInsert]);
+  await open({});
+  await insert(file);
+  await modal.waitFor();await k.press('Escape');await modal.waitFor({state:'detached'});
+  assert.deepEqual(await inspect(),['',[],true]);
+  await insert([file,file]);
+  assert.match(await modal.textContent(),/2 张图片/);
+  await modal.locator('button').last().click();
+  await p.waitForFunction(()=>document.querySelectorAll('#paper img').length===2);
+  const ref='![图 A](data:image/png;base64,'+file.buffer.toString('base64')+')';
+  assert.deepEqual(await inspect(),[ref+'\n\n'+ref,[],true]);
+  await k.press('Control+z');
+  assert.deepEqual(await inspect(),['',[],true]);
+  await open({text:'保留',size:6,imported:true});
+  await insert(file);await modal.waitFor();
+  await open({text:'换稿',size:6});
+  await modal.waitFor({state:'detached'});
+  assert.deepEqual(await inspect(),['换稿',[],true]);
+  await open({text:'恢复',size:6,recovered:true});
+  await insert(file);await modal.waitFor();await modal.locator('button').first().click();
+  assert.deepEqual(await inspect(),['恢复',[],true]);
+  await open({});
+  await insert({...file,buffer:Buffer.alloc(1024*1024+1)});
+  assert.match(await q('#toast').textContent(),/先保存/);
+  assert.equal(await modal.count(),0);
+  await open({size:0});
+  await insert(file);await p.waitForFunction(()=>jobs.length);
+  assert.deepEqual(await inspect(),['',['copyImage'],true]);
+  assert.equal(await modal.count(),0);
+});
+console.log('Unsaved, recovered and imported drafts offer one-time embedding, keep copy settings and respect cancel, undo and document changes');

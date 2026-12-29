@@ -1,0 +1,9 @@
+#view-panel #autosave-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+#view-panel #autosave-options button[aria-pressed=true]{background:var(--wash);color:var(--accent)}
+#view-panel #autosave-options span{line-height:1.5;white-space:normal}
+#view-panel #autosave-large{grid-column:1/-1;white-space:normal}
+#view-panel #autosave-large::before{content:'✓';width:12px}
+#view-panel #autosave-large:disabled+#autosave-large-note{display:none}
+@media(max-width:252px){
+  #view-panel #autosave-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -1,0 +1,14 @@
+#view-panel #check-grammar{grid-column:1/-1}
+#mac-grammar[open]{display:grid;gap:10px;width:min(460px,94vw);max-height:90vh;
+  overflow:auto;padding:20px;font:14px/1.55 var(--text);overflow-wrap:anywhere}
+#mac-grammar p{white-space:pre-wrap;background:var(--wash);color:inherit;padding:10px;margin:0;border-radius:6px}
+#mac-grammar mark,#mac-grammar :is(#grammar-apply:enabled,[aria-pressed=true]){background:var(--accent);color:var(--paper)}
+#mac-grammar :is(small,output){color:var(--muted);font-size:12px}
+#mac-grammar section div{padding:8px 0;border-top:1px solid var(--line)}
+#mac-grammar section :is(b,small){display:block;margin-bottom:6px}
+#mac-grammar footer{display:flex;justify-content:flex-end;flex-wrap:wrap}
+#mac-grammar button{padding:6px 12px;background:var(--tint);max-width:100%;
+  white-space:normal;overflow-wrap:anywhere;margin:2px}
+#mac-grammar button:hover:enabled{background:var(--wash)}
+#mac-grammar select{background:var(--paper);color:inherit;font:inherit;padding:5px;min-width:96px;
+  border:1px solid var(--line);border-radius:5px}

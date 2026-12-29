@@ -1,0 +1,10 @@
+#chapter-picker{width:min(480px,94vw);padding:20px}
+#chapter-picker form{display:grid;gap:12px;font:14px/1.55 var(--text)}
+#chapter-picker :is(select,input){width:100%;min-width:0;background:var(--paper);color:var(--ink);font:inherit;padding:6px 8px;border-radius:6px;border:1px solid var(--line)}
+#chapter-picker select{height:clamp(80px,32vh,240px);padding:3px}
+#chapter-picker option{padding:4px 6px;overflow:hidden;text-overflow:ellipsis}
+#chapter-picker small{color:var(--muted)}
+#chapter-picker output,#stream-print-progress strong{overflow-wrap:anywhere}
+#chapter-picker div{display:flex;justify-content:end;gap:10px}
+#chapter-picker button{padding:6px 14px}
+#chapter-picker [type=submit]{background:var(--accent);color:var(--paper)}

@@ -1,0 +1,8 @@
+#view-panel #spelling-options {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center}
+#view-panel #spell-toggle::before {content:'✓';width:12px}
+#spell-language {
+  min-width:0;max-width:100%;padding:4px;border:1px solid var(--line);border-radius:6px;
+  font:13px var(--text);background:var(--paper);color:var(--ink);outline-color:var(--accent)
+}
+#spell-language:disabled {color:var(--muted)}
+#view-panel #spell-note {line-height:1.5;padding-top:3px}

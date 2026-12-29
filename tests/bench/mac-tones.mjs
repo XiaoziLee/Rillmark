@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from '../browser.mjs';
+const name='四级灰度.md';
+const text=readFileSync('docs/'+name,'utf8');
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
+  await p.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await p.reload();await q('body[data-ready]').waitFor();
+  await p.evaluate(({name,text})=>rillNative({type:'opened',name,text,documentId:34}),{name,text});
+  const math=q('#paper math[display=block]');
+  assert.equal(await math.count(),2);
+  assert.equal(await math.first().locator('.rm-cases mtr').count(),4);
+  // The numbering table contains the two matrices and a separate tag cell.
+  assert.equal(await math.last().locator('.rm-display-body mtable').count(),2);
+  assert.equal(await math.last().locator(':scope > mtable > mtr > mtd:last-child mtext').textContent(),'(2)');
+  await p.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame)});
+  assert.ok(await math.evaluateAll(ms=>ms.every(m=>m.scrollWidth<=m.clientWidth+1)));
+  await p.screenshot({path:'test-results/mac-tones.png',animations:'disabled'});
+  await math.first().click();
+  await q('.mac-equation').waitFor();
+  const at=await f.evaluate(el=>{const i=el.value.indexOf('170');el.setSelectionRange(i,i+3);return i});
+  assert.ok(at>0);
+  await k.insertText('180');
+  await p.waitForFunction(()=>document.querySelector('.equation-preview .rm-cases')?.textContent.includes('180'));
+  assert.equal(await p.evaluate(()=>serialized()),text.replace('170','180'));
+  await k.press('Meta+z');
+  await p.waitForFunction(()=>document.querySelector('.equation-preview .rm-cases')?.textContent.includes('170'));
+  await k.press('Escape');
+  assert.deepEqual(await p.evaluate(()=>[serialized(),dirty]),[text,false]);
+},{width:940,height:850});
+console.log('Four-tone sample: display, live case editing, exact undo and unchanged adjacent matrices');

@@ -1,0 +1,8 @@
+#code-options{width:min(368px,100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:20px}
+#code-options form{display:grid;gap:14px;min-width:0}
+#code-options h3{font:600 16px var(--text);color:var(--ink)}
+#code-options label{display:grid;grid-template-columns:68px minmax(0,1fr);gap:8px;align-items:center}
+#code-options select{height:31px;min-width:0;font:13px var(--text);padding:4px 6px;border-radius:6px;background:var(--tint);color:var(--ink);border:1px solid var(--line)}
+#code-options p{margin:0;font-size:13px;line-height:1.6;color:var(--muted)}
+#code-options form>div{display:flex;justify-content:flex-end;gap:8px}
+#code-options button[type=submit]{background:var(--wash);color:var(--accent);padding:5px 14px}

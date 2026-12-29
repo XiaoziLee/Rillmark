@@ -1,0 +1,47 @@
+[package]
+name = "rillmark-native"
+version = "0.33.8"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[workspace]
+
+[dependencies]
+base64 = "0.22"
+dirs = "7"
+lopdf = { version = "=0.48.0", default-features = false }
+memchr = "2"
+percent-encoding = "2"
+png = "=0.18.1"
+quick-xml = "=0.41.0"
+regex = "1"
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tao = "0.38"
+tempfile = "3"
+unicode-segmentation = "1.14"
+wry = "0.58"
+url = "2.5"
+zip = { version = "=4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "0.22"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSDocumentController", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSWindow", "NSWindowTabGroup", "NSView", "NSMenu", "NSMenuItem", "NSSharingService", "NSApplication", "NSSpellChecker"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSData", "NSURL", "NSError", "NSSpellServer", "NSValue", "NSString", "NSArray", "NSGeometry", "NSFileManager", "NSError", "NSEnumerator", "NSRange", "NSObjCRuntime"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["fs", "process"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "=0.22.11"
+
+[target.'cfg(windows)'.dependencies]
+windows-core = "=0.62.2"
+windows = { version = "=0.62.2", features = [
+    "Win32_System_Com_StructuredStorage", "Win32_System_Variant",
+    "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_EnhancedStorage"
+] }
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_Threading", "Win32_System_IO", "Win32_System_WindowsProgramming", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

@@ -1,0 +1,15 @@
+#view-panel #spell-word {grid-column:1/-1}
+#mac-spelling[open] {display:grid;gap:12px;width:min(392px,94vw);max-height:90vh;
+  overflow:auto;padding:20px;font:14px/1.55 var(--text)}
+#mac-spelling :is(strong,mark) {font-size:17px}
+#mac-spelling mark {background:var(--wash);color:var(--accent);padding:4px 8px;
+  border-radius:5px;overflow-wrap:anywhere}
+#mac-spelling :is(small,output) {font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#mac-spelling :is(section,div,footer) {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#mac-spelling :empty {display:none}
+#mac-spelling footer {justify-content:flex-end}
+#mac-spelling select {flex:1;font:inherit;background:var(--paper);color:inherit;
+  border:1px solid var(--line);border-radius:5px;padding:5px;min-width:90px}
+#mac-spelling button {padding:6px 12px;max-width:100%;overflow-wrap:anywhere;white-space:normal;background:var(--tint)}
+#mac-spelling button:hover:enabled {background:var(--wash)}
+#mac-spelling :is([aria-pressed=true],#mac-apply:enabled) {background:var(--accent);color:var(--paper)}

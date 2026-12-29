@@ -1,0 +1,8 @@
+#mac-file-info{width:min(400px,94vw);font:13px/1.5 var(--text);padding:20px 24px}
+#mac-file-info h2{font-size:14px;border:0;color:var(--muted)}
+#mac-file-info h3{font-size:18px;overflow-wrap:anywhere;margin-top:8px}
+#mac-file-info dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;padding:15px 0;border-block:1px solid var(--line)}
+#mac-file-info dt{color:var(--muted)}
+#mac-file-info dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#mac-file-info footer{border:0;padding:0}
+#mac-file-info button:last-child{background:var(--accent);color:var(--paper);min-width:70px}

@@ -1,0 +1,33 @@
+.block.editing:has(>.equation){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));container-type:inline-size;
+  border:1px solid var(--line);border-radius:8px;background:var(--tint);overflow:visible
+}
+.equation-tools{
+  grid-column:1/-1;display:flex;align-items:center;gap:6px;color:var(--muted);
+  padding:4px 6px 4px 14px;border-bottom:1px solid var(--line);border-radius:7px 7px 0 0;
+  background:var(--paper);font:13px var(--text);cursor:default;user-select:none
+}
+.equation-tools strong{font:600 13px var(--mono);letter-spacing:.03em}
+.equation-done{margin-left:auto;color:var(--accent)}
+.block.editing:has(>.equation)>textarea{
+  min-width:0;min-height:92px;align-self:start;padding:11px 14px;font:15px/1.65 var(--mono);
+  background:transparent;overflow-wrap:anywhere
+}
+.equation{
+  display:grid;grid-template-columns:minmax(0,1fr);align-items:center;min-height:74px;
+  background:var(--paper);border-left:1px solid var(--line);border-radius:0 0 7px;cursor:default
+}
+.equation-preview{overflow:auto;text-align:center;color:var(--muted);padding:12px}
+.equation-preview:not(:has(math)){font:14px/1.5 var(--text)}
+.equation-preview math[display=block]{margin:0;color:var(--ink)}
+@container (max-width:620px){
+  .block.editing:has(>.equation)>textarea,.equation{grid-column:1/-1}
+  .equation{border-left:0;border-top:1px solid var(--line);border-radius:0 0 7px 7px}
+}
+.math-error{white-space:pre-wrap;color:var(--muted)}
+.tex-issue{display:block;margin:auto;max-width:100%;font:13px/1.5 var(--text);color:var(--accent);
+  white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.tex-issue:hover,.tex-issue:focus-visible{text-decoration:underline}
+.tex-retained{display:block;font:12px/1.5 var(--text);color:var(--muted)}
+#equation-tags{color:var(--muted);border:0;background:var(--paper);font:13px var(--text);padding:4px 3px;cursor:pointer;flex:none}
+#equation-tags:hover{color:var(--ink);background-color:var(--tint)}

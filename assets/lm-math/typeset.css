@@ -1,0 +1,1241 @@
+/*
+ Latin Modern Math 1.959. Copyright 2012–2014 B. Jackowski, P. Strzelczyk and P. Pianowski.
+ Rillmark embeds the unchanged OpenType tables in a lossless WOFF container.
+ Full original release: https://mirrors.ctan.org/fonts/lm-math.zip
+ https://ctan.org/pkg/lm-math
+__LICENSE__*/
+@font-face {
+  font-family:"Latin Modern Math";
+  src:url("data:font/woff;base64,__WOFF__") format("woff");
+  font-style:normal;
+  font-weight:400;
+  font-display:swap;
+}
+math {
+  font-family:"Latin Modern Math","STIX Two Math","Cambria Math",math;
+  font-size:1.06em;
+  font-weight:normal;
+  font-style:normal;
+  line-height:normal;
+  letter-spacing:normal;
+  word-spacing:normal;
+  font-synthesis:none;
+  vertical-align:baseline;
+}
+math[display=block] {
+  font-size:1.2em;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:.16em 0;
+  margin:.75em 0;
+  break-inside:avoid;
+}
+math mtext {font-family:inherit}
+/* A smashed argument still paints ink outside its metrics. The surrounding
+   Markdown block is already horizontally scrollable. */
+math[display=block]:has(.rm-smash) {overflow:visible}
+/* The editor removes margins of the first and last child. Preserve paint
+   room on the suppressed side, outside the actual math layout. */
+math[display=block]:has(.rm-smash[height]) {padding-top:.95em;margin-top:0}
+math[display=block]:has(.rm-smash[depth]) {padding-bottom:.95em;margin-bottom:0}
+math[display=block]:has(> .rm-smash:only-child) {padding-block:1.5em;margin-block:0}
+/* A zero-height/width mpadded is allowed to paint outside its box.
+   WebKit can cull the whole subtree unless the child has independent
+   positioning. Preserve both the exact zero and the unshifted origin. */
+math :is(.rm-smash,.rm-mathrlap) > mrow {position:relative}
+/* Gecko honors the MathML width-relative lspace. Other engines center
+   or right-align the natural-width inner row with a CSS translation. */
+@supports not (-moz-appearance:none) {
+  math .rm-mathclap > mrow {transform:translateX(-50%)}
+  math .rm-mathllap > mrow {transform:translateX(-100%)}
+}
+/* WebKit can cache a transform against the fallback font's advance.
+   One style recalculation after insertion refreshes that reference box.
+   Both endpoints are identical. There is no interpolated movement. */
+@supports (font:-apple-system-body) {
+  @keyframes rm-overlap-bounds {from,to {transform-box:fill-box}}
+  math :is(.rm-mathclap,.rm-mathllap) > mrow {animation:rm-overlap-bounds 80ms}
+}
+math mtext a[data-equation] {color:inherit;text-decoration:none}
+/* Firefox may break a row at every operator and never expose the end
+   through MathML scrolling. Let the containing HTML box carry overflow
+   there, as it already does for WebKit's intrinsically wide math boxes. */
+@media screen {
+  @supports (-moz-appearance:none) {
+    :is(.math,.equation-preview):has(> math[display=block]) {overflow-x:auto}
+    :is(.math,.equation-preview) > math[display=block] {width:max-content;min-width:100%}
+  }
+}
+/* TeX's short bar has 0.361em of ink, not a full-width overline.
+   A spacing macron's ascender is already built into its outline. Use
+   the actual ink box above a measured base, with the font's slant. */
+@supports (font:-apple-system-body) and selector(mover:has(> mrow)) {
+  /* Fixed accents carry most of a Latin Modern ascender below the ink.
+     WebKit stacks that box above the base. Subtract it from layout and
+     move the original operator by about one TeX x-height. Symmetric
+     margins leave the advance to the nucleus, including narrow letters. */
+  math mover.rm-fixed-mark > mo {
+    margin-inline:-.25em;margin-top:-.483em;
+    /* Give rasterized caps one extra clear row at reading sizes. */
+    --rm-clearance:clamp(0px, 2.5px - .06em, 1px);
+    transform:translate(calc(var(--rm-skew) * 1em / 36 + var(--rm-mark-shift,0em)),calc(.405em - var(--rm-clearance)));
+  }
+  math mover.rm-mark-vec > mo {margin-inline:-.5135em;--rm-mark-shift:.1em}
+  math mover.rm-mark-check > mo {margin-top:-.545em}
+  math mover:has(> .rm-macron) {position:relative}
+  math .rm-bar-italic {margin-right:var(--rm-ic)}
+  math .rm-macron > mo {position:absolute;opacity:0;pointer-events:none}
+  math .rm-macron > mtext {
+    display:block;position:absolute;top:-.022em;
+    left:calc(50% - .1805em + var(--rm-skew)*1em/36);
+    width:.361em;height:.031em;box-sizing:border-box;
+    border-top:.031em solid currentColor;background-color:currentColor;pointer-events:none;
+  }
+}
+/* WebKit lacks horizontal variants for tilde and caron. Shape a border in
+   currentColor so the mark also prints when background printing is off.
+   Plain MathML keeps its real operator and a narrow spacing fallback. */
+@supports (clip-path:polygon(0 0,100% 0,50% 100%)) and selector(mover:has(> mrow)) {
+  math :is(mover,munder):has(> .rm-wide) {position:relative}
+  math .rm-wide > mo {position:absolute;opacity:0;pointer-events:none}
+  math mrow:first-child:has(> mo) + .rm-wide {padding-top:.04em}
+  math .rm-wide > mtext {
+    display:block;position:absolute;left:0;top:.02em;width:100%;height:.245em;
+    box-sizing:border-box;border-top:.245em solid currentColor;pointer-events:none;
+    clip-path:polygon(0 0,50% 70%,100% 0,100% 21%,50% 100%,0 21%);
+  }
+  math munder > .rm-wide > mtext {top:auto;bottom:.02em}
+  math .rm-wave > mtext {
+    clip-path:polygon(0 58%,6% 36%,12% 20%,18% 12%,24% 8%,30% 8%,36% 12%,42% 21%,
+      58% 54%,64% 62%,70% 66%,76% 66%,82% 62%,88% 54%,94% 39%,100% 17%,100% 42%,
+      94% 64%,88% 80%,82% 88%,76% 92%,70% 92%,64% 88%,58% 79%,42% 46%,36% 38%,
+      30% 34%,24% 34%,18% 38%,12% 46%,6% 61%,0 83%);
+  }
+  /* Computer Modern's display tilde has five optical widths, from 5/9
+     to 21/9 em in steps of 4/9. Use the largest that fits the base.
+     Without CSS round(), still cap and center long accents. */
+  math mover > .rm-wave {
+    --wave-outline:polygon(0 79%,9% 54%,18% 30%,25% 14%,31% 4%,36% 0,40% 2%,44% 10%,47% 23%,
+      53% 56%,56% 69%,60% 77%,64% 79%,69% 75%,75% 65%,82% 49%,91% 25%,100% 0,100% 21%,
+      91% 46%,82% 70%,75% 86%,69% 96%,64% 100%,60% 98%,56% 90%,53% 77%,47% 44%,44% 31%,
+      40% 23%,36% 21%,31% 25%,25% 35%,18% 51%,9% 75%,0 100%);
+  }
+  math mover > .rm-wave > mtext {
+    left:max(0%,50% - 1.1665em);max-width:2.333em;clip-path:var(--wave-outline);
+  }
+  @supports (width:round(down,100%,1em)) {
+    math mover > .rm-wave > mtext {
+      --wave-width:clamp(.555em,.555em + round(down,100% - .55em,.4444em),var(--tilde-limit,2.333em));
+      width:var(--wave-width);left:calc((100% - var(--wave-width))/2);
+    }
+  }
+  math mover > :is(mi,mn) + .rm-wave > mtext,
+  math mover > mrow:where(:has(> mi:first-child + mi:last-child)) + .rm-wave > mtext {
+    height:.16em;top:.05em;border-top-width:.16em;
+  }
+  /* TeX italic corrections minus measured Latin Modern Math advances.
+     Gecko already reserves part of the slanted glyph's overhang. */
+  math .rm-kern-R {margin-right:.008em}
+  math .rm-kern-l {margin-right:.02em}
+  math :is(.rm-kern-D,.rm-kern-O,.rm-kern-r,.rm-kern-w) {margin-right:.028em}
+  math .rm-kern-k {margin-right:.031em}
+  math :is(.rm-kern-g,.rm-kern-q,.rm-kern-v,.rm-kern-y) {margin-right:.036em}
+  math .rm-kern-z {margin-right:.044em}
+  math .rm-kern-B {margin-right:.05em}
+  @supports not (-moz-appearance:none) {
+    math .rm-kern-j {margin-right:.057em}
+    math :is(.rm-kern-E,.rm-kern-S) {margin-right:.058em}
+    math :is(.rm-kern-C,.rm-kern-K,.rm-kern-Z) {margin-right:.0715em}
+    math :is(.rm-kern-I,.rm-kern-X,.rm-kern-H) {margin-right:.079em}
+    math .rm-kern-J {margin-right:.096em}
+    math .rm-kern-f {margin-right:.107em}
+    math :is(.rm-kern-M,.rm-kern-N,.rm-kern-U) {margin-right:.109em}
+    math :is(.rm-kern-F,.rm-kern-P,.rm-kern-T,.rm-kern-W) {margin-right:.139em}
+    math :is(.rm-kern-V,.rm-kern-Y) {margin-right:.2225em}
+  }
+  @supports (-moz-appearance:none) {
+    math :is(.rm-kern-J,.rm-kern-T) {margin-right:.018em}
+    math :is(.rm-kern-I,.rm-kern-i) {margin-right:.021em}
+    math :is(.rm-kern-C,.rm-kern-S,.rm-kern-P) {margin-right:.026em}
+    math :is(.rm-kern-E,.rm-kern-q) {margin-right:.03em}
+    math :is(.rm-kern-F,.rm-kern-H,.rm-kern-K,.rm-kern-N,.rm-kern-U,.rm-kern-Z) {margin-right:.0315em}
+    math :is(.rm-kern-M,.rm-kern-V,.rm-kern-W) {margin-right:.035em}
+    math .rm-kern-Y {margin-right:.041em}
+    math .rm-kern-f {margin-right:.045em}
+    math .rm-kern-X {margin-right:.056em}
+    math .rm-kern-j {margin-right:.07em}
+    math .rm-kern-p {margin-right:-.034em}
+  }
+  /* TeX only switches to the 1.889em ink variant at a 2em nucleus. */
+  math mover > .rm-tilde-small {margin-top:-.024em;--tilde-height:.127em;--tilde-limit:1.444em}
+  math mover > .rm-tilde-thin {margin-top:-.051em;--tilde-height:.114em;--tilde-limit:.555em}
+  math mover > .rm-tilde-narrow {--tilde-limit:1em}
+  math mover > .rm-tilde-medium {padding-top:.022em;--tilde-height:.191em}
+  math mover > .rm-tilde-large {padding-top:.079em;--tilde-height:.221em}
+  math mover > .rm-lower-wave {padding-top:.108em}
+  math mover > mrow:first-child + .rm-wide.rm-sum-wave {padding-top:.107em;--tilde-height:.221em}
+  math mover > mrow + :is(.rm-tilde-small,.rm-tilde-medium,.rm-tilde-large,.rm-sum-wave).rm-wave > mtext {
+    top:0;height:var(--tilde-height);border-top-width:var(--tilde-height);background-color:currentColor;
+  }
+  /* A single Computer Modern letter gets the low, 0.114em variant.
+     Paint the whole clipped stroke even when CSS rounds a thin border
+     down to a single pixel. Its border still works in monochrome print. */
+  math mover > .rm-short-wave {margin-top:-.056em}
+  math mover > :is(mi,mn) + .rm-short-wave > mtext {
+    height:.114em;top:0;border-top-width:.114em;background-color:currentColor;
+    clip-path:polygon(0 85%,10% 46%,16% 28%,21% 16%,27% 5%,33% 0,39% 5%,45% 16%,
+      55% 44%,62% 58%,69% 62%,76% 57%,84% 42%,91% 22%,97.5% 0,100% 15%,
+      90% 54%,84% 72%,79% 84%,73% 95%,67% 100%,61% 95%,55% 84%,45% 56%,
+      38% 42%,31% 38%,24% 43%,16% 58%,9% 78%,2.5% 100%);
+  }
+}
+/* A 7pt optical index is slightly wider than a scaled 10pt glyph.
+   Its .1285em raise in MathML corresponds to .097em of the base. */
+math .rm-single-index > msub > mpadded:last-child {font-size:.755em}
+@supports (-webkit-app-region:drag) and (width:round(nearest,1em,1px)) {
+  /* Blink rounds the em used by implicit operator spaces to a CSS
+     pixel. A binary sign takes 4mu per side, a relation 5mu. Use the
+     midpoint for an unmodified infix operator between scripted terms.
+     The correction changes sign at each half-pixel and vanishes at
+     integer math sizes. Explicit operator spacing stays untouched. */
+  math:not([display=block]) > :is(mn,mi) +
+    mo:not([lspace],[rspace],[fence],[stretchy]):has(+ .rm-inline-power + .rm-close-power),
+  math:not([display=block]) > mrow:has(> .rm-function-power) +
+    mo:not([lspace],[rspace],[fence],[stretchy]):has(+ :is(mrow,mn,mi)),
+  math:not([display=block]) > :is(.rm-single-index,.rm-flat-index,.rm-inline-power,.rm-inline-pair) +
+    mo:not([lspace],[rspace],[fence],[stretchy]):has(+ :is(.rm-single-index,.rm-flat-index,.rm-inline-power,.rm-inline-pair)) {
+    margin-inline:calc((1em - round(nearest,1em,1px)) * .25)
+  }
+}
+@supports (-moz-appearance:none) {
+  /* The width inside this msup already contains the italic correction.
+     Gecko inserts a further CSS pixel between the two padded boxes. */
+  math .rm-inline-power > msup > mpadded:last-child,
+  math .rm-function-power > msup > mpadded:last-child,
+  math .rm-close-power > msup > mpadded:last-child,
+  math .rm-log-index > msubsup > mpadded:last-child,
+  math .rm-inline-pair > msubsup > mpadded:last-child,
+  math .rm-fence-power > msup > mpadded:last-child,
+  math .rm-inline-series > :is(munderover,mover) > mpadded:last-child,
+  math .rm-inline-integral > msubsup > mpadded:last-child {transform:translateX(-1px)}
+  /* Gecko selects the actual 7pt optical variant. An n already advances
+     4.943pt here. Add the missing .07pt of lift at that script size. */
+  math .rm-single-index > msub > mpadded:last-child {
+    font-size:calc(.7em + 0px);transform:translateY(-.01em)
+  }
+}
+/* For a lone variable's label TeX drops the subscript by 1.5pt at 10pt.
+   Latin Modern Math's OpenType shift is .247em. Apply the correction in
+   the label's own units, full size for \mbox and 70% for ordinary text. */
+math msub > :is(mi,mn) + mrow[scriptlevel="0"]:has(> mtext:only-child) {
+  position:relative;top:var(--box-shift,-.095em);margin-bottom:var(--box-depth,-.095em);
+}
+math msub > :is(mi,mn) + mtext {
+  position:relative;top:-.135em;margin-bottom:-.135em;
+}
+/* Keep the original 10pt Roman advance for \mbox. Its ascenders
+   already clear the stem with the native OpenType shift. */
+math .rm-box-tall {--box-shift:0;--box-depth:0}
+math .rm-box-depth {--box-depth:-.01em}
+math :is(.rm-box-round,.rm-box-descender) {--box-depth:-.107em}
+@supports (font:-apple-system-body) {
+  /* WebKit rounds the text bounds outwards. A roman curve dipping
+     slightly below the baseline can cost an entire CSS pixel. */
+  math .rm-box-tall {--box-depth:-.01em}
+  math .rm-box-depth {--box-depth:calc(-.008em - .62px)}
+  math .rm-box-round {--box-depth:calc(-.101em - .57px)}
+  math .rm-box-descender {--box-depth:calc(-.102em - .2px)}
+}
+/* Use the CM 7pt optical advance for short Latin text subscripts. An
+   absolute term in calc() lets Gecko resolve the script size
+   instead of inheriting the outer text size on mtext. */
+@supports (-moz-appearance:none) {
+  math msub > :is(mi,mn) + mtext {font-size:calc(.7em + 0px)}
+  /* Relative offsets do not move Gecko's MathML runs. Translate the
+     measured Latin label without changing CJK, nested or inline text. */
+  math msub:is(.rm-box-round,.rm-box-descender,.rm-box-flat) > mi + mrow {transform:translateY(-.105em)}
+  math msub.rm-box-depth > mi + mrow {transform:translateY(-.015em)}
+  math msub.rm-label > mi + mtext {transform:translateY(-.15em)}
+  /* Avoid the extra italic correction on a final roman f. */
+  math msub.rm-box-final-f > mi + mrow {margin-inline-end:-.053em}
+}
+math .rm-label {--label-spacing:.062em}
+math .rm-label-tight {--label-spacing:.042em}
+math .rm-label-narrow {--label-spacing:.055em}
+math .rm-label-medium {--label-spacing:.069em}
+math .rm-label-wide {--label-spacing:.077em}
+math .rm-label-widest {--label-spacing:.093em}
+math msub.rm-label > mi + mtext {
+  letter-spacing:var(--label-spacing);top:-.15em;margin-bottom:-.15em;
+}
+@supports (font:-apple-system-body) {
+  /* WebKit rounds text box descent up to the next CSS pixel. */
+  math msub.rm-label > mi + mtext {margin-bottom:-.175em}
+}
+/* The strict inequality signs descend .056em in Latin Modern versus
+   .039em in TeX. Reduce the extra depth, leaving the glyph on its axis.
+   The surrounding variables and numbers retain their natural depth. */
+@supports not (-moz-appearance:none) {
+  :is(math,mtd:where(.rm-display-body)) > :is(mi,mn) + mo.rm-inequality:has(+ :is(mi,mn)) {margin-bottom:-.017em}
+  /* The cap of a following numeral contributes its own rounding error. */
+  :is(math,mtd:where(.rm-display-body)) > :is(mi,mn) + mo.rm-inequality + mn {margin-top:-.02em}
+}
+@supports (font:-apple-system-body) {
+  :is(math,mtd:where(.rm-display-body)) > :is(mi,mn) + mo.rm-inequality:has(+ :is(mi,mn)) {margin-bottom:-.033em}
+}
+/* Stretching the glyph alone leaves its ink clipped to a one-character
+   box on some engines. Give the brace the base's width and reserve space
+   for the annotation and for descenders such as the tail of f. */
+math .rm-brace {width:100%;min-width:100%}
+math .rm-brace > mo {
+  width:100%;min-width:100%;overflow:visible;padding-block:.21em;
+}
+/* At 10pt the TeX brace has a minimum width of 18pt, four 4.5pt
+   shoulders, a 1.2pt rule and a 5.48pt point-to-point height. Extend
+   only the flat rule. Reversing the ordinates avoids WebKit's transform
+   origin offset on MathML. Use a border to print without backgrounds. */
+@supports (clip-path:polygon(0 0,100% 0,50% 100%)) and selector(mover:has(> mrow)) {
+  math :is(mover,munder):has(> .rm-brace){position:relative}
+  math .rm-brace > mo{position:absolute;opacity:0;pointer-events:none;width:auto;min-width:0;padding:0}
+  math .rm-brace > mspace{width:1.8em;height:.735em}
+  math munder > munder:has(> .rm-brace) + :is(mi,mn,mrow){font-size:.755em;padding-top:.09em}
+  /* A digit label needs less clearance than a full-height text row.
+     WebKit reserves a taller script line. In Blink a descender like
+     the one in p=4 already provides the extra height above the brace. */
+  @supports not (-moz-appearance:none) {
+    math[display=block] munder > munder:has(> .rm-brace[style]) + .rm-count-below {
+      padding-top:0;margin-top:var(--rm-count-gap,-.055em)
+    }
+    math[display=block] mover > mover:has(> .rm-brace[style]) + .rm-count-above {
+      margin-top:var(--rm-count-high,.016em)
+    }
+    math[display=block] mover > mover:has(> .rm-brace[style]) + .rm-count-tail {
+      margin-top:var(--rm-count-tail,-.075em)
+    }
+    math[display=block] mover > mover:has(> .rm-brace[style]) + .rm-count-tall {
+      margin-top:var(--rm-count-tall,.052em)
+    }
+    @supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .02em)) {
+      math {--rm-count-gap:0em;--rm-count-high:.08em;--rm-count-tail:0em;--rm-count-tall:.105em}
+    }
+  }
+  math .rm-brace > mtext{
+    display:block;position:absolute;left:0;top:.09em;width:100%;box-sizing:border-box;
+    height:.55em;border-top:calc(.55em + 1px) solid currentColor;pointer-events:none;
+    clip-path:var(--rm-brace-outline);
+  }
+  math .rm-brace {
+    --rm-tip:0em;--rm-inside:.053em;--rm-rise:.14em;--rm-high:.214em;
+    --rm-low:.334em;--rm-fall:.408em;--rm-outside:.495em;--rm-end:.548em;
+    --rm-brace-outline:shape(
+      from 0 var(--rm-outside),
+      curve to .45em var(--rm-high) with .11em var(--rm-low) / .25em var(--rm-high),
+      line to calc(50% - .45em) var(--rm-high),
+      curve to calc(50% - .02em) var(--rm-tip) with calc(50% - .24em) var(--rm-high) / calc(50% - .11em) var(--rm-rise),
+      line to calc(50% + .02em) var(--rm-tip),
+      curve to calc(50% + .45em) var(--rm-high) with calc(50% + .11em) var(--rm-rise) / calc(50% + .24em) var(--rm-high),
+      line to calc(100% - .45em) var(--rm-high),
+      curve to 100% var(--rm-outside) with calc(100% - .25em) var(--rm-high) / calc(100% - .11em) var(--rm-low),
+      line to 100% var(--rm-end),line to calc(100% - .04em) var(--rm-end),
+      curve to calc(100% - .45em) var(--rm-low) with calc(100% - .13em) var(--rm-fall) / calc(100% - .25em) var(--rm-low),
+      line to calc(50% + .45em) var(--rm-low),
+      curve to 50% var(--rm-inside) with calc(50% + .25em) var(--rm-low) / calc(50% + .11em) var(--rm-high),
+      curve to calc(50% - .45em) var(--rm-low) with calc(50% - .11em) var(--rm-high) / calc(50% - .25em) var(--rm-low),
+      line to .45em var(--rm-low),
+      curve to .04em var(--rm-end) with .25em var(--rm-low) / .13em var(--rm-fall),
+      line to 0 var(--rm-end),close
+    );
+  }
+  math munder > .rm-brace > mtext{
+    top:auto;bottom:.09em;
+  }
+  math munder > .rm-brace {
+    --rm-tip:.548em;--rm-inside:.495em;--rm-rise:.408em;--rm-high:.334em;
+    --rm-low:.214em;--rm-fall:.14em;--rm-outside:.053em;--rm-end:0em;
+  }
+  /* WebKit and Chromium builds predating CSS shape() need straight
+     segments through the same tips and shoulders. */
+  @supports not (clip-path:shape(from 0 0,curve to 1em 0 with .5em 1em,close)) {
+    math .rm-brace {
+      --rm-brace-outline:polygon(
+        0 var(--rm-outside),.14em var(--rm-low),.30em var(--rm-high),.45em var(--rm-high),
+        calc(50% - .30em) var(--rm-high),calc(50% - .15em) var(--rm-rise),50% var(--rm-tip),
+        calc(50% + .15em) var(--rm-rise),calc(50% + .30em) var(--rm-high),
+        calc(100% - .30em) var(--rm-high),calc(100% - .14em) var(--rm-low),100% var(--rm-outside),
+        100% var(--rm-end),calc(100% - .22em) var(--rm-fall),calc(100% - .40em) var(--rm-low),
+        calc(50% + .35em) var(--rm-low),calc(50% + .17em) var(--rm-high),50% var(--rm-inside),
+        calc(50% - .17em) var(--rm-high),calc(50% - .35em) var(--rm-low),
+        .40em var(--rm-low),.22em var(--rm-fall),0 var(--rm-end)
+      );
+    }
+  }
+}
+math[display=block] :where(mrow:has(> mo.rm-round:first-child + mfrac + mo.rm-round:last-child)) > mo.rm-round {
+  margin-inline:-.08em;
+}
+/* Parenthesized fractions need 1.2pt either side of the rule.
+   A binomial has no rule or side gap. Blink reserves the advance of
+   the largest parenthesis even for a smaller optical size. */
+math[display=block] mo.rm-round:is([minsize],[maxsize]) {margin-inline:0}
+math[display=block] mo.rm-round:is([minsize],[maxsize]) + mfrac {padding-inline:.12em}
+/* A constant before the fraction still leaves the two null
+   delimiters. Restore the advance of a single-letter exponent. */
+math[display=block] mo.rm-round:is([minsize],[maxsize]) + :is(mi,mn) + mo + mfrac {padding-inline:.12em}
+@supports not (-moz-appearance:none) {
+  math[display=block] msup > mrow:has(> mo.rm-round:is([minsize],[maxsize]) + :is(mi,mn) + mo + mfrac)
+    + mi {margin-inline-end:.086em}
+}
+math[display=block] mo.rm-round[minsize] + mfrac[linethickness] {padding-inline:0}
+math[display=block] mo.rm-round[minsize="1.15em"][maxsize] {margin-inline:.019em}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .02em)) {
+  math[display=block] mo.rm-round[minsize] {margin-inline:-.0695em}
+  math[display=block] mo.rm-round[maxsize] {margin-inline:-.139em}
+  math[display=block] mo.rm-round[minsize="1.15em"][maxsize] {margin-inline:-.19em}
+}
+/* Latin Modern's absolute bars jump from 1.74 to 2.08 em. Scale the
+   nearest optical variant to the 1.8 em TeX size on each engine. */
+math mo.rm-absolute {font-size:.96em}
+math mo.rm-absolute[maxsize="1.8em"] {font-size:.863em}
+math mo.rm-absolute + mfrac {padding-inline:.19em}
+math mo.rm-absolute[maxsize="1.8em"] + mfrac {padding-inline:.213em}
+math mo.rm-inner + mfrac {padding-inline:.12em}
+/* Scale the straight bar outline about the axis. Native stretching
+   jumps between optical variants, changing the width and clearance. */
+math :is(.rm-text-bars,.rm-text-pair) > mfrac {padding-inline:.12em}
+math .rm-text-bars > mpadded > mo {transform:scaleY(1.2)}
+math .rm-text-bars.rm-bars-natural > mpadded > mo {transform:none}
+math .rm-text-bars.rm-bars-tall > mpadded > mo {transform:scaleY(1.8)}
+math .rm-text-bars.rm-bars-large > mpadded > mo {transform:scaleY(2.4)}
+@supports (-moz-appearance:none) {
+  /* A tall sign otherwise centres .025em below the fraction axis. */
+  math .rm-text-bars.rm-bars-tall > mpadded > mo {transform:translateY(-.025em) scaleY(1.8)}
+  math .rm-text-bars.rm-bars-large > mpadded > mo {transform:translateY(-.05em) scaleY(2.4)}
+}
+/* Blink centres a stretched glyph in the widest variant's advance,
+   even inside an explicitly sized MathML box. Match its paint area
+   to the 12pt, 18pt or 24pt advance instead. */
+@supports (-webkit-app-region:drag) {
+  math .rm-text-pair > mpadded[width=".45833em"] > mo {width:.45833em}
+  math .rm-text-pair > mpadded[width=".59722em"] > mo {width:.59722em}
+  math .rm-text-pair > mpadded[width=".41667em"] > mo {width:.41667em}
+  math .rm-text-pair > mpadded[width=".47222em"] > mo {width:.47222em}
+  math .rm-text-pair > mpadded[width=".58333em"] > mo {width:.58333em}
+  math .rm-text-pair > mpadded[width=".66667em"] > mo {width:.66667em}
+  math .rm-text-pair > mpadded[width=".61111em"] > mo {width:.61111em}
+  math .rm-text-pair > mpadded[width=".73611em"] > mo {width:.73611em}
+  math .rm-text-pair > mpadded[width=".52778em"] > mo {width:.52778em}
+  math .rm-text-pair > mpadded[width=".75000em"] > mo {width:.75em}
+}
+@supports (font:-apple-system-body) {
+  /* WebKit rounds the start of each outline to the left. The local
+     MathML strut already centres all three optical sizes vertically. */
+  math .rm-text-pair > mpadded > mo {position:relative;left:.009em}
+}
+/* A TeX vertical bar has a 1/3 em advance. For the integral pair,
+   put the missing space inside the bars. WebKit also drops the space
+   between an integral and its first variable. */
+math mo.rm-absolute:has(+ mo[lspace="0"]) {margin-inline-end:.07em}
+math mo.rm-absolute + mo[lspace="0"] ~ mo.rm-absolute {margin-inline-start:.07em}
+@supports (font:-apple-system-body) {
+  math :is(mo.rm-inner,mo.rm-absolute) + mo[lspace="0"] + mi {margin-inline-start:.112em}
+  /* Keep the shorter bar centered on the parent axis after scaling. */
+  math .rm-absolute[maxsize="1.8em"] {
+    margin-top:.042em;position:relative;top:-.042em;margin-bottom:-.042em
+  }
+}
+@supports (-moz-appearance:none) {
+  math mo.rm-absolute[maxsize="1.8em"] {font-size:1.04em}
+  math mo.rm-absolute[maxsize="1.8em"] + mfrac {padding-inline:.165em}
+}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .02em)) {
+  math mo.rm-inner {margin-inline:-.079em}
+  math mo.rm-inner[maxsize="1.79em"] {margin-inline:-.148em}
+}
+/* Plain AMS matrices leave \arraycolsep between columns, not between the
+   outer columns and their delimiters. Preserve array's explicit gutters
+   and the full-width equation grid used for labels. */
+math mtable:not([style]) > mtr > mtd:not([style]) {padding-inline:.5em}
+math mtable:not([style]) > mtr > mtd:first-child {padding-inline-start:.03em}
+math mtable:not([style]) > mtr > mtd:last-child {padding-inline-end:.03em}
+/* 10pt AMS matrix: 12pt per row, 10pt between columns, no outer gutter.
+   Leave explicit arrays and any cell with tall contents to native MathML. */
+math mtable.rm-matrix > mtr > mtd {padding-block:0;line-height:0;box-sizing:border-box}
+math mtable.rm-matrix > mtr > mtd > mpadded {line-height:normal}
+math mtable.rm-matrix > mtr > mtd:first-child {padding-inline-start:0}
+math mtable.rm-matrix > mtr > mtd:last-child {padding-inline-end:0}
+/* An ordinary cases cell has a 1.44em strut and no left array margin. */
+math :is(.rm-three-cases,.rm-cases,.rm-mixed-cases) > mtable > mtr > mtd {line-height:0;padding-block:0}
+math :is(.rm-three-cases,.rm-cases,.rm-mixed-cases) > mtable > mtr > mtd:first-child {padding-inline-start:0}
+math :is(.rm-three-cases,.rm-cases,.rm-mixed-cases) > mtable > mtr > mtd > mpadded {line-height:normal}
+math .rm-mixed-cases mfrac {padding-inline:.12em}
+math .rm-mixed-cases mfrac > mpadded > mn:only-child {font-size:.935em;position:relative;left:.017em}
+/* The AMS row height may leave exactly zero leading between display
+   fractions. Draw only the facing arguments closer to their rules,
+   preserving the axis, condition column and the measured row height. */
+math .rm-mixed-cases mtr:not(:last-child) mfrac[displaystyle=true] > :last-child {
+  transform:translateY(-.08em)
+}
+math .rm-mixed-cases mtr:not(:first-child) mfrac[displaystyle=true] > :first-child {
+  transform:translateY(.10em)
+}
+/* Small radicals inside cases use text-style clearance, even in
+   a display. Keep the base on the same baseline as the condition. */
+@supports not (-moz-appearance:none) {
+  math .rm-case-root > msqrt > .rm-short-root.rm-x-height {padding-top:.235em}
+  math .rm-case-root > msqrt > .rm-short-root.rm-intermediate {padding-top:.14em}
+  math .rm-case-root > msqrt > .rm-short-root.rm-ascender {padding-top:.11em}
+  math .rm-case-root > msqrt > mn.rm-short-root {padding-top:.114em}
+  math .rm-case-root > msqrt > mrow {padding-top:.071em}
+  math .rm-case-root > msqrt > mrow > msup > mn {padding-inline-end:.061em}
+}
+/* A fraction in an AMS matrix is in text style. Its 8.4pt/3.6pt
+   minimum strut is already part of the measured cell. */
+math mtable.rm-cell-grid > mtr > mtd {line-height:0;padding-block:0}
+math mtable.rm-cell-grid > mtr > mtd:first-child {padding-inline-start:0}
+math mtable.rm-cell-grid > mtr > mtd:last-child {padding-inline-end:0}
+/* Keep the cell strut in control of row height. Restore the normal
+   line metrics inside it or Gecko paints digits across the rule. */
+math mtable.rm-cell-grid > mtr > mtd > mpadded {line-height:normal}
+math mtable.rm-cell-grid > mtr > mtd > mpadded > mfrac {padding-inline:.12em}
+/* A 7pt cmr7 digit has a 4.511pt ascent. Match that ink inside the
+   3.986pt advance and keep adjacent rows of numeric fractions apart. */
+math .rm-cell-grid mfrac > mpadded > mn:only-child {font-size:.935em;position:relative;left:.017em}
+math .rm-cell-grid > mtr:not(:last-child) > mtd > mpadded > mfrac > mpadded:last-child:has(> mn:only-child) {
+  transform:translateY(-.032em)
+}
+math .rm-cell-grid > mtr + mtr > mtd > mpadded > mfrac > mpadded:first-child:has(> mn:only-child) {
+  transform:translateY(.02em)
+}
+math mtable[data-columns=right] > mtr > mtd {text-align:right;justify-items:end}
+math mtable[data-columns=left] > mtr > mtd {text-align:left;justify-items:start}
+/* A tall inline smallmatrix needs one more step in the vertical bar
+   ladder. Latin Modern's 1.734em bar scales to the TeX 1.8em delimiter. */
+math :is(.rm-compact-bar,.rm-compact-double)[minsize="1.65em"] {font-size:1.038em}
+@supports (font:-apple-system-body) {
+  /* WebKit centers tall smallmatrix delimiters above the table's axis.
+     Correct their painted position without changing the measured row. */
+  math mo:is(.rm-compact-round,.rm-compact-square,.rm-compact-curly)[minsize="1.75em"],
+  math mo:is(.rm-compact-bar,.rm-compact-double)[minsize="1.65em"] {
+    position:relative;top:.0625em
+  }
+}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .02em)) {
+  /* Blink reserves the widest glyph for a stretched operator. Center
+     its narrower ink inside the actual delimiter advance. */
+  math mo.rm-compact-round[minsize="1.18em"] {margin-inline-start:-.2083em}
+  math mo.rm-compact-round[minsize="1.75em"] {margin-inline-start:-.1389em}
+  math mo.rm-compact-square[minsize="1.18em"] {margin-inline-start:-.125em}
+  math mo.rm-compact-square[minsize="1.75em"] {margin-inline-start:-.0974em}
+  math mo.rm-compact-curly[minsize="1.18em"] {margin-inline-start:-.1593em}
+  math mo.rm-compact-curly[minsize="1.75em"] {margin-inline-start:-.1176em}
+}
+/* A simple two-row matrix has 12pt rows even when an explicit skip
+   changes the optical size of its pair of delimiters. */
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-fence:has(> mo[class]) > mtable > mtr > mtd {
+  line-height:0;padding-block:var(--rm-skip,0) 0
+}
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-fence > mtable > mtr > mtd:first-child {padding-inline-start:0}
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-fence > mtable > mtr > mtd:last-child {padding-inline-end:0}
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-fence > .rm-skip-medium {margin-inline:-.04167em}
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-curly > .rm-skip-medium {margin-inline:-.048em}
+:is(math,mtd:where(.rm-display-body)) > .rm-matrix-curly > .rm-skip-large {margin-inline:-.0064em}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .02em)) {
+  /* Blink reserves the tallest glyph's advance around the 2.4em sign. */
+  :is(math,mtd:where(.rm-display-body)) > .rm-matrix-fence > .rm-skip-small {margin-inline:-.0695em}
+  :is(math,mtd:where(.rm-display-body)) > .rm-matrix-curly > .rm-skip-small {margin-inline:-.076em}
+}
+/* Gecko keeps absolutely positioned MathML children in the math layout
+   and can give their painted border a zero-width box. Use its native
+   stretching operators, without any extra space for the custom strokes. */
+@supports (-moz-appearance:none) {
+  math :is(.rm-wide,.rm-brace) > mo {position:static;opacity:1}
+  math :is(.rm-wide,.rm-brace) > :is(mspace,mtext) {display:none}
+  math :is(.rm-wide,.rm-brace) {width:auto;min-width:0;margin-top:0}
+  @supports (clip-path:polygon(0 0,100% 0,50% 100%)) and selector(mover:has(> mrow)) {
+    /* For a measured sum, use the mathematical width rather than
+       rounding the whole expression up to a native brace variant. */
+    math :is(mover,munder) > .rm-brace[style] {
+      display:block;line-height:0;width:var(--rm-span);height:.55em;
+      background-color:currentColor;print-color-adjust:exact;
+      margin-block:0 .57em;clip-path:var(--rm-brace-outline)
+    }
+    math munder > .rm-brace[style] {margin-block:.045em .53em}
+    /* These sums keep their dots. Gecko can otherwise change to
+       dotless i and j when resizing an overbrace. */
+    math mrow:has(+ .rm-brace[style]) > .rm-kern-i {font-feature-settings:"dtls" off;margin-right:0}
+    math mrow:has(+ .rm-brace[style]) > .rm-kern-j {font-feature-settings:"dtls" off;margin-right:.044em}
+    math .rm-brace[style] > mo {display:none}
+  }
+  /* Native tilde stretching can span an entire six-term sum. Shape
+     the row itself at the TeX optical width without expanding the base. */
+  @supports (clip-path:polygon(0 0,100% 0,50% 100%)) {
+    math mover > .rm-tilde-small {--ink-width:1.444em;--lift:.082em}
+    math mover > .rm-tilde-narrow {--ink-width:1em}
+    math mover > .rm-tilde-thin {--ink-width:.555em;--lift:.052em}
+    math mover > .rm-lower-wave {--lift:.223em}
+    math mover > .rm-tilde-medium {--ink-width:1.889em;--lift:.12em}
+    math mover > .rm-sum-wave {--lift:.225em}
+    math mover > mrow:first-child + .rm-wide.rm-wave:is(.rm-tilde-small,.rm-tilde-medium,.rm-tilde-large,.rm-sum-wave) {
+      display:block;line-height:0;width:var(--ink-width,2.333em);
+      background-color:currentColor;clip-path:var(--wave-outline);
+      height:var(--tilde-height);padding-block:0;
+      margin-block:calc(var(--lift,.193em) - .0315em) .16em;
+      transform:translateY(calc(-1 * var(--lift,.193em)));
+      print-color-adjust:exact
+    }
+    math mover > .rm-wave:is(.rm-tilde-small,.rm-tilde-medium,.rm-tilde-large,.rm-sum-wave) > mo {
+      display:none
+    }
+  }
+}
+/* alignat's inter-pair space comes only from an explicit \quad etc. */
+math mtable.rm-alignat > mtr > mtd[style*="padding-right: 0;"] {padding-left:0}
+/* The TeX eqnarray preamble separates a centered relation column from
+   two oppositely aligned expressions by twice \arraycolsep (1em here).
+   Override math-core's inline styles only on the three direct cells. */
+math mtable.rm-eqnarray > mtr > mtd.rm-display-body {padding-inline:0!important}
+math mtable.rm-eqnarray > mtr > mtd.rm-display-body:nth-child(3) {
+  text-align:center!important;justify-items:center!important;padding-inline:1em!important;math-style:compact
+}
+math mtable.rm-eqnarray > mtr > mtd.rm-display-body:nth-child(4) {
+  text-align:left!important;justify-items:start!important
+}
+math mtable.rm-alignat > mtr > mtd[style*="padding-left: 0;"] {padding-right:0}
+/* AMS line boxes reserve 12pt and add 3pt between adjacent 10pt rows. */
+math mtable.rm-alignat:not([data-ams-rows]) > mtr > mtd {height:1.2em}
+math mtable.rm-alignat:not([data-ams-rows]) > mtr + mtr > mtd {height:1.5em;padding-top:.515em}
+math mtable > mtr[style*="--rm-skip"] > mtd {padding-top:calc(.215em + var(--rm-skip))}
+/* The explicit .84/.36em matrix strut already supplies the ascent.
+   Adding the unmeasured table's .215em inset would count it twice. */
+math mtable.rm-matrix > mtr[style*="--rm-skip"] > mtd {padding-top:var(--rm-skip)}
+math mtable.rm-alignat:not([data-ams-rows]) > mtr + mtr[style*="--rm-skip"] > mtd {
+  height:calc(1.5em + var(--rm-skip));padding-top:calc(.515em + var(--rm-skip))
+}
+/* The strut itself sets 8.4pt above and 3.6pt below the baseline.
+   Add 3pt between rows, plus any explicit skip on this row only. */
+math mtable[data-ams-rows]:not([style]) > mtr > mtd {
+  height:auto;padding-block:0;vertical-align:baseline;
+}
+math mtable[data-ams-rows]:not([style]) > mtr + mtr > mtd {padding-top:.3em}
+math mtable[data-ams-rows]:not([style]) > mtr + mtr[style*="--rm-skip"] > mtd {
+  padding-top:calc(.3em + var(--rm-skip));
+}
+math mtable[data-ams-rows] > mtr > mtd:first-child {padding-left:0}
+math mtable[data-ams-rows] > mtr > mtd:last-child {padding-right:0}
+math mtable[data-ams-rows]:not(.rm-alignat) > mtr > mtd:nth-child(even):not(:last-child) {padding-right:.5em}
+math mtable[data-ams-rows]:not(.rm-alignat) > mtr > mtd:nth-child(odd):not(:first-child) {padding-left:.5em}
+/* Leave ink clearance above/below stacked limits. Script-size subarrays
+   have zero padding from the converter and otherwise touch at high zoom. */
+math[display=block] :is(munderover,munder,mover) > mo:first-child {padding-block:.13em}
+math mtable[scriptlevel="1"] > mtr > mtd[style*="padding-top: 0;"] {
+  padding:.055em .14em !important;
+}
+/* The TeX script face is wider than the text face reduced to 70%.
+   Scale only multi-line limit tables, preserving smallmatrix and the
+   normal script rhythm in inline formulas. */
+math[display=block] :is(munder,mover,munderover)
+  > mtable[scriptlevel="1"]:has(> mtr + mtr) {
+  font-size:.775em;
+}
+math[display=block] :is(munder,mover,munderover)
+  > mtable[scriptlevel="1"]:has(> mtr + mtr) > mtr > mtd[style*="padding-top: 0;"] {
+  padding:.03em .15em !important;
+}
+@supports (font:-apple-system-body) {
+  /* Two adjacent inline tables become one anonymous row in WebKit.
+     Keep both limits in the actual under/over layout, even when both
+     are multi-line. The 1pt padding follows TeX's big_op_spacing5. */
+  math[display=block] munderover:has(> mtable + mtable) > mtable[scriptlevel="1"] {display:table}
+  math[display=block] :is(munder,mover,munderover):has(> mtable[scriptlevel="1"] > mtr + mtr)
+    > mo:first-child {padding-block:.1em}
+  /* WebKit counts the operator spacing inside the symbol's own box,
+     where a wider script can swallow it. Keep 3mu before an operand,
+     leaving terminal and explicitly spaced operators untouched. */
+  math[display=block] :is(munder,mover,munderover):has(> mo:first-child:not([rspace]) + mtable[scriptlevel="1"] > mtr + mtr):not(:last-child) {
+    margin-inline-end:.166667em;
+  }
+}
+@supports (-moz-appearance:none) {
+  /* Gecko's default table line box adds more than a point per script
+     row. Use the glyph line and a small positive gutter instead. */
+  math[display=block] :is(munder,mover,munderover)
+    > mtable[scriptlevel="1"]:has(> mtr + mtr) {line-height:1}
+  math[display=block] :is(munder,mover,munderover)
+    > mtable[scriptlevel="1"]:has(> mtr + mtr) > mtr > mtd[style*="padding-top: 0;"] {
+    line-height:1;
+    padding-block:.018em !important;
+  }
+  /* A short numeric endpoint can use the space below a named
+     operator. Preserve Gecko's clearance for powers and fractions. */
+  math[display=block] munder > mrow:has(> mspace:first-child + mi:last-child)
+    + mtable[scriptlevel="1"]:has(> mtr + mtr):has(> mtr:first-child > mtd > mi:first-child + mo[stretchy=false] + mn:last-child) {
+    margin-block-start:clamp(-.35em,-.205em - 1.6px,-.25em)
+  }
+  /* Whole pixel line boxes matter most near the minimum script size.
+     Only trim the leading for small scripts. */
+  math[display=block] :is(munder,munderover) > mo + mtable[scriptlevel="1"]:has(> mtr + mtr) {
+    --script-lead:clamp(-.125em,.105em - 2.5px,0px);
+    margin-block-start:var(--script-lead);
+  }
+  /* A stack of single letters has no intervening relation signs. */
+  math[display=block] munder > mo + mtable[scriptlevel="1"]:has(> mtr + mtr):not(:has(> mtr > mtd > :not(mi:only-child))) {
+    margin-block-start:calc(var(--script-lead) - .14em)
+  }
+}
+/* Separate the TeX display glyph's 1pt padding from the outer
+   clearance on its two scripts. The 3mu gap belongs to the whole
+   operator, including a lower bound wider than the symbol. */
+math[display=block] munderover.rm-series > mo:first-child {padding-block:.1em}
+math .rm-series-gap {padding-inline-end:.166667em}
+math .rm-series > mpadded {font-size:.799em}
+math .rm-series-k mi {margin-right:.021em}
+@supports (-moz-appearance:none) {
+  /* Gecko uses a native 7pt script and attaches limits closer to
+     the base than Blink and WebKit. Account for the lower case k,
+     dotted letters and the width of the script equality sign. */
+  math .rm-series-k mi {margin-right:.024em}
+  math .rm-series > mpadded mo {margin-right:.099em}
+  math .rm-series > mpadded:last-child {margin-bottom:.143em}
+  math .rm-series > .rm-series-k,
+  math .rm-series > .rm-series-tall {margin-top:.218em}
+  math .rm-series > .rm-series-dot {margin-top:.1855em}
+  math .rm-series > .rm-series-base {margin-top:.1683em}
+}
+/* In 10pt TeX the 7pt optical design used under named operators is wider
+   than reduced text-size glyphs. Give an approach arrow its own clearance
+   without expanding matrix cells, brace notes or ordinary subscripts. */
+math[display=block] munder > mrow:first-child:has(> mspace:first-child + mi:last-child)
+  + :is(mrow,mi,mn) {font-size:.755em;padding-block-start:.12em}
+math[display=block] munder > mrow:first-child:has(> mspace:first-child + mi:last-child)
+  + mrow > mo[stretchy=false][lspace="0"][rspace="0"] {margin-inline:.07em}
+/* A 1.2pt minimum gap plus the padded script's ascent sets the
+   approach baseline. Its .08em depth and the font's native operator
+   spacing together reserve 1pt below the baseline at a 10pt size. */
+math[display=block] munder > mrow:first-child:has(> mspace:first-child + mi:last-child)
+  + mrow:has(> :is(.rm-approach-digit,.rm-approach-infinite,.rm-sided)) {padding-block-start:0}
+math[display=block] :is(.rm-approach-digit,.rm-sided) > mo {margin-inline:.056em}
+math[display=block] .rm-approach-infinite > mo {margin-inline:.07em}
+/* TeX's optical 5pt plus and minus have different advances. At 10pt
+   their script boxes (including script space) are 5.639 and 5.917pt. */
+math[display=block] .rm-sided > msup > mpadded {font-size:.84em}
+math[display=block] .rm-positive > msup > mn {margin-inline-end:.04em}
+math[display=block] .rm-negative > msup > mn {margin-inline-end:.077em}
+math[display=block] .rm-neg-exp {font-size:.755em}
+math[display=block] .rm-neg-exp mo {margin-inline:.035em}
+@supports (-moz-appearance:none) {
+  math[display=block] .rm-neg-exp mo {margin-inline:.053em}
+  /* Gecko already inserts a thin space before a fraction after the
+     explicit operator-application space. Keep only one of the pair. */
+  math[display=block] munder:has(> mrow > .rm-sided) + mo[lspace="0.1667em"] + mfrac {
+    margin-inline-start:-.1667em
+  }
+  /* Gecko uses 7pt optical glyphs in script style, including the digit. */
+  math[display=block] .rm-approach-digit > mo {margin-inline:.07em}
+  /* The second script level has a minimum font size. Preserve clearance
+     at 16px too, keeping the 7pt face's advance independent of the sign. */
+  math[display=block] .rm-sided {margin-inline-end:.155em}
+  math[display=block] .rm-sided > mo {margin-inline:.042em}
+  math[display=block] .rm-sided > msup > mn {margin-inline-end:0}
+}
+math[display=block] munder > :is(.rm-extremum,.rm-compound-limit) + mrow {font-size:.755em}
+/* AMS operator variants share the 1.389em advance of roman "lim".
+   The native accent widths range from zero to 1.45 times that width
+   across engines. Retain the real MathML accent in unstyled output.
+   In WebKit and Blink anchor its stroke to the bounds of the letters. */
+@supports (clip-path:polygon(0 0,100% 0,50% 100%)) and (not (-moz-appearance:none)) {
+  math .rm-varlim {position:relative}
+  math .rm-varlim.rm-upper mi {padding-top:.2em}
+  math .rm-varlim.rm-lower mi {padding-bottom:.22em}
+  math .rm-varlim:is(.rm-direct,.rm-inverse) mi {padding-bottom:.417em}
+  math .rm-varlim mo {position:absolute;opacity:0;pointer-events:none}
+  math .rm-varlim mtext {
+    position:absolute;display:block;left:0;bottom:.04em;width:100%;height:.04em;
+    box-sizing:border-box;border-top:.04em solid currentColor;
+    background-color:currentColor;overflow:hidden;pointer-events:none;
+  }
+  math .rm-varlim.rm-upper mtext {top:.04em;bottom:auto}
+  math .rm-varlim:is(.rm-direct,.rm-inverse) mtext {
+    height:.34em;border-top-width:.34em;bottom:0;
+    clip-path:polygon(0 44%,84% 44%,80% 28%,77% 0,80% 0,84% 19%,91% 36%,100% 47%,
+      100% 53%,91% 64%,84% 81%,80% 100%,77% 100%,80% 72%,84% 56%,0 56%);
+  }
+  math .rm-varlim.rm-inverse mtext {transform:scaleX(-1)}
+}
+@supports (-moz-appearance:none) {
+  /* Native Gecko accents already stretch. Avoid reserving a line of
+     text for the empty alternate stroke alongside the accent. */
+  math .rm-varlim mtext {display:none}
+}
+math[display=block] .rm-comparison > mo {margin-inline:.053em}
+@supports (font:-apple-system-body) {
+  /* WebKit rounds both edges of the short Roman letters in max and
+     sup. Subtract the extra full pixel inside the base, so its lower
+     limit stays at the same baseline. Keep min and inf ascenders. */
+  math[display=block] munder > .rm-extremum.rm-x-height > mrow {margin-top:-1px}
+}
+@supports (-moz-appearance:none) {
+  math[display=block] munder > .rm-extremum + mrow {margin-top:-.013em}
+  math[display=block] .rm-comparison > mo {margin-inline:.057em}
+}
+/* TeX leaves 1.2pt at each null delimiter of a 10pt display fraction.
+   Scope this to main fractions, including the operand after \lim. */
+/* A full-size fraction inside amstext has the same 1.2pt side spaces
+   as the adjacent top-level TeX fraction. Ignore script-sized islands. */
+math :is(.rm-smash,.rm-mathclap,.rm-mathllap,.rm-mathrlap) > mrow > mfrac:not([linethickness]),
+math :is(mtext,mrow:empty) + mrow[displaystyle][scriptlevel="0"] > mfrac:not([linethickness]),
+math[display=block] > mfrac:not([linethickness]),
+math[display=block] mtd > mfrac:not([linethickness]),
+math[display=block] mo[lspace="0.1667em"] + mfrac:not([linethickness]) {padding-inline:.12em}
+/* A text-style fraction has the same two null delimiters. Keep them
+   outside the rule. Only the top-level fraction gets this spacing;
+   zero-rule binomials and smaller nested fractions use other metrics. */
+math:not([display=block]) > mfrac:not([linethickness]),
+math .rm-operator-frac > mfrac {padding-inline:.12em}
+/* A second script level is 5pt after 7pt, independent of the minimum
+   MathML script size. Keep that ratio at all zoom levels. */
+math .rm-frac-power > msup > mpadded:last-child,
+math .rm-frac-pair > msubsup > mpadded:not(:first-child),
+math .rm-frac-index > msub > mpadded:last-child {font-size:calc(.7142857em + 0px)}
+@supports (-moz-appearance:none) {
+  math .rm-frac-pair > msubsup > mpadded:last-child,
+  math .rm-frac-power > msup > mpadded:last-child {transform:translateX(-1px)}
+  /* Gecko applies a .344em lower bound on a paired upper script's
+     baseline. In a cramped denominator it replaces .289em, adding
+     .055 of the 7pt base, or .077 of the 5pt script. */
+  math mfrac > .rm-frac-pair:last-child > msubsup > mpadded:last-child,
+  math mfrac > mrow:last-child > .rm-frac-pair > msubsup > mpadded:last-child {
+    transform:translate(-1px,.077em)
+  }
+}
+math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow >
+  :is(mi,mn) + mo:has(+ :is(mi,mn)) {padding-inline:.044em}
+@supports not (-moz-appearance:none) {
+  /* The 7pt cmr7 digit advances 3.986pt. Blink and WebKit instead
+     scale a 5pt numeral down to 3.5pt. Add .486pt in script units.
+     Letters have a larger average correction, about .68pt. */
+  math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mn,
+  math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow > mn {
+    letter-spacing:.06945em;position:relative;left:.034725em
+  }
+  math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mi,
+  math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow > mi {
+    padding-inline:.049em
+  }
+  math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow:last-child >
+    :is(mi,mn) + mo:has(+ :is(mi,mn)) {padding-bottom:.036em}
+}
+/* The lower bound starts at 4.72223pt. Latin Modern's inline integral
+   advances 6.65pt. Restore that offset in the 7pt limit's own units. */
+math .rm-inline-integral > msubsup > mo + mpadded {transform:translateX(-.2754em)}
+/* AMS display integrals. The 0.999em Latin Modern integral advances
+   12mu before the next stroke. The last lower limit starts 8mu back
+   from the right edge, independently of the browser's italic correction. */
+math .rm-integral > mo + mo {margin-inline-start:-.33233em}
+:is(math,mtd:where(.rm-display-body)) > .rm-integral-gap,
+:is(math,mtd:where(.rm-display-body)) > :is(msub,msubsup):has(> .rm-integral-gap) {padding-inline-end:.166667em}
+math msub > .rm-integral {margin-inline-end:-.44444em}
+math msubsup > .rm-integral + * {position:relative;left:-.635em}
+/* For a single definite integral a wide lower limit such as −∞ can set
+   the width of the entire operator. Let the real 8mu offset participate
+   in layout rather than shifting only the ink. */
+math msubsup > .rm-bounds + * {margin-inline-start:-.635em}
+@supports (-moz-appearance:none) {
+  /* Gecko includes a pixel of script space on the right of a slanted
+     base. Keep the upper limit at one em, and raise single and signed
+     lower limits to their different TeX baselines. */
+  math msubsup > .rm-bounds + * {transform:translateY(-.235em)}
+  math msubsup > .rm-bounds + mrow {transform:translateY(-.105em)}
+  math msubsup > .rm-bounds ~ :last-child {transform:translateX(-1px)}
+  math msubsup > .rm-bounds ~ mrow > mo {padding-inline-end:.105em}
+  math .rm-exponential > mrow > msup > mn {
+    font-size:calc(.7142857em + 0px);margin-inline-end:min(0px,.09em - 1px)
+  }
+  math .rm-exponential > mrow > mo:first-child {padding-inline-end:.118em}
+  math .rm-exponential > mrow > mo:not(:first-child) {padding-inline-end:.086em}
+  :is(math,mtd:where(.rm-display-body)) > .rm-integrand-f {padding-inline-end:.064em}
+  /* Remove the second thin space before a fraction. */
+  math msubsup:has(> .rm-bounds) + mfrac,
+  math .rm-inline-integral + mfrac {margin-inline-start:-.166667em}
+}
+@supports not (-moz-appearance:none) {
+  /* Restore the optical advance of a 7pt limit, and raise the limit
+     by 1.5pt with a matching reduction in the outer depth. */
+  math :is(msub,msubsup) > .rm-integral ~ :last-child {padding-inline-end:.135em}
+  math :is(msub,msubsup) > .rm-integral + * {position:relative;top:-.214em}
+  math :is(msub,msubsup):has(> .rm-integral) {margin-bottom:-.15em}
+  :is(math,mtd:where(.rm-display-body)) > .rm-integrand-f {padding-inline-end:.11em}
+  math msubsup:has(> .rm-bounds) {margin-bottom:-.15em}
+  math msubsup:has(> .rm-bounds + mrow) {margin-bottom:-.07em}
+  math msubsup > .rm-bounds + * {position:relative;top:-.215em}
+  math .rm-bounds ~ mi,math .rm-bounds ~ mrow > mi {padding-inline-end:.135em}
+  math .rm-bounds ~ mn,math .rm-bounds ~ mrow > mn {padding-inline-end:.06em}
+  math .rm-bounds ~ mrow > mo {padding-inline-end:.115em}
+  /* TeX's 7pt exponent and 5pt power have their own optical advances. */
+  math .rm-exponential > mrow {position:relative;top:-.075em;padding-top:.075em}
+  math .rm-exponential > mrow > mo:first-child {padding-inline-end:.115em}
+  math .rm-exponential > mrow > mi,
+  math .rm-exponential > mrow > msup > mi {padding-inline-end:.076em}
+  math .rm-exponential > mrow > mn {padding-inline-end:.06em}
+  math .rm-exponential > mrow > mo:not(:first-child) {padding-inline-end:.093em}
+  math .rm-exponential > mrow > msup > mn {
+    padding-inline-end:.18em;padding-top:.08em;position:relative;top:-.08em;
+  }
+}
+/* Blink uses the 1.056em advance of the largest radical in its intrinsic
+   width even when it paints the .833em variant. WebKit sizes correctly.
+   Resize only the trailing whitespace of known short Latin Modern roots.
+   Older engines without intrinsic-size arithmetic retain native metrics. */
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .223em)) {
+  math .rm-cramped-root,
+  math :is(msqrt,mroot):has(> :is(.rm-short-root,.rm-short-pair,.rm-short-power,.rm-extended-index,.rm-index-expression):first-child) {
+    width:calc-size(max-content,size - .223em);
+  }
+}
+@supports not (-moz-appearance:none) {
+  /* In the quadratic formula the numeral in b² starts only 2.89pt
+     above the variable's baseline. Lower it before sizing the radical. */
+  math .rm-cramped-root > mrow {padding-top:.02em;margin-bottom:-.04em}
+  math .rm-cramped-root > mrow > msup > mn {
+    letter-spacing:.06em;margin-top:-.215em;position:relative;top:.215em;
+  }
+  math .rm-index-pair > mrow > mn {letter-spacing:.064em}
+  math .rm-index-pair > mrow > mo {padding-inline-end:.061em}
+}
+@supports (-moz-appearance:none) {
+  /* Keep the small radical variant around a cramped square. Gecko
+     ignores top on the exponent but applies the painted translation. */
+  math .rm-cramped-root > mrow > msup > mn {margin-top:-.22em;transform:translateY(.212em)}
+  math mfrac > .rm-cramped-root:last-child {
+    transform:translateY(calc(.18em - .66px));margin-bottom:.18em
+  }
+  math mfrac > mn:first-child:has(+ .rm-cramped-root) {transform:translateY(.026em)}
+}
+/* A short degree sits above the left shoulder. The MathML operator's
+   leading space would otherwise separate it from the radical. Leave long
+   indices unmodified and allow more room alongside tall radicands. */
+math mroot:has(> mn.rm-degree) {margin-inline-start:-.32em}
+math mroot:has(> mi.rm-degree) {margin-inline-start:-.22em}
+math mroot > .rm-degree {position:relative;left:.28em;top:.16em}
+math mroot:has(> .rm-degree):has(mfrac,mroot,mtable,msqrt) {margin-inline-start:-.15em}
+math mroot:has(mfrac,mroot,mtable,msqrt) > .rm-degree {top:.38em}
+/* A one-symbol index in TeX starts 5mu (.278em) from the edge. Let the
+   advance of that index determine the shoulder, compensating for its
+   movement at the half-size used for the scriptscript degree. */
+math mroot:has(> :is(.rm-short-root,.rm-short-pair,.rm-short-power)) {--rm-kern:-.215em}
+math mroot:has(> :is(.rm-short-root,.rm-short-pair,.rm-short-power):first-child) {margin-inline-start:var(--rm-kern)}
+math mroot:has(> .rm-index-thin) {--rm-kern:-.28em}
+math mroot:has(> .rm-index-letter) {--rm-kern:-.175em}
+math mroot:has(> .rm-index-medium) {--rm-kern:-.115em}
+math mroot:has(> .rm-index-capital) {--rm-kern:-.015em}
+math mroot:has(> .rm-index-wide) {--rm-kern:.10em}
+math mroot:has(> :is(.rm-short-root,.rm-short-pair,.rm-short-power)) > .rm-degree {left:calc(-2 * var(--rm-kern))}
+/* The radicand's exponent is in 7pt cramped style. Keep the letter on
+   its baseline while restoring the upper clearance for a low exponent. */
+math .rm-short-power {margin-bottom:-.05em}
+math .rm-short-power:has(> mi + mi) {padding-top:.10em}
+@supports not (-moz-appearance:none) {
+  math .rm-short-power > mn {letter-spacing:.06em}
+  math .rm-short-power > mi + mi {padding-inline-end:.10em}
+  math .rm-power-italic > mi:first-child {padding-inline-end:.036em}
+}
+@supports (-moz-appearance:none) {
+  /* An inline MathML root otherwise keeps the surrounding font line
+     even when the explicit height and depth of every term are smaller.
+     Restrict the zero strut to display-level roots, never the prose. */
+  math[display=block]:has(> .rm-root-box) {line-height:0}
+  math[display=block]:has(> .rm-root-box) > * {line-height:normal}
+  /* The font line of a neighboring italic variable rounds its 0.19444em
+     descent up to a whole pixel. Remove only the excess, never a tail. */
+  :is(math[display=block],mtd.rm-display-body):has(> .rm-root-box) > mi:not([mathvariant]) {
+    margin-bottom:min(0em,.19444em - round(up,.19444em,1px))
+  }
+  /* A root degree is scriptscript size. Gecko clamps it on small text
+     and ignores relative positioning on MathML children. Translate the
+     glyph on its own, keeping the advance for the radicand unchanged. */
+  math mroot > .rm-short-power + .rm-degree,
+  :is(math,mtd.rm-display-body,.rm-root-box) > mroot > .rm-short-root + .rm-degree {
+    font-size:calc(.5em + 0px);transform:translate(calc(-2 * var(--rm-kern)),.16em)
+  }
+  math mroot:has(> .rm-short-power.rm-index-wide) {--rm-kern:0em}
+  math mroot:has(> .rm-short-root.rm-index-wide) {--rm-kern:.04em}
+  math .rm-power-italic > mi:first-child {padding-inline-end:.036em}
+  /* A descender can promote the sign to the next variant in Gecko,
+     widening the radical by 1.67pt. Keep the glyph on the baseline. */
+  :is(math,mtd.rm-display-body,.rm-root-box) > mroot > .rm-descending-root {margin-bottom:-.12em}
+  /* Constrain a short square root to the 0.833em sign. Gecko rounds
+     the height requested for the radical to pixels. Reserve 1.4px
+     below the cutoff for the next (1em wide) variant and translate
+     the sign alone, keeping the original letter baseline. TeX's
+     text and display rules are .04882em apart; the .19444em depth
+     of a descending letter shifts the stroke by half that depth. */
+  :is(math,mtd.rm-display-body,.rm-root-box) > msqrt:has(> .rm-short-root:is(.rm-x-height,.rm-descending-root)) {
+    math-style:compact;
+    --rm-split:.04882em;
+    --rm-tail:0em;
+    --rm-drop:calc(var(--rm-split) + var(--rm-tail));
+    transform:translateY(var(--rm-drop));
+    margin-bottom:var(--rm-drop);
+  }
+  :is(math[display=block],mtd.rm-display-body,.rm-root-box) > msqrt:has(> .rm-short-root:is(.rm-x-height,.rm-descending-root)) {
+    --rm-split:0em;
+  }
+  :is(math,mtd.rm-display-body,.rm-root-box) > msqrt:has(> .rm-short-root.rm-descending-root) {--rm-tail:.09722em}
+  :is(math,mtd.rm-display-body,.rm-root-box) > msqrt > .rm-short-root:is(.rm-x-height,.rm-descending-root) {
+    margin-bottom:calc(.21em - 1.4px - 2 * var(--rm-tail));
+    transform:translateY(calc(-1 * var(--rm-drop)));
+  }
+  /* Counter the extra pixel of line height at small sizes. Keep
+     additional depth for a letter exponent under the same root. */
+  math .rm-short-power > mn {margin-top:min(.012em,.055em - .83px)}
+  math .rm-short-power:has(> mi + mi) {padding-top:.11em;margin-bottom:clamp(0em,.19em - 1.8px,.098em)}
+  math :is(mroot,msqrt):has(> .rm-short-power > mi + mi) {padding-top:.01em}
+}
+/* The optical 5pt index has wider advances than a scaled 10pt glyph.
+   Keep the 5mu start, give digits their 3.4pt advance, and stop shrinking
+   a power once it reaches scriptscript style. */
+math mroot > .rm-extended-index + mn {letter-spacing:.18em}
+math mroot > .rm-extended-index + msup > :last-child {font-size:1em;padding-inline-end:.225em}
+math mroot > .rm-extended-index + msup > mi:last-child {padding-inline-end:.325em}
+math mroot > .rm-extended-index + msup > mi:first-child {padding-inline-end:.28em}
+math mroot > .rm-extended-index + msup > mn:first-child {padding-inline-end:.18em}
+math mroot > .rm-extended-index + msup > mi:first-child + mn,
+math mroot > .rm-extended-index.rm-power-tall + msup > mi:first-child + mi {
+  padding-top:.09em;position:relative;top:-.095em;
+}
+math mroot > .rm-extended-index + msup > mn:first-child + mn {
+  margin-top:-.04em;position:relative;top:.04em;
+}
+math mroot > .rm-extended-index.rm-degree-tall + msup > mi:first-child + mn {
+  padding-top:0;margin-top:-.053em;top:.05em;
+}
+math mroot > .rm-extended-index.rm-degree-mid + msup > mi:first-child {
+  padding-inline-end:.2em;
+}
+math mroot > .rm-extended-index.rm-degree-mid + msup > mi:first-child + mn {
+  padding-top:0;margin-top:-.015em;top:.025em;
+}
+/* In a linear index such as 2n+1 the advances of the 5pt TeX fonts
+   differ from a half-size Latin Modern letter, numeral or binary sign. */
+math mroot > .rm-index-expression + mrow > mi {padding-inline-end:.28em}
+math mroot > .rm-index-expression + mrow > mn {letter-spacing:.18em}
+math mroot > .rm-index-expression + mrow > mo {padding-inline-end:.253em}
+math mroot > .rm-index-expression.rm-index-minus + mrow > mo {padding-inline-end:.31em}
+math mroot > .rm-index-expression.rm-index-em + mrow {padding-inline-end:.07em}
+math :is(msqrt,mroot) > .rm-italic-base {padding-inline-end:.04em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > mroot > .rm-capital-base {padding-top:.03em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > mroot > mn:is(.rm-extended-index,.rm-index-expression) {padding-top:.06em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > .rm-pair-deep {padding-top:.165em}
+/* Allow for WebKit rounding the plus sign and y depth to whole pixels.
+   Otherwise 16–18px picks the next radical and adds 2pt below the rule. */
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > .rm-pair-plus-deep {margin-bottom:-.04em}
+/* Align the top rule with TeX without shifting the letter baseline.
+   Only display-level radicals use this clearance. Fraction, script and
+   nested radicals have smaller gaps and keep their native layout. */
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > .rm-x-height {padding-top:.18em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > .rm-intermediate {padding-top:.085em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > .rm-ascender {padding-top:.05em}
+:is(math[display=block],mtd.rm-display-body,.rm-root-box) > :is(msqrt,mroot) > mn.rm-short-root {padding-top:.06em}
+/* In 10pt text style the small sign occupies 10.40pt, split at 8.003pt
+   for x and at 7.031pt for a descending y. The native text-style gap
+   in Blink and WebKit is smaller than the one in display style. Move
+   the sign around its content, never the prose baseline or nested roots. */
+@supports not (-moz-appearance:none) {
+  math:not([display=block]) > :is(msqrt,mroot) > .rm-short-root.rm-x-height {padding-top:.235em}
+  math:not([display=block]) > :is(msqrt,mroot) > .rm-short-root.rm-intermediate {padding-top:.14em}
+  math:not([display=block]) > :is(msqrt,mroot) > .rm-short-root.rm-ascender {padding-top:.11em}
+  math:not([display=block]) > :is(msqrt,mroot) > mn.rm-short-root {padding-top:.114em}
+}
+/* In a display, TeX centers leftover clearance inside each fixed-size
+   radical. Place the space above its child, preserving its baseline.
+   WebKit counts margins twice on these MathML children, so use padding. */
+math .rm-outer-short .rm-x-height {padding-top:.18em}
+math .rm-outer-short .rm-intermediate {padding-top:.085em}
+math .rm-outer-short .rm-ascender {padding-top:.05em}
+math .rm-outer-short mn.rm-short-root {padding-top:.06em}
+math .rm-outer-short > :first-child {padding-top:.29em}
+@supports (-moz-appearance:none) {
+  /* A second square root around an x-height term uses the 1.8em sign.
+     Gecko chooses the 1.2em variant if it only sees the inner glyphs. */
+  math .rm-outer-short > msqrt:has(> .rm-short-root.rm-x-height) {margin-top:.24em}
+  /* For a number divided by a numeric radical the extra clearance is
+     below the fraction rule. The digit itself has a .64444em ascent,
+     rather than the .81em font line reserved by Gecko. */
+  :is(math[display=block],mtd.rm-display-body) > mfrac:not([linethickness],[displaystyle=false]) >
+    mn:first-child:has(+ msqrt > mn.rm-short-root) {margin-top:-.17em}
+  :is(math[display=block],mtd.rm-display-body) > mfrac:not([linethickness],[displaystyle=false]) >
+    mn:first-child + msqrt:has(> mn.rm-short-root) {margin-top:.24em;margin-bottom:-.20em}
+}
+math .rm-outer-tall > :first-child {padding-top:.187em}
+math .rm-tall-root > mfrac {padding-inline:.12em}
+/* Restore both null delimiters on a text-style fraction under a root. */
+math .rm-ratio-root mfrac {padding-inline:.12em}
+/* For L/g, 10pt TeX places 18.73552pt of a 30.40027pt sign above
+   the baseline. WebKit places 15.87pt there without the extra clearance. */
+math .rm-deep-ratio > mfrac {padding-top:.286em}
+math .rm-deep-denominator > mfrac {padding-top:.105em}
+math .rm-low-numerator > mfrac {padding-top:.198em}
+math .rm-high-numerator > mfrac {padding-top:.08em}
+math mroot.rm-tall-root:has(> mn.rm-degree) {margin-inline-start:-.215em}
+math mroot.rm-tall-root:has(> mi.rm-degree) {margin-inline-start:-.115em}
+math mroot.rm-tall-root > mn.rm-degree {left:.43em}
+math mroot.rm-tall-root > mi.rm-degree {left:.23em}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .056em)) {
+  math .rm-ratio-root,math .rm-tall-root,math .rm-scripted-root {width:calc-size(max-content,size - .056em)}
+  math .rm-scripted-root.rm-small-sign {width:calc-size(max-content,size - .223em)}
+  /* Blink paints these signs one rule thickness below their TeX
+     position. Lift only the sign, leaving the fraction axis intact. */
+  math :is(.rm-ratio-root,.rm-scripted-root) {position:relative;top:-.035em}
+  math :is(.rm-ratio-root,.rm-scripted-root) > mpadded {position:relative;top:.035em}
+  math .rm-script-root > msqrt {position:relative;top:-.025em}
+  math .rm-script-root > msqrt > mpadded {position:relative;top:.025em}
+}
+@supports (-moz-appearance:none) {
+  /* Gecko shortens the small hook to the sizing strut. Its natural
+     overbar starts at approximately .767em above the baseline.
+     Keep 1.25px of rounding room before the 12pt variant and align
+     the sign alone to TeX's top minus one rule of white space. */
+  math .rm-scripted-root.rm-small-sign {
+    --rm-root-shift:calc(.80853em - var(--rm-root-top));
+    transform:translateY(var(--rm-root-shift));
+  }
+  math .rm-scripted-root.rm-small-sign > mpadded {
+    /* Normalize the strut to the x_n^n reference before restoring
+       the requested position of the overbar. Low j and tall f need
+       the same small hook despite their different body heights. */
+    margin-top:calc(.75653em - var(--rm-root-top));
+    margin-bottom:calc(var(--rm-root-top) - .66653em - 1.25px);
+    transform:translateY(calc(-1 * var(--rm-root-shift)));
+  }
+  /* The clamped .344em paired superscript rise replaces .289em
+     under a radical. Move the upper script down by .055/.7 em. */
+  math .rm-scripted-root .rm-inline-pair > msubsup > mpadded:last-child {
+    transform:translate(-1px,.07857em)
+  }
+  /* Gecko's compact sign is about half a script rule too high. */
+  math .rm-script-root > msqrt {transform:translateY(.025em)}
+  math .rm-script-root > msqrt > mpadded {transform:translateY(-.025em)}
+}
+/* The fixed-size two-row radical splits unused clearance. For three
+   rows both engines assemble a taller sign and need clearance below too. */
+:is(math[display=block],mtd.rm-display-body) > :is(msqrt,mroot) > .rm-matrix:has(> mtr:nth-child(2):last-child) {margin-top:.205em}
+:is(math[display=block],mtd.rm-display-body) > :is(msqrt,mroot) > .rm-matrix:has(> mtr:nth-child(3):last-child) {margin-block:.205em}
+math mroot:has(> .rm-matrix):has(> mn.rm-degree) {margin-inline-start:-.215em}
+math mroot:has(> .rm-matrix):has(> mi.rm-degree) {margin-inline-start:-.115em}
+math mroot:has(> .rm-matrix) > mn.rm-degree {left:.43em;top:.24em}
+math mroot:has(> .rm-matrix) > mi.rm-degree {left:.23em;top:.24em}
+@supports (-webkit-app-region:drag) and (width:calc-size(max-content,size - .056em)) {
+  math :is(msqrt,mroot):has(> .rm-matrix > mtr:nth-child(2):last-child) {
+    width:calc-size(max-content,size - .056em);
+  }
+}
+/* math-core surrounds display and align rows with two stretchable cells.
+   Reserve the same amount on both sides so the number cannot shift the
+   equation left. Matrix cells keep their own MathML spacing. */
+math[display=block] > mtable > mtr > mtd[style*="width: 50%"] {
+  min-width:max(2.6em,var(--rm-tag-width,0em));
+  padding-inline:0;
+  vertical-align:middle;
+}
+math[display=block] > mtable > mtr > mtd[style*="width: 50%"] > mtext {
+  font-size:.87em;
+}
+/* Text between AMS rows uses the existing left spacer. In TeX Live's
+   10pt article the next equation baseline is 4.4em away (3em for the
+   compact form). Keep that difference without fixing the row height. */
+math[display=block] .rm-intertext > mtd:first-child {
+  padding-block:calc(.74em + var(--rm-skip,0em)) .74em;
+  text-align:left;
+  justify-items:start;
+}
+math[display=block] .rm-intertext.rm-short > mtd:first-child {
+  padding-block:calc(.04em + var(--rm-skip,0em)) .04em;
+}
+math[display=block] .rm-intertext mpadded > mtext {font-size:.87em}
+math[display=block] .rm-intertext mpadded > mtext,
+math[display=block] .rm-intertext mpadded > mtext > span {
+  display:block;
+  width:max-content;
+  max-width:100cqi;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-align:left;
+  line-height:1.3;
+}
+.rm-intertext mtext > span > math {font-size:1em;white-space:nowrap}
+/* Chromium and WebKit omit roughly .5em of depth below the first
+   spacer's text box. Gecko preserves that depth in the table. */
+@supports not (-moz-appearance:none) {
+  math[display=block] .rm-intertext > mtd:first-child {padding-bottom:1.24em}
+  math[display=block] .rm-intertext.rm-short > mtd:first-child {padding-bottom:.54em}
+}
+@supports (font:-apple-system-body) {
+  math[display=block] .rm-intertext mtext > span {padding-block:.21em .13em}
+  math[display=block] .rm-intertext.rm-short mtext > span {padding-block:.28em .17em}
+}
+math[display=block] > mtable[style*="width: 100%"] > mtr > mtd:nth-child(2) {
+  padding-inline-start:0;
+}
+math[display=block] > mtable[style*="width: 100%"] > mtr > mtd:nth-last-child(2) {
+  padding-inline-end:0;
+}
+@media screen and (max-width:460px) {
+  math[display=block] {font-size:1em}
+  /* A numbering grid is not an extra level of mathematical content. */
+  math[display=block]:has(mtable:not([style*="width: 100%"])) {font-size:clamp(.875em,3.6vw,1em)}
+  math[display=block] > mtable > mtr > mtd[style*="width: 50%"] {min-width:max(2em,var(--rm-tag-width,0em))}
+}
+@media print {
+  math[display=block] {overflow:visible;font-size:1.12em}
+}
+/* Include operator spacing and explicit TeX skips in the intrinsic width.
+   For aligned pairs leave both cells in the shared MathML table grid. */
+math[display=block] > mtable[style*="width: 100%"] > mtr > mtd:nth-child(2):nth-last-child(2) {
+  display:block math;
+  width:max-content;
+}
+
+/* WebKit can shrink a percentage mtable inside a scrolling block to its
+   intrinsic width. Resolve its inline size against the actual paragraph. */
+@supports (width: 1cqi) {
+  .math, .equation-preview {container-type:inline-size}
+  :is(.math,.equation-preview) math[display=block] > mtable[style*="width: 100%"] {
+    width:100cqi !important;
+  }
+}
+
+@supports (-moz-appearance:none) {
+  /* Gecko adds inter-row spacing to unfixed AMS matrices. Restrict
+     the 12pt strut to fenced, unstyled grids of single simple atoms. */
+  math[display=block] > mrow > mo + mtable[displaystyle="false"]:has(+ mo):not(
+    [class],[style],:has(mtd[style],mtr[style],mtd > :nth-child(2),mtd > :not(mi,mn,msub),msub > :not(mi,mn))) {
+    border-spacing:0;
+    & > mtr > mtd {line-height:0;padding-block:0;height:1.2em}
+    & > mtr > mtd:first-child {padding-inline-start:0}
+    & > mtr > mtd:last-child {padding-inline-end:0}
+    & > mtr > mtd > * {line-height:normal}
+  }
+  /* The Gecko scriptscript face already advances 3.4pt per digit.
+     Extra letter spacing inflated long degrees and displaced the root. */
+  math mroot > .rm-extended-index + mn,
+  math mroot > .rm-index-expression + mrow > mn {letter-spacing:normal}
+  math mroot > .rm-extended-index + msup > mi:first-child,
+  math mroot > .rm-index-expression + mrow > mi {padding-inline-end:0}
+  math mroot > .rm-extended-index + msup > :last-child {padding-inline-end:.1em}
+  math mroot > .rm-extended-index + msup {margin-top:-.1em}
+  math[display=block] > mroot > .rm-index-expression.rm-pair-plus-deep {margin-bottom:-.135em}
+  /* Stretching the native tilde overshoots these nuclei and touches
+     taller letters. Centre the same optical strokes as the long sums. */
+  @supports (clip-path:polygon(0 0,100% 0,50% 100%)) {
+    math mover > mrow:has(> mi:first-child + mo + mi:last-child) + .rm-wide.rm-wave:not(.rm-sum-wave) {
+      --ink-width:1.889em;--tilde-height:.221em;--lift:.14em
+    }
+    math mover > mi + .rm-short-wave,
+    math mover > mrow:has(> mi:first-child + mo + mi:last-child) + .rm-wide.rm-wave:not(.rm-sum-wave) {
+      display:block;line-height:0;width:var(--ink-width,.555em);height:var(--tilde-height,.114em);
+      padding:0;background-color:currentColor;clip-path:var(--wave-outline);
+      margin-block:0 .17em;transform:translateY(calc(-1 * var(--lift,.055em)));
+      print-color-adjust:exact;
+      & > mo {display:none}
+    }
+  }
+}

@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {test} from './browser.mjs';
+
+const kinds=['NOTE','TIP','IMPORTANT','WARNING','CAUTION'];
+const examples=kinds.map(kind=>'> [!'+kind+']\n> **段落** 🌙\n>\n> - 项目');
+const text=examples.join('\n\n')+'\n\n> [!unknown]\n> 普通引用\n\n~~~\n> [!NOTE]\n~~~';
+await test(async (page,keys,field,q)=>{
+  await page.evaluate(text=>loadFile({name:'提示块.md',text:'\ufeff'+text.replace(/\n/g,'\r\n')}),text);
+  const alerts=q('#paper blockquote.markdown-alert');
+  assert.equal(await alerts.count(),5);
+  assert.equal(await q('#paper blockquote:not(.markdown-alert)').count(),1);
+  assert.equal(await q('#paper .markdown-alert-title svg').count(),5);
+  assert.equal(await q('#paper .markdown-alert li').count(),5);
+  assert.deepEqual(await q('#paper .markdown-alert-title').allTextContents(),['注意','提示','重要','警告','当心']);
+  const colors=await alerts.evaluateAll(els=>els.map(el=>getComputedStyle(el).borderLeftColor));
+  assert.equal(new Set(colors).size,5);
+  await alerts.nth(2).locator('strong').click();
+  assert.equal(await field.inputValue(),examples[2]);
+  await field.press('Escape');
+  await q('#source').click();
+  assert.equal(await field.inputValue(),text);
+  await q('#source').click();
+  await field.press('Escape');
+  await q('#view').click();
+  const toggle=q('#syntax-alerts');
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  await toggle.click();
+  assert.equal(await alerts.count(),0);
+  assert.equal(await q('#paper blockquote').count(),6);
+  assert.match(await q('#paper blockquote').first().textContent(),/\[!NOTE\]/);
+  await toggle.click();
+  await keys.press('Escape');
+  assert.equal(await alerts.count(),5);
+  assert.equal(await page.evaluate(()=>serialized()),'\ufeff'+text.replace(/\n/g,'\r\n'));
+  assert.ok(await page.evaluate(()=>!dirty));
+  await alerts.first().click();
+  await field.fill('> [!tip]\n> 改写🙂');
+  await field.press('Escape');
+  assert.equal(await q('#paper .markdown-alert-tip').count(),2);
+  await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+  assert.equal(await q('#print-document .markdown-alert-title').count(),5);
+  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+  for (const format of ['#export-html','#export-plain']) {
+    const waiting=page.waitForEvent('download');
+    await q('#export').click();
+    await q(format).click();
+    const html=await readFile(await (await waiting).path(),'utf8');
+    assert.equal(html.includes('--notice:'),format==='#export-html');
+    assert.equal((html.match(/class="markdown-alert-title"/g)||[]).length,5);
+    assert.ok(html.includes('改写🙂'));
+    assert.ok(!html.includes('<script'));
+  }
+});
+console.log('Five GFM alert variants, source fidelity, extension setting, printing and HTML OK');

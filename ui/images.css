@@ -1,0 +1,82 @@
+.image-missing {
+  display:inline-block; max-width:100%; overflow-wrap:anywhere;
+  border:1px dashed var(--muted); border-radius:5px;
+  color:var(--muted); background:var(--tint);
+  font:14px/1.6 var(--text); padding:.2em .65em; cursor:text;
+}
+.embedded-source textarea, .embedded-source #raw {
+  white-space:pre; overflow-x:auto; overflow-wrap:normal;
+}
+.embedded-source > img {display:block; margin:auto; max-height:54vh}
+.image-editor {
+  display:flex; align-items:center; gap:5px; margin:.5em 0;
+  background:var(--tint); border-radius:7px; padding:5px;
+}
+.image-editor input {
+  flex:1; min-width:0; color:var(--ink); background:var(--paper);
+  border:1px solid var(--line); border-radius:4px; padding:5px 9px;
+  font:14px var(--text); outline-color:var(--accent);
+}
+.image-editor button:last-child {color:var(--accent)}
+.sizable-image {cursor:pointer}
+#image-address {width:min(380px,94vw);padding:20px}
+#image-address h3 {font:600 16px var(--text);margin:0 0 16px}
+#image-address label {display:block;margin-top:12px;color:var(--ink);font-size:13px}
+#image-address input {
+  width:100%;padding:8px 10px;display:block;margin-top:6px;
+  background:var(--paper);color:var(--ink);font:14px var(--text);
+  border:1px solid var(--line);border-radius:6px;outline-color:var(--accent);
+}
+#image-address-info {color:var(--muted);font-size:12px;line-height:1.5;margin-top:5px}
+#image-address:has([aria-invalid]) #image-address-info {color:#c35b39}
+#image-address .image-actions {display:flex;gap:6px;justify-content:flex-end;margin-top:20px}
+#image-address button[type=submit] {background:var(--accent);color:var(--paper);padding-inline:16px}
+#image-size {width:min(356px,92vw);padding:18px}
+#image-size h3 {font:600 16px var(--text);margin:0 0 14px}
+#image-size figure {
+  display:grid; place-items:center; margin:0; height:132px; overflow:hidden;
+  background:var(--tint); border-radius:7px;
+}
+#image-size figure img {max-width:100%;max-height:132px;object-fit:contain}
+#image-size output {display:block;margin:6px 0 14px;text-align:center;font-size:12px;color:var(--muted)}
+#image-size :is(select,input) {
+  color:inherit; background:var(--paper); border:1px solid var(--line); border-radius:5px;
+  padding:6px 8px; font:14px var(--text); outline-color:var(--accent); min-width:0; width:100%;
+}
+#image-size .size-inputs, #image-size .size-actions, #image-size label:not([hidden]) {
+  display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+}
+#image-size .size-inputs {margin:.75em 0 1.25em}
+#image-size label:not([hidden]) {flex:1; font-size:13px; color:var(--muted); flex-wrap:nowrap}
+#image-size input {flex:1; color:var(--ink)}
+#image-size .size-actions {justify-content:end;gap:4px}
+#image-size button[name="source"] {margin-right:auto}
+#image-size button[type="submit"] {background:var(--accent);color:var(--paper)}
+#image-size .image-copy {
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  border-top:1px solid var(--line);padding-top:10px;margin-top:12px;
+}
+#image-size .image-copy label {flex:0 0 auto;margin-left:auto}
+#image-size .image-copy input {width:14px;height:14px;margin:0;accent-color:var(--accent)}
+#image-size .image-copy button {color:var(--accent)}
+#image-size .image-copy small {width:100%;color:var(--muted);line-height:1.6}
+@media (max-width:500px) {
+  .image-editor {flex-wrap:wrap; justify-content:flex-end}
+  .image-editor input {flex-basis:100%}
+}
+#image-embed-once {width:min(380px,92vw);font:14px/1.65 var(--text)}
+#image-embed-once p {margin:12px 0 18px}
+#image-embed-once div {display:flex;gap:10px;justify-content:flex-end}
+#image-embed-once button:last-child {background:var(--accent);color:var(--paper)}
+#picture-transfer {position:fixed;z-index:9;bottom:52px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;gap:14px;max-width:94vw;padding:7px 12px;
+  border:1px solid var(--line);border-radius:8px;background:var(--paper);
+  color:var(--ink);box-shadow:0 3px 12px #0001;font:13px/1.5 var(--text)}
+/* A previous cancellation warning may still be readable when the user
+   starts another transfer. Keep the stop button visible and clickable. */
+#picture-transfer+#toast {bottom:auto;top:calc(var(--toolbar-height,var(--header-height,44px)) + 8px);pointer-events:none}
+#picture-transfer button {color:var(--accent);white-space:nowrap}
+#picture-transfer.partial {width:min(420px,94vw);box-sizing:border-box;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#picture-transfer.partial span {flex:1 0 100%;max-height:5.8em;overflow:auto;overflow-wrap:anywhere}
+#picture-transfer.partial button:last-child {background:var(--accent);color:var(--paper)}
+@media print {#picture-transfer {display:none}}

@@ -1,0 +1,48 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const legacy='~~~sequence\n甲->乙: 请求\n乙->乙: 检查\n乙-->甲: 返回\n~~~';
+const source=legacy+'\n\n~~~mermaid\nsequenceDiagram\n甲->>乙: 请求\n~~~';
+await test(async(p,k,f,q)=>{
+  const open=()=>p.evaluate(text=>loadFile({name:'样式.md',text}),source);
+  await open();
+  const svg=q('#paper .diagram-sequence'),settings=q('#diagram-options');
+  const choose=async value=>{
+    await q('.diagram-options').first().click();
+    await settings.locator('[name=sequenceTheme]').selectOption(value);
+    await settings.locator('[type=submit]').click();
+  };
+  assert.equal(await svg.count(),2);
+  assert.equal(await q('.diagram-sketch').count(),0);
+  const other=await svg.last().evaluate(el=>el.outerHTML);
+  await choose('hand');
+  assert.equal(await svg.first().locator('.diagram-sketch').count(),4);
+  assert.equal(await svg.first().locator('.diagram-arrow').count(),3);
+  assert.equal(await svg.last().evaluate(el=>el.outerHTML),other);
+  assert.deepEqual(await p.evaluate(()=>[state.text,dirty]),[source,false]);
+  const pending=p.waitForEvent('download');
+  await q('.diagram-export').first().selectOption('svg');
+  const xml=await readFile(await (await pending).path(),'utf8');
+  assert.equal(xml.match(/diagram-sketch/g).length,4);
+  await svg.first().locator('text').first().click();
+  assert.equal(await f.inputValue(),legacy);
+  await f.evaluate(el=>el.setSelectionRange(13,16,'backward'));
+  await choose('simple');
+  await p.waitForFunction(()=>document.activeElement===active.field);
+  assert.deepEqual(await f.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),[legacy,13,16,'backward']);
+  assert.equal(await q('.diagram-sketch').count(),0);
+  await choose('hand');
+  await p.reload();await p.waitForSelector('body[data-ready]');await open();
+  assert.equal(await q('.diagram-sketch').count(),4);
+  await q('.diagram-options').first().click();
+  await settings.locator('[type=reset]').click();
+  await k.press('Escape');
+  assert.equal(await q('.diagram-sketch').count(),4);
+  await q('.diagram-options').first().click();
+  await settings.locator('[type=reset]').click();
+  await settings.locator('[type=submit]').click();
+  assert.equal(await q('.diagram-sketch').count(),0);
+  assert.equal(await p.evaluate(()=>state.text),source);
+},{width:420,height:720});
+console.log('Legacy sequence hand style, isolation, SVG, persistence, editing selection and reset OK');

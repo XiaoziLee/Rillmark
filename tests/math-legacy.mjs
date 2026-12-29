@@ -1,0 +1,28 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const md='🪐 $ x^2 $\n\n$x$2\n\n$2 和 $3\n\n$z\\$\n\n`$ x $`\n\n| 量 |\n|---|\n| $ x $ |\n\n- $ y $';
+await test(async(p,k,f,q)=>{
+  await f.fill(md);await q('#inline').click();
+  const math=q('#paper math');
+  assert.equal(await math.count(),0);
+  await q('#view').click();await q('#syntax-legacy').click();
+  assert.equal(await math.count(),5);
+  assert.equal(await q('#paper code').textContent(),'$ x $');
+  assert.equal(await q('#paper td math').count(),1);
+  await k.press('Escape');
+  await q('#paper msup').first().click();
+  assert.equal(await f.evaluate(el=>el.selectionStart),md.indexOf('$',4));
+  await k.press('Escape');
+  const dl=p.waitForEvent('download');await q('#export').click();await q('#export-html').click();
+  const html=await readFile(await (await dl).path(),'utf8');
+  assert.equal(html.match(/<math\b/g).length,5);
+  await q('#inline').click();assert.equal(await math.count(),0);
+  await q('#source').click();assert.equal(await f.inputValue(),md);
+  await p.reload();await q('body[data-ready]').waitFor();
+  await f.fill(md);await q('#inline').click();
+  assert.equal(await math.count(),5);
+  await q('#view').click();await q('#syntax-legacy').click();
+  assert.equal(await math.count(),0);
+  assert.equal(await p.evaluate(()=>state.text),md);
+});

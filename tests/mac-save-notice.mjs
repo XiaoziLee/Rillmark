@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.__rillMac=true;
+    window.ipc={postMessage:()=>{}};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  const send=data=>p.evaluate(data=>rillNative(data),data);
+  const opened={type:'opened',name:'原稿.md',text:'月',documentId:1};
+  const success=()=>send({type:'saved',name:opened.name});
+  const notice=()=>q('#toast').evaluate(el=>el.hidden?'':el.textContent);
+  await send(opened);
+  await p.evaluate(()=>draw(1));
+  await k.insertText('亮');
+  await k.press('Meta+s');
+  await success();
+  assert.equal(await notice(),'已保存 原稿.md');
+  await k.press('ArrowLeft');
+  assert.equal(await notice(),'已保存 原稿.md','moving does not invalidate the saved snapshot');
+  await k.insertText('明');
+  assert.equal(await notice(),'','stop claiming that live text is saved');
+  assert.deepEqual(await p.evaluate(()=>[dirty,state.saved,state.text]),[true,'月亮','月明亮']);
+  await p.evaluate(()=>saveFile(false,true));
+  await k.insertText('夜');
+  await success();
+  assert.match(await notice(),/已自动保存 .*后续输入仍未保存/);
+  await k.press('Meta+z');
+  assert.equal(await notice(),'','undo removed the unsaved change');
+  assert.ok(await p.evaluate(()=>!dirty));
+  await k.press('Meta+s');
+  await success();
+  await send({type:'error',message:'外部修改，请检查'});
+  await k.insertText('灯');
+  assert.equal(await notice(),'外部修改，请检查');
+  await k.press('Meta+s');
+  await success();
+  await send({...opened,name:'另一稿.md',documentId:2});
+  assert.equal(await notice(),'','the next document owns its own save status');
+});
+console.log('Mac save confirmations expire on edits, undo and document changes without hiding later errors');

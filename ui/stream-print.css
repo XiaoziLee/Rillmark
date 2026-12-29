@@ -1,0 +1,12 @@
+#stream-print-progress[open] {display:grid;gap:12px;width:min(380px,90vw);padding:20px;font:14px/1.6 var(--text)}
+#stream-print-progress progress {width:100%;accent-color:var(--accent)}
+#stream-print-progress small {color:var(--muted)}
+#stream-print-progress div {display:flex;justify-content:flex-end;gap:10px}
+#stream-print-progress button {padding:6px 14px}
+#stream-print-progress button+button {background:var(--accent);color:var(--paper)}
+@media print {
+  /* Streamed source spans cap the length WebKit must wrap at once. Keep
+     every span printable, including pages outside the current viewport. */
+  #print-document pre.stream-source>code,
+  #print-document pre.stream-source>code>span {display:block}
+}

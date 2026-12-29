@@ -1,0 +1,46 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const declarations='$$\\DeclareMathOperator{\\rk}{秩}\\DeclareMathOperator*{\\best}{arg\\,max}$$';
+const uses='行内 $\\rk(A)$\n\n$$\\best_{x\\in X}f(x)$$';
+await test(async(page,key,field,q)=>{
+  const load=text=>page.evaluate(text=>loadFile({name:'ops.md',text}),text);
+  await q('#inline').click();
+  const source=declarations+'\n\n'+uses;
+  await load(source);
+  assert.match(await q('#paper p math').textContent(),/秩/);
+  assert.match(await q('#paper munder').textContent(),/arg max/);
+  await q('#paper p mi').first().click();
+  assert.match(await q('.inline-preview').textContent(),/秩/);
+  await key.press('Escape');
+  await q('#paper munder').click();
+  assert.equal(await q('.equation-preview munder').count(),1);
+  await key.press('Escape');
+  const save=page.waitForEvent('download');
+  await q('#export').click();await q('#export-html').click();
+  const html=await readFile(await (await save).path(),'utf8');
+  assert.match(html,/秩<\/mi>/);assert.match(html,/<munder>/);
+  assert.equal(await page.evaluate(()=>state.text),source);
+  await load(uses);
+  assert.equal(await q('#paper math').count(),0);
+  await load('~~~tex\n'+declarations+'\n~~~\n\n'+uses);
+  assert.equal(await q('#paper math').count(),0);
+  const groups=await page.evaluate(({declarations,uses})=>{
+    const project=commands=>call({op:'mathRuns',inline:true,math:{runs:[commands,uses]}})[1].map(b=>b.html).join('');
+    const first=project(declarations);
+    const changed=project(declarations.replace('秩','rank'));
+    const isolated=project('');
+    return {first,changed,isolated};
+  },{declarations,uses});
+  assert.match(groups.first,/秩/);
+  assert.match(groups.changed,/rank/);
+  assert.doesNotMatch(groups.isolated,/<math/);
+  await page.evaluate(()=>{loadFile({name:'new.md',text:'$$\n\n$$'});draw(3)});
+  await key.type('\\Declare');await key.press('Tab');
+  assert.equal(await field.inputValue(),'$$\n\\DeclareMathOperator{\\rank}{rank}\n$$');
+  assert.equal(await field.evaluate(f=>f.value.slice(f.selectionStart,f.selectionEnd)),'rank');
+  await key.press('Tab');await key.press('Tab');await key.type('\\rank(A)');
+  assert.match(await q('.equation-preview math').textContent(),/rank/);
+});
+console.log('Document-local declared operators, starred limits, edit previews, cache invalidation and export OK');

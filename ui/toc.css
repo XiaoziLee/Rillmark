@@ -1,0 +1,26 @@
+.doc-toc {
+  margin: .75em 0;
+  border-inline-start: 2px solid var(--line);
+  padding-inline-start: .55em;
+  color: var(--muted);
+  font-size: .92em;
+}
+.doc-toc button {
+  display: block;
+  width: fit-content;
+  max-width: calc(100% - var(--indent) * .95em);
+  margin-inline-start: calc(var(--indent) * .95em);
+  padding: .16em .5em;
+  text-align: start;
+  font: inherit;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.doc-toc button[data-level="1"] { font-weight: 600; }
+.doc-toc button:hover { background: var(--wash); color: var(--accent); }
+.doc-toc .toc-targets { max-height:min(42vh, 22em); overflow:auto; overscroll-behavior:contain; }
+.doc-toc .toc-paging:not([hidden]) { display:flex; gap:1em; font-size: .84em; }
+.doc-toc [role=status] { font-size:.84em; padding-inline-start:.5em; }
+.doc-toc button:disabled { color:var(--muted); cursor:default; }

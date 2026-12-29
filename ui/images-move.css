@@ -1,0 +1,11 @@
+:is(#picture-move,#picture-recycle,#picture-recovery){width:min(402px,94vw);padding:18px}
+:is(#picture-move,#picture-recycle,#picture-recovery) form{display:grid;gap:12px;font:14px/1.6 var(--text)}
+:is(#picture-move,#picture-recycle,#picture-recovery) input{display:block;width:100%;padding:7px 9px;border-radius:6px;color:var(--ink);
+  border:1px solid var(--line);margin-top:4px;font:14px var(--text);background:var(--tint)}
+:is(#picture-move,#picture-recycle,#picture-recovery) small{color:var(--muted)}
+:is(#picture-move,#picture-recycle,#picture-recovery) output:empty{display:none}
+:is(#picture-move,#picture-recycle,#picture-recovery) div{display:flex;justify-content:flex-end;gap:8px}
+:is(#picture-move,#picture-recycle,#picture-recovery) button{padding:7px 14px}
+:is(#picture-move,#picture-recycle,#picture-recovery) button[type=submit]{background:var(--accent);color:var(--paper)}
+
+#picture-recycle span,#picture-recovery span{overflow-wrap:anywhere}

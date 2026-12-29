@@ -1,0 +1,47 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.requests=[];
+    window.ipc={postMessage:s=>requests.push(JSON.parse(s))};
+  });
+  await p.reload();
+  await p.waitForSelector('body[data-ready]');
+  const messages=op=>p.evaluate(op=>requests.filter(item=>item.op===op),op);
+  const reply=info=>p.evaluate(info=>rillNative(info),info);
+  const base={type:'opened',name:'长文.txt',documentId:7,large:true,size:65536*40+6};
+  const first={...base,text:'\ufeff甲\r\n\r\n'+'正文\n\n'.repeat(7000),page:0,offset:0,next:65536};
+  const last={...base,text:'结尾',page:40,offset:65536*40,next:base.size};
+  await reply(first);
+  const field=f;
+  await k.press('Control+Home');
+  await field.fill('甲改');
+  await k.press('Control+End');
+  const req=(await messages('readWindow')).at(-1);
+  assert.deepEqual(req,{op:'readWindow',id:req.id,documentId:7,first:39,count:2});
+  await reply({type:'windowData',id:req.id,documentId:7,pages:[
+    {...first,page:39,text:'文中\n\n'.repeat(8000),offset:39*65536,next:40*65536},last]});
+  await field.fill('结尾。');
+  await q('#save').click();
+  const patches=[{page:0,text:first.text.replace('甲','甲改'),original:first.text},{page:40,text:'结尾。',original:last.text}];
+  assert.deepEqual(await messages('savePages'),[{op:'savePages',documentId:7,asNew:false,page:40,patches}]);
+  assert.ok(!await field.isEditable()&&await q('#new').isDisabled());
+  await reply({type:'folderError',message:'工作区不可用'});
+  assert.ok(!await field.isEditable());
+  await reply({type:'error',message:'磁盘内容已变动'});
+  assert.ok(await field.isEditable());
+  assert.match(await q('#name').textContent(),/•/);
+  await q('#save-as').click();
+  await reply({type:'cancelled'});
+  assert.equal(await field.inputValue(),'结尾。');
+  await q('#save-as').click();
+  assert.deepEqual((await messages('savePages')).at(-1),{op:'savePages',documentId:7,asNew:true,page:40,patches});
+  await reply({...last,documentId:8,text:'结尾。',saved:true,paged:false,name:'已另存.txt'});
+  assert.equal(await q('#name').textContent(),'已另存.txt');
+  assert.equal(await p.evaluate(()=>pageEdits.size),0);
+  assert.equal((await messages('draft')).length,0);
+  await k.press('Control+End');
+  assert.ok(await field.isEditable());
+  assert.equal(await p.evaluate(()=>documentId),8);
+});
+console.log('Native paging IPC locks, folder isolation, failed save, cancel and retry OK');

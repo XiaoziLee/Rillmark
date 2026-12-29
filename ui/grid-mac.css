@@ -1,0 +1,69 @@
+/* Keep the toolbar in the writing pane. Horizontal overflow is owned by
+   .grid-scroll, so the actions remain available when editing far columns. */
+#paper .table.editing.mac-table-edit{overflow:visible;z-index:3}
+#paper .block.table.mac-ordinary-table:not(:first-child),
+#paper .flow-run>.block.table.mac-ordinary-table{margin-top:31px}
+body.mac-writing #paper .mac-ordinary-table th{background:var(--tint)}
+.grid-editor.mac-grid{container-type:inline-size}
+.grid-editor.mac-grid .grid-scroll :is(th,td){padding:6px 12px}
+.mac-grid .grid-scroll :where(tr:not([aria-selected]))>td:not(.grid-drop){background:transparent}
+.grid-editor.mac-grid .grid-scroll input{
+  position:absolute;inset:0;width:100%;height:100%;min-width:0;padding:6px 12px;
+  opacity:0;caret-color:var(--accent);scroll-margin-top:28px
+}
+.grid-editor.mac-grid .grid-scroll input:focus{opacity:1;outline:none}
+.mac-grid input:focus+.mac-grid-face{visibility:hidden}
+#paper .mac-ordinary-table :is(td,th,.mac-grid-face):empty::after{content:"\200b"}
+.mac-grid .grid-grip:not(:hover)::after{opacity:0}
+.mac-grid .grid-scroll :is(th,td):hover .grid-grip::after{opacity:.45}
+.grid-editor.mac-grid .grid-bar{
+  position:sticky;top:28px;z-index:3;width:100%;flex-wrap:nowrap;
+  height:24px;gap:2px;padding:0;margin:0 0 -24px;transform:translateY(-26px);
+  background:var(--paper);
+}
+.mac-grid:not(:focus-within) .grid-bar{visibility:hidden}
+.mac-grid .grid-bar .grid-tools{padding:0 4px;gap:2px;border-right:1px solid var(--line)}
+.mac-grid .grid-bar button{min-width:26px;height:24px;min-height:24px;padding:3px 6px}
+.mac-grid .grid-bar .grid-tools button{padding:4px}
+.mac-grid .grid-bar .grid-more{margin-inline-start:auto}
+.mac-grid .grid-bar .grid-more svg{stroke-width:2.6}
+.mac-grid .grid-bar .grid-remove:hover,.mac-grid-delete button:last-child{color:#cc4c3d}
+.mac-grid .grid-bar .grid-done{margin-left:1px}
+.mac-grid-extra,.mac-grid-delete{padding:14px;border-radius:12px;font:14px/1.5 var(--text);color:var(--ink);background:var(--paper);border:1px solid var(--line);box-shadow:0 8px 30px #0002}
+.mac-grid-extra{position:fixed;inset:auto;margin:0;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);padding:6px}
+.mac-grid-extra::backdrop{background:transparent}
+.mac-grid-extra .grid-tools{display:flex;border:none;gap:4px;padding:3px 5px;font:13px var(--text)}
+.mac-grid-extra .grid-tools button:disabled{opacity:.38}
+.mac-grid-extra .grid-tools button,.mac-grid-extra>button:not([aria-pressed=true]){color:var(--muted)}
+.mac-grid-extra>button{width:100%;justify-content:flex-start}
+.mac-grid-delete{width:min(300px,92vw);padding:20px}
+.mac-grid-delete strong{font-size:16px}
+.mac-grid-delete p{font:14px/1.5 var(--text);color:var(--muted);margin:10px 0 18px}
+.mac-grid-delete div{display:flex;gap:8px;justify-content:flex-end}
+.mac-grid-delete button:last-child{background:var(--tint);font-weight:600}
+.resize-grid.mac-grid-size{
+  position:fixed;inset:auto;margin:0;padding:16px;
+  width:min(280px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;
+}
+.mac-grid-size::backdrop{background:transparent}
+.mac-grid-size output{float:right;color:var(--accent);font:12px/1.8 var(--text);font-variant-numeric:tabular-nums}
+.mac-grid-size section{display:grid;grid-template-columns:repeat(8,1fr);margin:10px 0 4px}
+.mac-grid-size section button{
+  min-width:0;min-height:24px;height:24px;padding:2px;background:transparent;border-radius:4px;
+}
+.mac-grid-size section button::before{content:'';width:100%;height:100%;border:1px solid var(--line);border-radius:3px;background:var(--tint)}
+.mac-grid-size section button.included::before{border-color:var(--accent);background:var(--wash)}
+.mac-grid-size section button:is([aria-pressed=true],.preview-end)::before{background:var(--accent)}
+.mac-grid-size label{margin-top:5px}
+.mac-grid-size p{margin:10px 0}
+#new-table form>div:last-child{margin-top:12px}
+@container(max-width:310px){
+  .mac-grid .grid-bar button{padding-inline:3px}
+  .mac-grid .grid-bar .grid-done{font-size:0}
+  .mac-grid .grid-bar .grid-done::after{content:'✓';font-size:15px}
+}
+@container(max-width:254px){
+  .mac-grid .grid-bar .grid-size{font-size:0}
+  .mac-grid .grid-bar .grid-size::after{content:'▦';font-size:17px}
+  .mac-grid .grid-bar,.mac-grid .grid-bar .grid-tools{gap:0}
+}

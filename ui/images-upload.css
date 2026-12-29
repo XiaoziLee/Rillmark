@@ -1,0 +1,10 @@
+#image-host { width:min(390px,92vw); font:14px/1.65 var(--text); }
+#image-host p { margin:10px 0; }
+#image-host small { display:block; color:var(--muted); }
+#image-host output { display:block; margin:9px 0; overflow-wrap:anywhere; }
+#image-host>div { display:flex; gap:12px; justify-content:flex-end; margin-top:12px; }
+#image-host button:last-child { color:var(--paper); background:var(--accent); }
+.image-host-active #insert-image::after {content:' · 自动上传';color:var(--accent)}
+#image-size .image-copy {flex-wrap:wrap}
+#image-host ul { max-height:26vh; overflow:auto; overflow-wrap:anywhere; padding-left:20px; }
+#image-host li { unicode-bidi:plaintext; }

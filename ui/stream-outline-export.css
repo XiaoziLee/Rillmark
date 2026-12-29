@@ -1,0 +1,7 @@
+#stream-outline-settings {width:min(396px,90vw);padding:20px}
+#stream-outline-settings form {display:grid;gap:14px;font:14px/1.6 var(--text)}
+#stream-outline-settings p {margin:0}
+#stream-outline-settings small {color:var(--muted)}
+#stream-outline-settings form div {display:flex;justify-content:flex-end;gap:8px}
+#stream-outline-settings button {padding:6px 15px}
+#stream-outline-settings button[type=submit] {background:var(--accent);color:var(--paper)}

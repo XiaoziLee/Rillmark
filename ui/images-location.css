@@ -1,0 +1,11 @@
+:is(#picture-path-change,#copy-path-confirm,#picture-paths)[open] {display:grid;width:min(402px,94vw);gap:12px;overflow-wrap:anywhere;
+  padding:18px;font:14px/1.6 var(--text)}
+:is(#picture-path-change,#copy-path-confirm,#picture-paths) output {background:var(--tint);padding:8px;border-radius:6px;max-height:38vh;overflow:auto}
+:is(#picture-path-change,#copy-path-confirm,#picture-paths) small {color:var(--muted)}
+:is(#picture-path-change,#copy-path-confirm,#picture-paths) div {display:flex;justify-content:flex-end;gap:8px}
+:is(#picture-path-change,#copy-path-confirm,#picture-paths) button {padding:7px 14px}
+:is(#picture-path-change,#copy-path-confirm,#picture-paths) button+button:enabled {background:var(--accent);color:var(--paper)}
+
+#picture-paths section {max-height:36vh;overflow:auto}
+#picture-paths section p {font-size:13px;margin:.4em 0;border-bottom:1px solid var(--line);padding-bottom:.4em}
+#picture-paths select {font:inherit;color:inherit;background:var(--paper)}

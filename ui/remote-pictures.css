@@ -1,0 +1,6 @@
+#remote-picture[open]{width:min(430px,94vw);padding:20px;display:grid;gap:12px;font:14px/1.55 var(--text);overflow-wrap:anywhere}
+#remote-picture p{margin:0;padding:10px;max-height:24vh;overflow:auto;font:13px/1.5 var(--mono);background:var(--tint);border-radius:5px}
+#remote-picture small{color:var(--muted)}
+#remote-picture div{display:flex;justify-content:end;gap:10px}
+#remote-picture button{padding:6px 14px}
+#remote-picture button+button{background:var(--accent);color:var(--paper)}

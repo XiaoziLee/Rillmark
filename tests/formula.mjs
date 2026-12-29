@@ -1,0 +1,23 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await k.type('$$');
+  await k.press('Enter');
+  assert.equal(await f.inputValue(),'$$\n\n$$');
+  await k.insertText('E=\\frac{1}{2}mv^2');
+  assert.equal(await q('.equation mfrac').count(),1);
+  assert.equal(await q('.equation msup').count(),1);
+  await k.press('Control+Enter');
+  assert.equal(await q('.equation').count(),0);
+  assert.equal(await q('mfrac').count(),1);
+  await k.insertText('$x^2$ 与 $2 和 $3');
+  await q('#inline').click();
+  assert.equal(await q('msup').count(),2);
+  await q('mfrac').first().click();
+  assert.match(await f.inputValue(),/\\frac/);
+  await f.fill('$$\n\\frac{\n$$');
+  assert.match(await q('.equation').textContent(),/保留/);
+  await q('#source').click();
+  assert.equal(await f.inputValue(),'$$\n\\frac{\n$$\n\n$x^2$ 与 $2 和 $3');
+});
+console.log('math live preview, re-entry, completion, recovery and inline switch OK');

@@ -1,0 +1,30 @@
+#view-panel #phrases-open {grid-column:1/-1}
+#phrases {
+  box-sizing:border-box;width:min(500px,calc(100vw - 24px));max-height:calc(100dvh - 24px);
+  overflow:auto;padding:18px;border-radius:14px;border:1px solid var(--line);background:var(--paper);
+  color:var(--ink);font:14px/1.55 var(--text);box-shadow:0 12px 48px #0002
+}
+#phrases::backdrop {background:#181b2738}
+#phrases div,#phrases li {display:flex;align-items:center;justify-content:space-between;gap:5px}
+#phrases p,#phrases label,#phrases small {font-size:13px;color:var(--muted)}
+#phrases form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:8px;align-items:end;margin-bottom:6px}
+#phrases input {
+  display:block;box-sizing:border-box;width:100%;min-width:0;background:var(--paper);color:var(--ink);
+  font:14px var(--text);padding:7px 8px;margin-top:4px;border:1px solid var(--line);border-radius:6px;outline-color:var(--accent)
+}
+#phrases output {font-size:13px;color:var(--accent)}
+#phrases ul {padding:0;list-style:none;max-height:38vh;overflow:auto}
+#phrases li {padding:7px 0;border-bottom:1px solid var(--line)}
+#phrases li span {min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phrases li:has([aria-pressed=false]) span {color:var(--muted)}
+#phrases button {padding:6px 9px;flex:none}
+#phrases button[hidden] {display:none}
+#phrases #phrases-toggle[aria-pressed=true],#phrases #phrase-add {background:var(--tint);color:var(--accent)}
+@media(max-width:430px){
+  #phrases {padding:12px}
+  #phrases form {grid-template-columns:minmax(0,1fr) auto}
+  #phrases form label:first-child {grid-column:1/-1}
+  #phrases li button {padding:5px}
+  #phrases li {flex-wrap:wrap;justify-content:flex-end}
+  #phrases li span {flex:0 0 100%;white-space:normal;overflow-wrap:anywhere}
+}

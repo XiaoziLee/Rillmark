@@ -1,0 +1,36 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+await test(async(p,k,f,q)=>{
+  const input='\ufeff开头\r\n换行\n混合\r单独\r\n'+'🪐abc\r\n'.repeat(250000)+'末尾';
+  const choose=p.waitForEvent('filechooser');
+  await q('#open').click();
+  await (await choose).setFiles({name:'大文件.md',mimeType:'text/markdown',buffer:Buffer.from(input)});
+  await q('.flow-run').first().waitFor();
+  await k.press('Control+Home');
+  const field=f;
+  await field.waitFor();
+  const insert=async(pos,text)=>{
+    await field.evaluate((el,i)=>{el.focus();el.setSelectionRange(i,i)},pos);
+    await k.insertText(text);
+  };
+  await insert(2,'🧪新行\n');
+  await k.press('Control+End');
+  await p.waitForFunction(()=>document.querySelector('textarea')?.value.endsWith('末尾'));
+  await insert((await field.inputValue()).length,'更新');
+  await k.press('Control+Home');
+  await p.waitForFunction(()=>document.querySelector('textarea')?.value.startsWith('开头🧪新行'));
+  assert.match(await q('#name').textContent(),/•/);
+  const wait=p.waitForEvent('download');
+  await q('#save').click();
+  const file=await wait;
+  const expected=input.replace('开头','开头🧪新行\r\n')+'更新';
+  const result=await readFile(await file.path());
+  assert(result.equals(Buffer.from(expected)),'download must preserve unedited middle, BOM and mixed newlines');
+  await q('#new').click();await q('dialog button').first().click();
+  assert((await field.inputValue()).startsWith('开头🧪新行'));
+  await q('#new').click();await q('dialog button').last().click();
+  await p.waitForFunction(()=>!document.querySelector('.flow-run'));
+  assert.equal(await p.evaluate(()=>pageEdits.size),0);
+});
+console.log('multi-page edits, protected discard and byte-exact full export OK');

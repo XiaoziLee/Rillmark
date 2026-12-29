@@ -1,0 +1,33 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  const source='今天:smile:和 **👨‍👩‍👧‍👦** [👍🏿🇨🇳](#x) 7️⃣ \x60🎵\x60\n\n| 名 |\n| --- |\n| :joy: |\n\n~~~js\n🚀\n~~~';
+  await p.evaluate(text=>loadFile({name:'表情.md',text}),source);
+  const spans=q('#paper .emoji-gray');
+  const text=()=>p.evaluate(()=>[serialized(),dirty]);
+  assert.equal(await spans.count(),0);
+  const toggle=async()=>{
+    await q('#view').click();await q('#syntax-monoEmoji').click();await k.press('Escape');
+  };
+  await toggle();
+  assert.deepEqual(await spans.allTextContents(),['😄','👨‍👩‍👧‍👦','👍🏿🇨🇳','7️⃣','😂']);
+  assert.equal(await q('code .emoji-gray').count(),0);
+  assert.equal(await spans.first().evaluate(n=>getComputedStyle(n).filter),'grayscale(1)');
+  assert.equal(await q('#paper a').evaluate(n=>getComputedStyle(n).filter),'none');
+  assert.deepEqual(await text(),[source,false]);
+  const pos=await spans.nth(1).evaluate(n=>sourceOffset(blocks[0],n.firstChild,0));
+  assert.equal(pos,source.indexOf('👨'));
+  await q('#paper p strong').first().click();
+  await f.evaluate(n=>{window.saved=n;n.setSelectionRange(0,2,'backward')});
+  await toggle();await toggle();
+  assert.deepEqual(await f.evaluate(n=>[n===saved,n.selectionStart,n.selectionEnd,n.selectionDirection]),[true,0,2,'backward']);
+  assert.deepEqual(await text(),[source,false]);
+  await k.press('Escape');await toggle();
+  assert.equal(await spans.first().evaluate(n=>getComputedStyle(n).filter),'none');
+  await toggle();await p.reload();await q('body[data-ready]').waitFor();
+  await f.fill('可爱 :smile:');
+  assert.equal(await q('.typeset .emoji-gray').textContent(),'😄');
+  await k.press('Control+/');
+  assert.equal(await f.inputValue(),'可爱 :smile:');
+  assert.equal(await spans.count(),0);
+});

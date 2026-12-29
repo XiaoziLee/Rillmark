@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.outbox=[];window.ipc={postMessage:t=>outbox.push(JSON.parse(t))}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const menu=command=>p.evaluate(command=>rillNative({type:'menu',command}),command);
+  await f.fill('红茶');await f.selectText();
+  await menu('bold');assert.equal(await f.inputValue(),'**红茶**');
+  await menu('undo');assert.equal(await f.inputValue(),'红茶');
+  await menu('redo');assert.equal(await f.inputValue(),'**红茶**');
+  await menu('h2');assert.equal(await f.inputValue(),'## **红茶**');
+  await menu('source');assert.equal(await q('#raw').inputValue(),'## **红茶**');
+  await menu('source');
+  await menu('readonly-mode');
+  await menu('formula');await menu('bold');
+  assert.equal(await f.count(),0);
+  assert.equal(await q('#paper h2').textContent(),'红茶');
+  await menu('readonly-mode');
+  await menu('formula');assert.match(await f.inputValue(),/\$\$/);
+  await menu('undo');
+  await menu('insert-table');await q('.grid-editor').waitFor();
+  await k.press('Escape');await menu('find');await q('#find-panel').waitFor();
+  await k.press('Escape');
+  await menu('open-folder');
+  assert.equal(await p.evaluate(()=>outbox.at(-1).op),'chooseFolder');
+  await p.evaluate(()=>rillNative({type:'folder',root:true,key:'ok',name:'书',entries:[]}));
+  await menu('folder-search');await q('#folder-search').waitFor();
+  await menu('open');assert.equal(await p.evaluate(()=>outbox.filter(o=>o.op==='open').length),0);
+  await k.press('Escape');await menu('open');
+  assert.equal(await p.evaluate(()=>outbox.filter(o=>o.op==='open').length),1);
+})

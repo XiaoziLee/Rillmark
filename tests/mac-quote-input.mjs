@@ -1,0 +1,37 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const quote=q('.mac-structured > blockquote');
+  const text=()=>p.evaluate(()=>state.text);
+  await f.focus();await k.type('>');await k.press('Space');
+  assert.ok(await quote.isVisible());
+  assert.equal(await quote.textContent(),'');
+  assert.ok(await quote.evaluate(el=>parseFloat(getComputedStyle(el).borderLeftWidth)>1));
+  await k.insertText('光与影');await k.press('Enter');
+  assert.equal(await text(),'> 光与影\n>\n> ');
+  assert.equal(await quote.locator('.mac-quote-line').count(),2);
+  await k.type('**');await k.insertText('下一段');await k.type('**');
+  assert.equal(await quote.locator('strong').textContent(),'下一段');
+  assert.equal(await quote.textContent(),'光与影下一段');
+  await k.press('Shift+Enter');await k.insertText('换行');
+  assert.equal(await text(),'> 光与影\n>\n> **下一段**\n> 换行');
+  await k.press('Enter');await k.press('Enter');await k.insertText('正文');
+  const expected='> 光与影\n>\n> **下一段**\n> 换行\n\n正文';
+  assert.equal(await text(),expected);assert.equal(await f.inputValue(),'正文');
+  assert.equal(await q('#paper blockquote p').count(),2);
+  await k.press('Meta+/');assert.equal(await f.inputValue(),expected);
+  await k.press('Meta+/');await q('#paper blockquote strong').click();
+  assert.equal(await quote.locator('strong').textContent(),'下一段');
+  await p.evaluate(()=>loadFile({text:'> 中文🌱',name:'引用.md'}));
+  await q('blockquote p').click();await k.press('Meta+ArrowLeft');await k.press('Backspace');
+  assert.equal(await text(),'中文🌱');await k.press('Meta+z');
+  assert.equal(await text(),'> 中文🌱');assert.ok(await quote.isVisible());
+  await p.evaluate(()=>loadFile({text:'',name:'空白.md'}));await f.focus();
+  await k.type('> ');await k.press('Enter');assert.equal(await text(),'');
+  await k.type('a > b');assert.equal(await quote.count(),0);
+  await k.press('Meta+/');await f.fill('> 源码');assert.equal(await quote.count(),0);
+});
+console.log('Mac > Space shows the quote, Return opens paragraphs, Shift-Return wraps and a blank Return exits');

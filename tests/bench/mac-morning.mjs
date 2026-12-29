@@ -1,0 +1,44 @@
+import {test} from '../browser.mjs';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const name='晨光手记.md',source=readFileSync('docs/'+name,'utf8');
+const link='[拍摄清单](./日出观察.md)';
+assert.ok(readFileSync('docs/日出观察.md','utf8').includes('核对照片'));
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.__rillMac=true;window.sent=[];
+    window.ipc={postMessage:s=>sent.push(JSON.parse(s))};
+  });
+  await p.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const open=text=>p.evaluate(({text,name})=>rillNative({type:'opened',text,name,documentId:192}),{name,text});
+  const check=async text=>assert.equal(await p.evaluate(()=>serialized()),text);
+  await open(source);
+  assert.equal(await q('h3').textContent(),'河边的日出');
+  assert.equal(await q('blockquote').innerText(),'窗边的光，每过一分钟就亮一点。');
+  assert.equal(await q('#paper strong').innerText(),'「晨光」');
+  const anchor=q('a[data-document]');
+  assert.equal(await anchor.innerText(),'拍摄清单');
+  await p.waitForFunction(()=>document.querySelector('#count').innerText!=='0 字');
+  await p.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame)});
+  await p.screenshot({path:'test-results/typing-morning.png',animations:'disabled'});
+  await anchor.click();
+  assert.equal(await q('.mac-link-address').textContent(),'./日出观察.md');
+  await k.press('Meta+k');await check(source.replace(link,'拍摄清单'));
+  await k.press('Meta+z');await check(source);
+  await k.press('Escape');
+  await q('#paper strong').click();await k.press('Meta+ArrowLeft');
+  const n=source.indexOf('sunrise')-source.indexOf('相机')+4;
+  for(let i=0;i<n;i++)await k.press('ArrowRight');
+  await k.press('Meta+b');
+  const bold=source.replace('sunrise','**sunrise**');
+  await check(bold);await k.insertText('甲');await check(bold.replace('sunrise','sunr甲ise'));
+  await k.press('Meta+z');await check(bold);
+  await k.press('Meta+s');assert.equal(await p.evaluate(()=>sent.filter(m=>m.op==='save').at(-1)?.text),bold);
+  await open(bold);await check(bold);
+  assert.deepEqual(await q('#paper strong').allTextContents(),['sunrise','「晨光」']);
+  assert.equal(await anchor.innerText(),'拍摄清单');
+  assert.equal(await p.evaluate(()=>sent.some(m=>m.op==='openLink')),false);
+  console.log('Morning sample: click to edit, unlink, undo, move into sunrise, format, edit, undo and exact save request passed');
+},{width:810,height:392});

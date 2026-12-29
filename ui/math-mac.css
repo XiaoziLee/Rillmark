@@ -1,0 +1,120 @@
+/* macOS only. Keep all source characters inside the same native text
+   field. A long opening line or a compact window gets its own tool row. */
+#paper .block.editing:has(>.mac-equation){
+  --math-card:color-mix(in srgb,var(--ink) 6%,var(--paper));
+  grid-template-columns:minmax(0,1fr);background:transparent;border:0
+}
+#paper .block.editing:has(>.mac-equation)::before{display:none}
+#paper .mac-equation{
+  grid-column:1;grid-row:1;justify-content:flex-end;flex-wrap:wrap;gap:4px;
+  padding:6px 8px 0;background:var(--math-card,var(--tint));border:0;border-radius:8px 8px 0 0;
+  color:color-mix(in srgb,var(--ink) 28%,var(--muted))
+}
+/* Keep the first baseline of the text row. A scrolling inline-block
+   aligns its bottom border instead, lifting small fractions above text. */
+#paper .mac-math-strip{
+  display:inline-grid;grid-template-columns:max-content;max-inline-size:100%;
+  vertical-align:baseline;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain
+}
+#paper .mac-math-phrase{white-space:nowrap}
+#paper .mac-math-strip.mac-pan-start{--mac-fade-left:.9em}
+#paper .mac-math-strip.mac-pan-end{--mac-fade-right:.9em}
+#paper .mac-math-strip:is(.mac-pan-start,.mac-pan-end){
+  mask-image:linear-gradient(to right,transparent,#000 var(--mac-fade-left,0px),
+    #000 calc(100% - var(--mac-fade-right,0px)),transparent)
+}
+#paper .mac-equation strong{display:block;font:500 12px var(--text);letter-spacing:0;padding-inline:5px}
+#paper .mac-equation button{padding:3px 6px;min-height:24px;font-size:12px;color:inherit}
+#paper .mac-equation button:hover{background:var(--paper);color:var(--ink)}
+#paper .mac-equation .equation-done{margin:0;font:600 16px/1 var(--text);color:var(--accent);min-width:26px}
+#paper .mac-equation + textarea,#paper .mac-tex-ink{
+  grid-column:1 / 2;grid-row:2 / 3;tab-size:2;padding:8px 16px 12px;background:var(--math-card,var(--tint));
+  border-radius:0 0 8px 8px;color:var(--ink);min-height:5em
+}
+#paper .mac-equation ~ .equation{
+  grid-column:1;min-width:0;min-height:70px;background:var(--paper);border:0;
+  border-radius:0 0 5px 5px;box-shadow:inset 0 0 0 1px var(--line),0 1px 1px #0001
+}
+#paper .mac-equation ~ .equation .equation-preview{padding:18px 0}
+@media screen {
+  /* The code tab occupies the existing paragraph gap. Do not reserve
+     an extra line or move a typeset expression when the pointer enters. */
+  #paper .math:has(>.mac-tex-open){
+    --math-card:color-mix(in srgb,var(--ink) 6%,var(--paper));
+    overflow:visible
+  }
+  #paper .math:has(>.mac-tex-open)>math[display=block]{margin-block:0}
+  #paper .math:has(>.mac-tex-open):is(:hover,:focus-within){background:var(--math-card)}
+  #paper .math>.mac-tex-open{
+    position:absolute;right:0;bottom:100%;height:min(1em,19px);min-height:0;font:inherit;
+    display:flex;gap:7px;opacity:0;pointer-events:none;padding:0 9px;color:var(--muted);
+    background:var(--math-card);border-radius:3px 3px 0 0;user-select:none;-webkit-user-select:none
+  }
+  #paper .math:is(:hover,:focus-within)>.mac-tex-open{opacity:1;pointer-events:auto}
+  #paper .math>.mac-tex-open::before{content:"Math";font:12px/1 var(--text)}
+  #paper .math>.mac-tex-open::after{content:"</>";font:600 12px/1 var(--mono);color:var(--ink)}
+  #paper .math>.mac-tex-open:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  /* Keep the axis and tag aligned when clicking into a display. */
+  body.mac-writing #paper .math:not(.editing)>math[display=block],
+  #paper .mac-equation ~ .equation :is(.equation-preview,.tex-previous)>math[display=block]{
+    font-size:clamp(.96em,var(--mac-tex-fit,1.33em),1.33em)
+  }
+  body.mac-writing #paper .math:not(.editing):has(>math[display=block]),
+  #paper .mac-equation ~ .equation :is(.equation-preview,.tex-previous):has(>math[display=block]){
+    container-type:inline-size;
+    padding-inline:clamp(6px,4% - 7px,24px)
+  }
+  /* Align a tag to the TeX row, including an asymmetric fraction or a
+     tall sum. Only touch the outer gutter, never nested matrix cells. */
+  body.mac-writing #paper math[display=block]>mtable>mtr>mtd:last-child[style*="width: 50%"]:has(>mtext){
+    vertical-align:baseline
+  }
+  body.mac-writing #paper math[display=block]>mtable>mtr>mtd:last-child[style*="width: 50%"]>mtext{
+    font-size:1em
+  }
+  /* Free the empty mirror of a right-hand tag only when a centered
+     display still needs more space at body size. Never hide the tag. */
+  body.mac-writing #paper .mac-tex-tight>math>mtable>mtr>mtd:first-child:empty:has(+.rm-display-body){
+    width:0!important;min-width:0;max-width:0;padding:0
+  }
+  body.mac-writing #paper .mac-tex-tight>math>mtable>mtr>mtd.rm-display-body{padding-inline:.15em}
+}
+@media print{.mac-tex-open{display:none}}
+@container (min-width:340px){
+  #paper .mac-equation.delimiter-row{
+    align-self:start;justify-self:end;z-index:1;background:transparent;
+    padding-block-start:9px;max-width:calc(100% - 86px)
+  }
+  #paper .mac-equation.delimiter-row + textarea,#paper .mac-equation.delimiter-row ~ .mac-tex-ink{
+    grid-row:1 / 2;border-radius:8px;padding-top:max(10px,35px - 1.65em)
+  }
+}
+
+#paper .mac-tex-ink{display:none}
+@media screen and (forced-colors:none){
+  #paper .mac-equation + textarea:has(+.mac-tex-ink){
+    -webkit-text-fill-color:transparent;caret-color:var(--ink)
+  }
+  #paper .mac-tex-ink{
+    /* WebKit skips custom highlights on user-select:none. Hit testing
+       and selection start stay on the field underneath. */
+    display:block;position:absolute;inset:0;pointer-events:none;user-select:text;
+    -webkit-user-select:text;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;
+    background:none;font:calc(15px * var(--document-scale,1))/1.65 var(--mono);text-align:start
+  }
+  #paper .mac-tex-ink::highlight(tex-marker),#paper .mac-tex-ink::highlight(tex-comment){color:var(--muted)}
+  #paper .mac-tex-ink::highlight(tex-brace){color:color-mix(in srgb,var(--ink) 55%,var(--paper))}
+  #paper .mac-tex-ink::highlight(tex-number){color:light-dark(#33319b,#b2baff)}
+  #paper .mac-tex-ink::highlight(tex-command){color:light-dark(#21702e,#90d99e)}
+}
+
+.tex-previous{display:none}
+@media screen {
+  #paper .tex-previous:not(:has(~.math-sample)){
+    display:block;min-width:0;overflow:hidden;user-select:none;pointer-events:none;
+    -webkit-user-select:none;text-align:center;padding-block-start:9px
+  }
+  .tex-previous small{color:var(--muted);font:12px/1.5 var(--text)}
+  .tex-previous math[display=block]{margin:0;opacity:.56}
+  #paper .mac-equation ~ .equation .tex-previous + .equation-preview{padding-block:4px 12px}
+}

@@ -1,0 +1,8 @@
+#web-copy{position:fixed;bottom:52px;left:50%;transform:translateX(-50%);z-index:9;display:flex;
+  align-items:center;gap:12px;max-width:92vw;padding:8px 14px;color:var(--ink);background:var(--paper);
+  border:1px solid var(--line);border-radius:8px;font:13px/1.5 var(--text);box-shadow:0 3px 12px #0001}
+#web-copy progress{width:min(30vw,180px);height:6px;accent-color:var(--accent)}
+#web-copy output{white-space:nowrap;font-variant-numeric:tabular-nums}
+#web-copy button{white-space:nowrap;color:var(--accent)}
+#web-copy+#toast{pointer-events:none}
+@media print{#web-copy{display:none}}

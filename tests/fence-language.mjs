@@ -1,0 +1,65 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+const source='  ~~~~  plain  label=demo\n  let x = "🚀";\n ~~~~~  ';
+await test(async(p,k,f,q)=>{
+  await p.evaluate(text=>loadFile({text,name:'fence.md'}),source);
+  const language=q('.fence-language');
+  assert.equal(await language.inputValue(),'plain');
+  await language.selectOption('rust');
+  assert.equal(await q('.syntax-keyword').first().textContent(),'let');
+  assert.equal(await p.evaluate(()=>serialized()),source.replace('plain','rust'));
+  await k.press('Control+z');
+  assert.equal(await p.evaluate(()=>serialized()),source);
+  await k.press('Escape');
+  await q('.fence-rename').click();
+  const name=q('.fence-custom input');
+  await name.fill('C++');
+  await k.press('Enter');
+  assert.equal(await p.evaluate(()=>serialized()),source.replace('plain','C++'));
+  await q('.fence-rename').click();
+  await name.fill('bad"onclick=');
+  await q('.fence-apply').click();
+  assert.match(await q('#toast').textContent(),/语言名称/);
+  await k.press('Escape');
+  assert.equal(await p.evaluate(()=>serialized()),source.replace('plain','C++'));
+  assert.equal(await q('#paper [onclick]').count(),0);
+  await q('pre code').click();
+  await f.evaluate(el=>{
+    const at=el.value.indexOf('🚀');
+    el.setSelectionRange(at,at+2);
+  });
+  await language.selectOption('python');
+  assert.equal(await f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'🚀');
+  assert.equal(await f.inputValue(),source.replace('plain','python'));
+  await k.press('Escape');
+  await language.selectOption('');
+  assert.equal(await p.evaluate(()=>serialized()),source.replace('plain','text'));
+  await q('#view').click();
+  await q('#readonly-mode').click();
+  assert.equal(await language.isDisabled(),true);
+  assert.equal(await q('.fence-rename').isDisabled(),true);
+  assert.equal(await p.evaluate(()=>serialized()),source.replace('plain','text'));
+});
+await test(async(p,k,f,q)=>{
+  await k.insertText('~~~');
+  await k.press('Enter');
+  await k.insertText('print(42)');
+  await q('.fence-language').selectOption('python');
+  assert.equal(await f.inputValue(),'~~~python\nprint(42)\n~~~');
+  await k.press('Escape');
+  await q('.fence-rename').click();
+  await q('.fence-custom input').fill('自定义语言');
+  const h=await q('.fence-tools').evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return r.right<=innerWidth&&r.left>=0&&el.previousElementSibling.getBoundingClientRect().bottom<=r.top&&
+      [...el.querySelectorAll('input,button')].every(child=>child.getBoundingClientRect().right<=innerWidth);
+  });
+  assert.ok(h);
+  await q('.fence-apply').click();
+  assert.equal(await q('pre code').textContent(),'print(42)\n');
+  assert.equal(await p.evaluate(()=>serialized()),'~~~自定义语言\nprint(42)\n~~~');
+  await k.press('Control+/');
+  assert.equal(await f.inputValue(),'~~~自定义语言\nprint(42)\n~~~');
+  assert.equal(await q('.fence-tools').count(),0);
+},{width:320,height:580});
+console.log('Code language picker, custom names, Unicode selection, undo, read-only and mobile OK');

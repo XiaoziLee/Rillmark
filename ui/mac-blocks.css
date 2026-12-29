@@ -1,0 +1,40 @@
+@media screen{
+  body.mac-writing #paper .mac-marked-text{text-decoration:underline;text-underline-offset:.16em}
+  body.mac-writing #paper .mac-structured > :first-child{margin:0;white-space:pre-wrap}
+  body.mac-writing #paper .mac-structured blockquote{margin:0}
+  body.mac-writing #paper blockquote:not(.markdown-alert)>p:first-child{margin-top:0}
+  body.mac-writing #paper blockquote:not(.markdown-alert)>p:last-child{margin-bottom:0}
+  body.mac-writing #paper .mac-structured :is(li,.mac-list-soft){min-height:1.75em}
+  body.mac-writing #paper .mac-structured :is(.mac-list-follow,.mac-list-loose){margin-top:1em}
+  body.mac-writing #paper .mac-structured li :is(ul,ol){margin-block:0}
+  /* Keep the same gutter whether or not the Markdown renderer inserts
+     whitespace between a checkbox and its label. Wrapped text aligns too. */
+  body.mac-writing #paper li:has(>input[type=checkbox]){position:relative;margin-left:-.24em}
+  body.mac-writing #paper li>input[type=checkbox]{
+    position:absolute;left:-1.36em;top:.875em;transform:translateY(-50%);
+    font-size:inherit;width:.78em;height:.78em;margin:0;accent-color:auto
+  }
+  body.mac-writing #paper li:has(>input[type=checkbox])+li:has(>input[type=checkbox]){margin-top:.35em}
+  body.mac-writing #paper div.mac-quote-line{min-height:1.75em}
+  body.mac-writing #paper .mac-quote-heading{min-height:1lh}
+  body.mac-writing #paper .mac-quote-gap{min-height:.5em}
+  /* In the reader the paragraph owns this margin. ATX headings can
+     follow it immediately and two adjacent headings have no gap. */
+  body.mac-writing #paper .mac-quote-heading + div.mac-quote-line{margin-top:.5em}
+  body.mac-writing #paper div.mac-quote-line:has(+ .mac-quote-heading){margin-bottom:.5em}
+  body.mac-writing #paper .mac-quote-heading + .mac-quote-gap:has(+ .mac-quote-heading){min-height:0}
+  /* Lists already have block margins. In loose lists, the reader's
+     quoted paragraphs use half the gap of ordinary list paragraphs. */
+  body.mac-writing #paper blockquote :is(ul,ol) + .mac-quote-gap,
+  body.mac-writing #paper blockquote .mac-quote-gap:has(+ :is(ul,ol)){min-height:0}
+  body.mac-writing #paper .mac-structured blockquote :is(.mac-list-follow,.mac-list-loose){margin-top:.5em}
+  /* During first input, the hashes are editable. The full heading size
+     and rule appear when the line is committed. */
+  body.mac-writing #paper .mac-structured .mac-heading-draft{
+    font-size:inherit;line-height:inherit;letter-spacing:inherit;padding:0;border:0;font-weight:650;
+  }
+  body.mac-writing #paper .mac-heading-draft > .inline-mark:first-child{font-weight:inherit}
+  body.mac-writing #paper .mac-structured .mac-prefix{color:var(--muted)}
+  body.mac-writing #paper .mac-structured .inline-caret:only-child::before{content:"\200b"}
+  body.mac-writing #paper .inline-sheet .inline-mark{color:color-mix(in srgb,var(--muted) 52%,var(--paper))}
+}

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+import {mkdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const selection=f=>f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+const folder=await mkdtemp(join(tmpdir(),'rill-patterns-'));
+try{
+  await mkdir(join(folder,'章节'));
+  await writeFile(join(folder,'简介.md'),'分词 词汇 第一个词。\n\n#标签\n\nCafeine');
+  const lead='短句\r\n\r\n'.repeat(5200);
+  const padding='x'.repeat(65536-Buffer.byteLength(lead)-8);
+  const line='Cafe\u0301 词';
+  const text=lead+padding+'\r\n\r\n'+line+'\r\n\r\n'+'段落文字\r\n\r\n'.repeat(145000);
+  assert.equal(Buffer.byteLength(text.split('\u0301')[0]),65536);
+  assert.ok(Buffer.byteLength(text)>2*1024*1024);
+  const pad=65536-(Buffer.byteLength(text)%65536)-1;
+  await writeFile(join(folder,'章节','笔记.md'),text+' '.repeat(pad)+'y'.repeat(8195));
+  await test(async(p,k,f,q)=>{
+    const pick=p.waitForEvent('filechooser');
+    await q('#workspace').click();await (await pick).setFiles(folder);
+    await q('#workspace-search').click();
+    const input=q('#folder-search input'),marks=q('#folder-search mark');
+    const query=async(value,expected)=>{
+      await input.fill(value);
+      await p.waitForFunction(()=>document.querySelector('#folder-search output')?.textContent.startsWith('2 个文稿'));
+      assert.deepEqual(await marks.allTextContents(),expected);
+    };
+    await q('#folder-whole').click();
+    await query('词',['词']);
+    await query('Café',[]);
+    await query('Cafe',[]);
+    await q('#folder-regex').click();
+    await query('^cafe\\p{M}+\\s+词$',[line]);
+    assert.equal(await q('#folder-search small').textContent(),'章节/笔记.md');
+    await q('#folder-case').click();
+    await query('^cafe\\p{M}+\\s+词$',[]);
+    await query('^Cafe\\p{M}+\\s+词$',[line]);
+    assert.ok(await p.evaluate(()=>document.querySelector('#folder-search').scrollWidth<=innerWidth));
+    await k.press('Enter');
+    await p.waitForFunction(()=>document.title.includes('笔记.md'));
+    await f.waitFor();
+    assert.equal(await selection(f),line);
+    await k.insertText('草稿🎯 词');
+    await k.press('Control+Shift+f');
+    await query('^草稿\\p{So}\\s+词$',['草稿🎯 词']);
+    await k.press('Enter');
+    await p.waitForFunction(()=>{
+      const el=document.querySelector('textarea');
+      return el?.value.slice(el.selectionStart,el.selectionEnd)==='草稿🎯 词';
+    });
+    await k.press('Control+Shift+f');
+    await q('#folder-whole').click();
+    await query('x+',[]);
+    assert.match(await q('#folder-search output').textContent(),/超长/);
+    await query('y+',[]);
+    assert.match(await q('#folder-search output').textContent(),/提前停止/);
+    await input.fill('[');
+    await p.waitForFunction(()=>document.querySelector('#folder-search output')?.textContent.includes('无效正则'));
+    await input.fill('.*');
+    await p.waitForFunction(()=>document.querySelector('#folder-search output')?.textContent.includes('空文本'));
+    await input.fill('🎯'.repeat(257));
+    assert.match(await q('#folder-search output').textContent(),/1024/);
+    await q('#folder-regex').click();
+    await query('#标签',['#标签']);
+    await k.press('Escape');
+    assert.match(await f.inputValue(),/草稿🎯 词/);
+  },{width:360,height:740});
+}finally{await rm(folder,{recursive:true,force:true})}
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.outbox=[];
+    window.ipc={postMessage:s=>outbox.push(JSON.parse(s))};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  const reply=info=>p.evaluate(value=>rillNative(value),info);
+  const sent=op=>p.evaluate(op=>outbox.filter(m=>m.op===op),op);
+  await q('#workspace').click();
+  await reply({type:'folder',root:true,key:'r',name:'稿',entries:[{name:'文件.md',key:'p',folder:false}]});
+  await k.press('Control+Shift+f');
+  const input=q('#folder-search input');
+  for(const option of ['case','whole','regex'])await q('#folder-'+option).click();
+  await input.fill('(?=x)');
+  await p.waitForFunction(()=>document.querySelector('#folder-search output').textContent.includes('无效正则'));
+  assert.equal((await sent('searchEntry')).length,0);
+  await input.fill('第\\d+章');
+  await p.waitForFunction(()=>outbox.some(m=>m.op==='searchEntry'));
+  const [request]=await sent('searchEntry');
+  assert.deepEqual(request,{op:'searchEntry',id:request.id,key:'p',query:'第\\d+章',sensitive:true,whole:true,regex:true});
+  await input.fill('[');
+  await p.waitForFunction(()=>document.querySelector('#folder-search output').textContent.includes('无效正则'));
+  assert.equal((await sent('stopEntrySearch')).length,1);
+  await reply({type:'entryMatches',id:request.id,hits:[{matched:'第5章'}]});
+  assert.equal(await q('#folder-search mark').count(),0);
+  await input.fill('词');
+  await p.waitForFunction(()=>outbox.filter(m=>m.op==='searchEntry').length===2);
+  await k.press('Escape');
+  assert.equal((await sent('stopEntrySearch')).length,2);
+  assert.equal(await q('#folder-search').count(),0);
+});
+console.log('Folder whole words, regex, combining marks, active overlays, invalid input and cancellation OK');

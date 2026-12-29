@@ -1,0 +1,8 @@
+#draft-notice{position:fixed;z-index:11;left:50%;transform:translateX(-50%);top:calc(var(--header-height) + 8px);
+  display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 28px);
+  padding:9px 13px;border-radius:8px;border:1px solid var(--line);border-inline-start:3px solid #c96425;
+  background:var(--paper);color:var(--ink);box-shadow:0 4px 16px #0002;font:13px/1.6 var(--text)}
+#draft-notice p{margin:0;overflow-wrap:anywhere}
+#draft-notice p+p{margin-top:4px}
+#draft-notice button{color:var(--accent)}
+@media print{#draft-notice{display:none}}

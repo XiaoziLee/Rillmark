@@ -1,0 +1,52 @@
+#convert-settings [hidden] {display:none!important}
+#import-settings .dropped-document {overflow-wrap:anywhere;font-size:14px;min-width:0}
+#convert-settings .convert-options {border-top:1px solid var(--line);padding:7px 0 0}
+#convert-settings .convert-style p {padding:2px 0 6px 22px}
+#convert-settings .convert-latex legend{margin:6px 0;font-weight:600}
+#convert-settings .convert-latex>label{display:flex;align-items:center;gap:8px}
+#convert-settings .convert-latex select{min-width:0;flex:1}
+#convert-settings .convert-latex .export-row{margin:7px 0}
+#convert-settings .convert-toc label:last-child {flex:0 0 80px}
+#convert-settings .convert-toc input:disabled {opacity:.48}
+#convert-settings .convert-cover {display:flex;gap:10px;align-items:center;margin:8px 0 3px}
+#convert-settings .convert-cover>div {min-width:0}
+#convert-settings .convert-cover button {margin:0 4px 4px 0;padding:5px 9px;font-size:13px}
+#convert-settings .convert-cover p {overflow-wrap:anywhere}
+#convert-settings .convert-cover img {flex:none;width:52px;height:72px;object-fit:contain}
+#convert-settings :is(.epub-fields,.epub-style) button {margin:5px 4px 5px 0;padding:5px 9px;font-size:13px}
+#convert-settings .epub-style p {overflow-wrap:anywhere}
+#convert-settings .epub-fields .export-row {margin-top:7px}
+#convert-settings .epub-fields :invalid {border-color:#c24b37}
+#convert-settings fieldset {min-width:0;border:0;padding:0;margin:0;font-size:13px}
+#convert-settings .convert-md fieldset {display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+#convert-settings .convert-md fieldset label {
+  flex:1;display:flex;align-items:center;justify-content:center;gap:4px;
+  border-radius:6px;padding:6px 4px;background:var(--tint);white-space:nowrap
+}
+#convert-settings .convert-md legend {padding:0 0 5px}
+#convert-settings .convert-md input[type=radio] {margin:0;width:14px;height:14px;accent-color:var(--accent)}
+#convert-settings .convert-md input[type=number]:disabled {opacity:.45}
+.export-settings .convert-presets {min-width:0}
+.export-settings .convert-presets summary {margin-bottom:5px}
+.export-settings .preset-list,.export-settings .preset-actions,.export-settings .preset-name {
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin:5px 0
+}
+.export-settings .preset-list {max-height:105px;overflow:auto}
+.export-settings .preset-name input {flex:1}
+.export-settings .convert-presets button {padding:4px 7px;font-size:12px}
+.export-settings .preset-list button {
+  display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;background:var(--tint)
+}
+.export-settings .preset-list button[aria-pressed=true] {background:var(--accent);color:var(--paper)}
+.export-settings [data-preset=reset] {color:var(--accent)}
+.export-settings .convert-presets p {margin:3px 0}
+#export-presets-menu p {margin:9px 0}
+#export-presets-menu .preset-groups {max-height:48dvh;overflow:auto;margin-bottom:12px}
+#export-presets-menu h4,#export-presets-menu section>button {
+  width:100%;margin:0;display:flex;align-items:center;gap:8px;justify-content:space-between;
+  padding:6px;font-size:14px;overflow-wrap:anywhere;white-space:normal;text-align:start
+}
+#export-presets-menu h4 {border-top:1px solid var(--line)}
+#export-presets-menu h4 button {color:var(--accent);font-size:13px;flex-shrink:0}
+#export-presets-menu section>button span {font-size:12px;color:var(--muted);flex-shrink:0}
+#export-presets-menu .preset-groups button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}

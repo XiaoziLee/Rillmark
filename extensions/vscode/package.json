@@ -1,0 +1,55 @@
+{
+  "name": "open-in-rillmark",
+  "displayName": "在 Rillmark 中打开",
+  "description": "从文件树、编辑标签页或命令面板将本地 Markdown 文稿交给 Rillmark。",
+  "version": "0.1.0",
+  "publisher": "rillmark-local",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {"vscode": "^1.80.0"},
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "virtualWorkspaces": {"supported": false},
+    "untrustedWorkspaces": {"supported": false}
+  },
+  "main": "./extension.js",
+  "activationEvents": ["onCommand:rillmark.openFile"],
+  "contributes": {
+    "commands": [
+      {"command": "rillmark.openFile", "title": "在 Rillmark 中打开"}
+    ],
+    "menus": {
+      "explorer/context": [
+        {"command": "rillmark.openFile", "group": "navigation@25", "when": "resourceScheme == file && !explorerResourceIsFolder"}
+      ],
+      "editor/title/context": [
+        {"command": "rillmark.openFile", "group": "3_preview@20", "when": "resourceScheme == file"}
+      ],
+      "editor/title": [
+        {"command": "rillmark.openFile", "group": "3_open@20", "when": "resourceScheme == file"}
+      ]
+    },
+    "configuration": {
+      "title": "Rillmark",
+      "properties": {
+        "rillmark.executable": {
+          "scope": "machine",
+          "type": "string",
+          "default": "",
+          "description": "本机 Rillmark 应用的绝对路径。macOS 可选 Rillmark.app。留空时只查找常见安装目录。"
+        },
+        "rillmark.extensions": {
+          "scope": "machine",
+          "type": "array",
+          "items": {"type": "string", "pattern": "^\\.?[A-Za-z0-9_-]{1,32}$"},
+          "minItems": 1,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "default": ["md", "markdown", "mdown", "mkd", "mdwn", "mkdn", "mkdown", "txt"],
+          "description": "允许打开的本地文本文件扩展名，忽略大小写及前导点。仅在用户设置中读取。"
+        }
+      }
+    }
+  }
+}

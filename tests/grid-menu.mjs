@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+await test(async(p,k,f,q)=>{
+  await f.fill('|左|右|\n|:---|---:|\n|甲|乙|\n|丙|丁|');await k.press('Escape');
+  await q('td').first().click();
+  const cell=(r,c)=>q('.grid-editor input[data-row="'+r+'"][data-col="'+c+'"]');
+  const item=name=>q('dialog.grid-menu').getByRole('button',{name,exact:true});
+  await cell(1,0).click({button:'right'});
+  await item('在左侧插入列').click();
+  assert.equal(await cell(0,0).inputValue(),'');
+  assert.equal(await cell(1,1).inputValue(),'甲');
+  assert.equal(await cell(2,2).evaluate(x=>x.style.textAlign),'right');
+  await cell(1,2).press('Shift+F10');
+  await item('在上方插入行').click();
+  assert.equal(await cell(1,2).inputValue(),'');
+  assert.equal(await cell(2,2).inputValue(),'乙');
+  await cell(0,1).click({button:'right'});
+  assert.ok(await item('删除当前行').isDisabled());
+  const bounds=await q('dialog.grid-menu').boundingBox();
+  assert.ok(bounds.x>=0&&bounds.x+bounds.width<=390&&bounds.y+bounds.height<=475);
+  await k.press('Escape');
+  await cell(2,2).click({button:'right'});
+  await item('居中对齐').click();
+  assert.equal(await cell(2,2).evaluate(x=>x.style.textAlign),'center');
+  await k.press('Control+z');
+  assert.equal(await cell(2,2).evaluate(x=>x.style.textAlign),'right');
+  await cell(1,1).click({button:'right'});
+  await item('删除当前列').click();
+  assert.equal(await cell(0,1).inputValue(),'右');
+  assert.equal(await q('dialog.grid-menu').count(),0);
+},{width:390,height:475})

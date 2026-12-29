@@ -1,0 +1,31 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await f.fill('地球 🪐 星系');
+  await f.evaluate(el=>el.setSelectionRange(3,5));
+  const tools=q('#selection-tools');
+  await tools.waitFor();
+  const rect=await tools.boundingBox();
+  assert(rect.x>=0&&rect.x+rect.width<=360&&rect.y>=40);
+  await q('#selection-tools [data-format=bold]').click();
+  assert.equal(await f.inputValue(),'地球 **🪐** 星系');
+  await k.press('Escape');
+  const select=()=>q('p strong').evaluate(n=>{
+    const s=getSelection();
+    s.removeAllRanges();
+    const r=document.createRange();r.setStart(n.firstChild,0);r.setEnd(n.firstChild,2);s.addRange(r);
+  });
+  await select();
+  await q('#selection-tools [data-format=strike]').click();
+  assert.equal(await f.inputValue(),'地球 **~~🪐~~** 星系');
+  await k.press('Control+z');
+  assert.equal(await f.inputValue(),'地球 **🪐** 星系');
+  await k.press('Escape');
+  await q('#view').click();await q('#show-selection').click();
+  await k.press('Escape');
+  await select();
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert(await tools.isHidden());
+  assert.equal(await p.evaluate(()=>getSelection().toString()),'🪐');
+}, {width:360,height:540});
+console.log('selection formatting in source and rendered prose, native copy selection, undo and narrow toolbar OK');

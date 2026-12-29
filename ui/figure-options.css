@@ -1,0 +1,9 @@
+#diagram-options{width:min(372px,100vw - 24px);max-height:calc(100dvh - 24px);padding:20px;overflow:auto}
+#diagram-options form{display:grid;gap:12px;min-width:0}
+#diagram-options h3{margin:0 0 4px;font:600 16px var(--text);color:var(--ink)}
+#diagram-options label{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:center}
+#diagram-options select{height:32px;min-width:0;font:13px var(--text);border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--tint);padding:4px 6px}
+#diagram-options p{margin:0;line-height:1.55;font-size:13px;color:var(--muted)}
+#diagram-options form>div{display:flex;justify-content:flex-end;gap:6px}
+#diagram-options button[type=reset]{margin-right:auto}
+#diagram-options button[type=submit]{background:var(--wash);color:var(--accent);padding:5px 14px}

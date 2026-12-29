@@ -1,0 +1,117 @@
+/* Leave distinct hit areas for adjacent inline expressions at any zoom. */
+#paper .block.table :is(td,th) .grid-next-math{margin-inline-start:.08em}
+.grid-editor {
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+  margin: .8em 0;
+}
+.grid-editor .grid-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-bottom: .45rem;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.grid-editor .grid-size {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding-inline: .4rem;
+}
+.grid-editor button.grid-done {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+.grid-editor .grid-tools {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: .6rem;
+  gap: 2px;
+}
+.grid-editor .grid-tools button {
+  font-size: 16px;
+  min-width: 28px;
+  padding: 3px;
+  line-height: 1;
+}
+.grid-editor .grid-tools button[data-align="none"] {
+  font-size: 13px;
+  padding-inline: 6px;
+}
+.grid-editor .grid-tools button[data-align]:empty::before {
+  content: '';
+  width: 16px;
+  height: 14px;
+  --stroke: linear-gradient(currentColor, currentColor);
+  background:
+    var(--stroke) 0 0 / 100% 1.5px,
+    var(--stroke) var(--offset, 0%) 4px / 70% 1.5px,
+    var(--stroke) 0 8px / 100% 1.5px,
+    var(--stroke) var(--offset, 0%) 12px / 70% 1.5px;
+  background-repeat: no-repeat;
+}
+.grid-editor button[data-align="center"] { --offset: 50%; }
+.grid-editor button[data-align="right"] { --offset: 100%; }
+.grid-editor .grid-scroll { overflow-x: auto; }
+.grid-editor .grid-scroll table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+}
+.grid-editor .grid-scroll :is(th, td) {
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.grid-editor .grid-scroll th { background: var(--tint); font-weight: 600; }
+.grid-editor .grid-scroll input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 7em;
+  padding: .36em .65em;
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.grid-editor .grid-scroll input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.grid-bar button.grid-size{color:var(--accent);background:var(--tint)}
+.resize-grid{width:min(332px,94vw)}
+.resize-grid form>div{display:flex;gap:12px;justify-content:flex-end}
+.resize-grid label{min-width:0;flex:1;font-size:13px;margin-top:18px}
+.resize-grid input{width:100%;display:block;padding:6px 8px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--tint);font:inherit;margin-top:6px}
+.resize-grid p{font-size:13px;color:var(--muted)}
+.resize-grid button[type=submit]{color:var(--accent);background:var(--wash)}
+.resize-grid button.crop{color:#c74936;background:var(--tint)}
+
+.grid-menu{position:fixed;inset:auto;margin:0;border:1px solid var(--line);padding:5px;border-radius:10px;box-shadow:0 10px 40px #0002;background:var(--paper);color:var(--ink);width:min(174px,90vw);max-height:calc(100dvh - 12px);overflow:auto}
+.grid-menu::backdrop{background:transparent}
+.grid-menu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.grid-menu button{width:100%;justify-content:flex-start;text-align:left;padding:6px 12px;color:inherit;font:13px/1.5 var(--text)}
+.grid-menu button:disabled{opacity:.4}
+.grid-menu button[aria-pressed=true]{color:var(--accent)}
+.grid-menu button[aria-pressed=true]::after{content:"✓";margin-left:auto}
+.grid-menu button:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+
+.grid-editor .grid-scroll :is(td,th){position:relative}
+.grid-grip{display:block;position:absolute;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;z-index:1}
+.grid-grip.grid-column{top:0;left:20%;width:60%;height:8px}
+.grid-grip.grid-row{left:0;top:10%;width:9px;height:80%}
+.grid-grip::after{content:"";background:var(--muted);position:absolute;border-radius:3px;opacity:.32}
+.grid-column::after{top:2px;left:calc(50% - 10px);width:20px;height:3px}
+.grid-row::after{left:2px;top:calc(50% - 7px);width:3px;height:14px}
+.grid-grip:hover::after,.grid-drop .grid-grip::after{background:var(--accent);opacity:1}
+.grid-dragging,.grid-dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.grid-editor .grid-scroll .grid-drop{background:var(--wash);box-shadow:inset 0 0 0 2px var(--accent)}
+
+.grid-editor .grid-scroll tr[aria-selected=true] :is(th,td){background:var(--wash);box-shadow:inset 0 1px var(--accent),inset 0 -1px var(--accent)}

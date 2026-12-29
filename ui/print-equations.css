@@ -1,0 +1,26 @@
+/* The ruler also needs to work during a browser's beforeprint event. */
+body > .rm-measure-equations {
+  position:fixed;inset:0 auto auto 0;visibility:hidden;pointer-events:none;
+  contain:strict;overflow:hidden;width:0;height:0
+}
+body > .rm-measure-equations > math {
+  font-size:20px!important;width:max-content;min-width:0;overflow:visible
+}
+body > .rm-measure-equations.rm-measure-small > math {font-size:8px!important}
+/* Ignore the percentage fill of the tag rails only during measurement.
+   Otherwise their combined 100% leaves no track for the expression,
+   producing an unbounded intrinsic width on Blink and WebKit. */
+.rm-measure-equations > math > mtable[style*="width: 100%"],
+.rm-measure-equations > math > mtable > mtr > mtd[style*="width: 50%"] {
+  width:auto!important
+}
+@media print {
+  #print-document .rm-print-line {container-type:inline-size}
+  #print-document math.rm-print-inline {
+    font-size:min(1.06em,var(--rm-print-limit,1.06em))
+  }
+  #print-document > .rm-print-equation {container-type:inline-size;break-inside:avoid}
+  #print-document > .rm-print-equation > math[display=block] {
+    font-size:min(1.12em,var(--rm-print-limit,1.12em))
+  }
+}

@@ -1,0 +1,15 @@
+#syntax-notice{
+  display:flex;align-items:center;gap:6px;position:fixed;z-index:6;
+  right:12px;bottom:46px;max-width:calc(100vw - 24px);
+  padding:7px 10px;background:var(--paper);color:var(--ink);
+  border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 16px #0002;
+  font:13px/1.5 var(--text)
+}
+#syntax-notice [role=status]{overflow-wrap:anywhere}
+#view[data-syntax-pending]::after{content:'';width:6px;height:6px;border-radius:50%;background:var(--accent)}
+#view-panel #syntax-review,#syntax-apply{color:var(--accent);background:var(--wash);white-space:normal}
+@media(max-width:480px){
+  #syntax-notice{flex-wrap:wrap;justify-content:flex-end}
+  #syntax-notice [role=status]{width:100%}
+}
+@media print{#syntax-notice{display:none!important}}

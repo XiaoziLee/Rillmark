@@ -1,0 +1,14 @@
+#web-recovery{box-sizing:border-box;width:min(440px,calc(100vw - 32px));max-height:85vh;overflow:auto;
+  padding:22px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;
+  box-shadow:0 14px 56px #0002;font:14px/1.65 var(--text);overflow-wrap:anywhere}
+#web-recovery::backdrop{background:#0003}
+#web-recovery strong{font-size:17px}
+#web-recovery summary{cursor:pointer}
+#web-recovery input{display:block;margin:10px 0;width:100%}
+#web-recovery p{margin:10px 0}
+#web-recovery-name{color:var(--accent)}
+#web-recovery footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#web-recovery button{border:1px solid var(--line);border-radius:6px;padding:5px 12px}
+#web-recovery button:disabled{opacity:.52}
+#web-recovery button:not(:disabled):hover{background:var(--wash)}
+@media print{#web-recovery{display:none}}

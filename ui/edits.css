@@ -1,0 +1,13 @@
+#edit-panel{width:min(380px,100vw - 18px);padding:14px}
+#edit-panel header{display:flex;align-items:center;justify-content:space-between;height:auto;padding:0 3px 10px;border:0}
+#edit-panel header button{font-size:19px}
+#edit-panel div{display:grid;grid-template-columns:auto repeat(4,1fr);gap:5px;align-items:center}
+#edit-panel span{font-size:13px;padding-inline:4px}
+#edit-panel div button{background:var(--tint);padding:6px 2px;justify-content:center}
+#edit-panel div button:is(:focus,:hover){color:var(--accent);background:var(--wash)}
+#edit-panel p{font-size:12px;line-height:1.5;color:var(--muted);margin:12px 4px 0;white-space:normal}
+@media(max-width:340px){
+  #edit-panel{padding:8px}
+  #edit-panel div{gap:2px}
+  #edit-panel :is(span,button){font-size:12px}
+}

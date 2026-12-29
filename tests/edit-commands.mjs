@@ -1,0 +1,107 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+const range=(f,a,b=a,dir='forward')=>f.evaluate((node,[a,b,dir])=>{
+  node.focus();node.setSelectionRange(a,b,dir);
+},[a,b,dir]);
+const selected=f=>f.evaluate(node=>node.value.slice(node.selectionStart,node.selectionEnd));
+const command=async(k,q,choice)=>{
+  await k.press('F7');
+  await q('#edit-'+choice).click();
+};
+await test(async(p,k,f,q)=>{
+  await f.fill('编辑文稿，清晨散步。第二句！最后一句。');
+  await range(f,1);
+  await k.press('Control+e');
+  assert.equal(await selected(f),'编辑');
+  await range(f,11,12,'backward');
+  await k.press('Control+Shift+Backspace');
+  assert.equal(await f.inputValue(),'编辑文稿，清晨散步。最后一句。');
+  await k.press('Control+z');
+  assert.equal(await selected(f),'二');
+  assert.equal(await f.evaluate(el=>el.selectionDirection),'backward');
+  await k.press('Control+Shift+z');
+  assert.equal(await f.inputValue(),'编辑文稿，清晨散步。最后一句。');
+  await f.fill('eat 👩‍💻 now');
+  await range(f,6);
+  await command(k,q,'select-word');
+  assert.equal(await selected(f),'👩‍💻');
+  await command(k,q,'next-word');
+  assert.equal(await f.inputValue(),'eat now 👩‍💻');
+  assert.equal(await selected(f),'👩‍💻');
+  await k.press('Control+z');
+  assert.equal(await selected(f),'👩‍💻');
+  await f.fill('前 **句 _里_** 后');
+  await range(f,7);
+  await command(k,q,'select-style');
+  assert.equal(await selected(f),'_里_');
+  await command(k,q,'select-style');
+  assert.equal(await selected(f),'**句 _里_**');
+  await command(k,q,'delete-style');
+  assert.equal(await f.inputValue(),'前  后');
+  await k.press('Control+z');
+  assert.equal(await selected(f),'**句 _里_**');
+  await k.press('F7');await k.press('Escape');
+  assert.equal(await selected(f),'**句 _里_**');
+  await f.dispatchEvent('compositionstart');
+  assert.equal(await p.evaluate(()=>composing),true);
+  await p.evaluate(()=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
+    ctrlKey:true,shiftKey:true,key:'Backspace',isComposing:true,bubbles:true
+  })));
+  await p.evaluate(()=>editCommands.execute('delete','block'));
+  assert.equal(await f.inputValue(),'前 **句 _里_** 后');
+  await f.dispatchEvent('compositionend');
+  await p.evaluate(()=>{
+    const [start,end]=selection().map(i=>active.start+i);
+    const before=[start,end,'backward'],after=[start,start+1,'forward'];
+    try{editCommands.record(before,after,()=>{throw Error('取消')})}catch{}
+    if(editCommands.history())throw Error('不能沿用已取消编辑的选区');
+    editCommands.record(before,after,()=>replaceRange(start,end,'甲'));
+    draw(start,start+1);
+  });
+  await k.press('Control+z');
+  assert.equal(await selected(f),'**句 _里_**');
+  assert.equal(await f.evaluate(el=>el.selectionDirection),'backward');
+  await k.press('Control+y');
+  assert.equal(await selected(f),'甲');
+});
+await test(async(p,k,f,q)=>{
+  const source='# 开头\n\n~~~rs\nlet a = 1;\nlet b = 2;\n~~~\n\n$$\nx=2\ny=5\n$$\n\n结尾';
+  await f.fill(source);await k.press('Escape');
+  await q('#paper pre code').first().click();
+  await range(f,10);
+  await k.press('Control+Shift+l');
+  assert.equal(await selected(f),'let a = 1;');
+  await k.press('Control+Alt+ArrowDown');
+  assert.equal(await f.inputValue(),'~~~rs\nlet b = 2;\nlet a = 1;\n~~~');
+  assert.equal(await selected(f),'let a = 1;');
+  await k.press('Control+Shift+Backspace');
+  assert.equal(await f.inputValue(),'~~~rs\nlet b = 2;\n~~~');
+  await k.press('Control+z');await k.press('Control+z');
+  assert.equal(await selected(f),'let a = 1;');
+  assert.equal(await p.evaluate(()=>state.text),source);
+  await range(f,0);
+  await k.press('Control+Shift+Backspace');
+  assert.equal(await p.evaluate(()=>state.text),source);
+  await k.press('Escape');
+  await q('#paper .math').first().click();
+  await range(f,4);
+  await k.press('Control+Shift+Backspace');
+  assert.equal(await f.inputValue(),'$$\ny=5\n$$');
+  await k.press('Control+z');
+  await command(k,q,'next-block');
+  assert.equal(await selected(f),'$$\nx=2\ny=5\n$$');
+  assert.ok((await p.evaluate(()=>state.text)).endsWith('结尾\n\n$$\nx=2\ny=5\n$$'));
+  await command(k,q,'delete-block');
+  assert.ok((await p.evaluate(()=>state.text)).endsWith('结尾'));
+  await k.press('Control+z');await k.press('Control+z');
+  assert.equal(await p.evaluate(()=>state.text),source);
+  await k.press('Control+/');
+  await range(f,0,5);
+  await command(k,q,'select-line');
+  assert.equal(await selected(f),'# 开头');
+  await q('#edit-commands').click();
+  await q('#edit-delete-block').click();
+  assert.ok((await f.inputValue()).startsWith('~~~rs'));
+});
+console.log('Word, sentence, style, source, code, math and block commands with directional undo OK');

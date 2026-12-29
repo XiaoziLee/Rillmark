@@ -1,0 +1,117 @@
+// Track only the closers we inserted. Typing before an existing delimiter
+// in the user's manuscript must not silently advance over it.
+const pairSettings={};
+function enabledPair(input,selected){
+  const kind='([{（【「『《'.includes(input)?'bracket':'"\'“‘'.includes(input)?'quote':
+    '*_`=~$'.includes(input)&&selected?'markup':null;
+  return kind&&pairSettings[kind]?kind:null;
+}
+function pairPanel(panel){
+  const row=document.createElement('section');
+  row.className='theme-options';
+  row.setAttribute('role','group');row.setAttribute('aria-label','输入配对');
+  const label=document.createElement('span');
+  label.textContent='输入配对';row.append(label);
+  for(const [kind,text] of [['bracket','括号'],['quote','引号'],['markup','标记']]){
+    const key='rillmark.pair.'+kind;
+    const button=document.createElement('button');
+    button.id='pair-'+kind;button.type='button';button.textContent=text;
+    button.title=kind==='markup'?'选中文字后用 *、_、~、=、$ 或反引号包裹':'自动补齐，退格删除空配对';
+    let saved=null;
+    try{saved=localStorage.getItem(key)}catch{}
+    pairSettings[kind]=saved===null?desktop&&window.__rillMac===true&&kind!=='markup':saved==='1';
+    button.setAttribute('aria-pressed',String(pairSettings[kind]));
+    button.onclick=()=>{
+      const next=pairSettings[kind]=!pairSettings[kind];
+      button.setAttribute('aria-pressed',String(next));
+      try{localStorage.setItem(key,next?'1':'0')}catch{}
+    };
+    row.append(button);
+  }
+  panel.append(row);
+}
+(()=>{
+  const sessions=new WeakMap();
+  paper.addEventListener('beforeinput',e=>{
+    const field=e.target;
+    if(e.defaultPrevented||field!==active?.field||state.readOnly||composing||e.isComposing||!e.cancelable||pageBusy||switching)return;
+    if(!pairSettings.bracket&&!pairSettings.quote&&!pairSettings.markup&&!syntaxFeatures.smartTyping)return;
+    const [start,end]=selection();
+    let key=e.data;
+    const back=e.inputType==='deleteContentBackward';
+    const typing=e.inputType==='insertText'&&key?.length===1;
+    if(!back&&!typing)return;
+    const pairs=sessions.get(field)||[];
+    if(!pairs.length&&(back||!syntaxFeatures.smartTyping&&!enabledPair(key,start!==end)))return;
+    const marker=pairs.findLastIndex(p=>p.remaining===field.value.length-start&&p.at<start&&
+      field.value[p.at]===p.open&&field.value.startsWith(p.after,start));
+    const expected=pairs[marker];
+    // An escaped closer is literal input. Keep the generated delimiter
+    // available after the escape, including inside a TeX group.
+    if(typing&&start===end&&expected?.after[0]===key&&field.value[start-1]==='\\'){
+      let pos=start-1;
+      while(pos>0&&field.value[pos-1]==='\\')pos--;
+      if((start-pos)%2)return;
+    }
+    // An apostrophe after a group denotes a prime in TeX. This includes
+    // an unfinished inline formula whose second dollar has not been typed.
+    if(typing&&start===end&&key==="'"&&!state.raw&&expected?.after[0]!=="'"){
+      if(active.mathUI||active.inlineEquation||active.block.kind==='math')return;
+      const prefix=start<=32768?field.value.slice(0,start):'';
+      if((prefix.includes('$')||prefix.includes('\\(')||prefix.includes('\\['))&&
+         !call({op:'smartKey',text:prefix,value:key}))return;
+    }
+    if(typing&&syntaxFeatures.smartTyping&&!state.raw&&start===end&&start<32768&&
+        ['"',"'","-","."].includes(key)&&!active.inlineEquation&&
+        !['math','code','metadata','html','table'].includes(active.block.kind)){
+      const change=call({op:'smartKey',text:field.value.slice(0,start),value:key});
+      if(change){
+        const {remove,insert}=change;
+        if(pairSettings.quote&&'“‘'.includes(insert))key=insert;
+        else if(pairSettings.quote&&'”’'.includes(insert)&&expected?.after[0]===insert){
+          key=insert;
+        }else{
+          e.preventDefault();field.setSelectionRange(start-remove,start);format('insert',insert);return;
+        }
+      }
+    }
+    if(!back&&start===end&&expected?.after[0]===key&&pairSettings[expected.kind]){
+      e.preventDefault();pairs.splice(marker,1);
+      field.setSelectionRange(start+1,start+1);markCaret();return;
+    }
+    const input=back?expected?.open:key;
+    if(!input)return;
+    const kind=enabledPair(input,start!==end);
+    if(!kind)return;
+    if(back&&(start!==end||expected.at!==start-1))return;
+    try{
+      // The matching closer is inserted by this handler, so there will be
+      // no native input event. Commit the pair and the pending style as one
+      // edit and track the actual closer inside the new Markdown markers.
+      if(!back&&start===end&&macStyle.current(field)){
+        const pair=call({op:'edit',action:'pair',value:input,text:field.value,start,end});
+        if(macStyle.commit(field,pair)){
+          e.preventDefault();
+          const caret=field.selectionStart;
+          pairs.push({kind,open:input,at:caret-1,remaining:field.value.length-caret,
+            after:field.value.slice(caret,caret+41)});
+          sessions.set(field,pairs.slice(-32));
+          return;
+        }
+      }
+      const prior=field.value.slice(end,end+40),remaining=field.value.length-end+1;
+      // A compact diff cannot recover the selected text when wrapping it.
+      // Capture both UTF-16 ranges and their direction as one operation.
+      const a=active.start+start,b=active.start+end,dir=field.selectionDirection;
+      const shift=back?-1:1;
+      editCommands.record([a,b,dir],[a+shift,b+shift,dir],
+        ()=>updateSelection({op:'edit',action:back?'unpair':'pair',value:input}));
+      if(start!==end)editCommands.orient(dir);
+      e.preventDefault();
+      const stack=sessions.get(field)||[];
+      if(back)stack.splice(marker,1);
+      else stack.push({kind,open:input,at:start,remaining,after:field.value[field.selectionEnd]+prior});
+      sessions.set(field,stack.slice(-32));
+    }catch{/* Word-internal quotes and escaped symbols use native input. */}
+  });
+})();

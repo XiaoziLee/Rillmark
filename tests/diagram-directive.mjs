@@ -1,0 +1,43 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const fence=text=>'~~~mermaid\n'+text+'\n~~~';
+const global='sequenceDiagram\nA->>B: 阅读';
+const local="%%{init: {'theme':'forest','sequence':{'showSequenceNumbers':true}}}%%\n"+global;
+const source=fence(local)+'\n\n'+fence(global);
+await test(async(p,k,f,q)=>{
+  const requests=[];
+  p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())});
+  await p.evaluate(text=>loadFile({name:'配置.md',text}),source);
+  const charts=q('.diagram-sequence');
+  assert.equal(await charts.count(),2);
+  const set=q('.diagram-options').first();
+  await set.click();
+  await q('#diagram-options [name=theme]').selectOption('night');
+  await q('#diagram-options [name=align]').selectOption('right');
+  await q('#diagram-options [type=submit]').click();
+  const check=async()=>{
+    assert.deepEqual(await charts.evaluateAll(nodes=>nodes.map(svg=>[svg.dataset.theme,svg.dataset.align])),
+      [['forest','right'],['night','right']]);
+    assert.match(await charts.first().textContent(),/1 · 阅读/);
+    assert.doesNotMatch(await charts.last().textContent(),/1 · 阅读/);
+  };
+  await check();
+  const download=p.waitForEvent('download');
+  await q('#export').click();await q('#export-html').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.match(html,/data-theme="forest"/);
+  assert.ok(html.includes('1 · 阅读')&&!html.includes('%%{init'));
+  await charts.first().locator('text').first().click();
+  assert.equal(await f.inputValue(),fence(local));
+  const bad=fence(local.replace("'theme':'forest'","'themeCSS':'url(https://example.invalid)'"));
+  await f.fill(bad);
+  assert.match(await q('.diagram-error').textContent(),/第 1 行/);
+  assert.equal(await charts.count(),1);
+  assert.equal(await charts.first().getAttribute('data-theme'),'night');
+  await f.fill(fence(local));
+  await k.press('Escape');await check();
+  assert.deepEqual(await p.evaluate(()=>[state.text,dirty]),[source,false]);
+  assert.deepEqual(requests,[]);
+});
+console.log('Mermaid per-diagram init, precedence, HTML projection, source preservation and isolated errors OK');

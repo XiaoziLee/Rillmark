@@ -1,0 +1,46 @@
+@media screen{
+  .mac-writing #outline-panel .mac-outline-title{display:none}
+  .mac-writing>#outline-panel.docked .mac-outline-title{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:11px 12px 0 16px;font-size:14px;font-weight:600;letter-spacing:.02em
+  }
+  .mac-writing .mac-outline-title button{min-height:24px;padding:4px 5px}
+  .mac-writing :is(#workspace-panel,#outline-panel.docked){background:var(--tint)}
+  .mac-writing #workspace-modes{background:var(--line)}
+  .mac-writing :is(#workspace-filter,#outline-panel input){
+    font-size:13px;background:var(--paper);padding-block:5px;
+    border:1px solid var(--line);border-radius:7px
+  }
+  .mac-writing #outline-panel.docked input{margin:9px 13px 6px}
+  .mac-writing #outline-panel.docked .outline-controls{
+    order:3;margin:0 8px;padding:6px 0;border:0;border-top:1px solid var(--line);flex:none
+  }
+  .mac-writing #outline-panel.docked .outline-row{margin-bottom:2px}
+  .mac-writing #outline-panel.docked .outline-title{
+    padding-block:6px;min-height:30px;font-size:13px;font-weight:400
+  }
+  .mac-writing #outline-panel.docked .outline-title:is([data-level="1"],[aria-current]){font-weight:600}
+  .mac-writing :is(#outline-panel.docked,#workspace-panel) button:enabled:not([aria-pressed=true],[aria-current]):hover{
+    background:var(--line)
+  }
+  .mac-writing.statusbar-auto>#outline-panel:not(.docked){
+    inset:auto auto calc(var(--status-height) + 7px) 12px;
+    max-height:min(440px,100dvh - 100px)
+  }
+  .mac-writing.statusbar-auto.toolbar-auto:not(.finding,.toolbar-peek):has(>#outline-panel:not(.docked)):not(:has(>#page-search,>#view-panel,>#export-panel))>#editor-header:not(:focus-within){
+    transform:translateY(calc(-100% - 12px));pointer-events:none
+  }
+}
+@media screen and (min-width:761px){
+  /* Leave room for a file tree when displayed alongside the outline. */
+  .mac-writing.outline-pinned:not(.workspace-open)>#outline-panel.docked{
+    left:0;right:auto;border-width:0 1px 0 0
+  }
+  .mac-writing.outline-pinned:not(.workspace-open) :is(#scroll,#find-panel){
+    margin-left:var(--outline-width);margin-right:0
+  }
+}
+@media screen and (max-width:760px){
+  .mac-writing>#outline-panel.docked .mac-outline-title{display:none}
+  .mac-writing #outline-panel.docked .outline-controls{padding-block:3px}
+}

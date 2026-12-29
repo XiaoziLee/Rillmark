@@ -1,0 +1,33 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  const md='选中这一行\n\n式 $x^2$\n\n$$\nx=1\\label{a}\n$$\n\n见 $\\eqref{a}$';
+  const settings=async()=>{
+    await k.press('Control+,');
+    await q('#preferences input').first().fill('公式');
+    await q('#math-settings').waitFor();
+  };
+  await p.evaluate(text=>{loadFile({name:'公式.md',text});draw(0,3,{direction:'backward'})},md);
+  await f.evaluate(el=>el.setSelectionRange(0,3,'backward'));
+  await settings();await q('#pref-inline').click();await q('#pref-tags').selectOption('all');
+  assert.equal(await q('#inline').getAttribute('aria-pressed'),'true');
+  assert.equal(await q('#equation-tags').inputValue(),'all');
+  assert.equal(await q('#paper msup').count(),1);
+  assert.equal(await q('#paper [data-equation]').textContent(),'(1)');
+  assert.deepEqual(await p.evaluate(()=>[serialized(),dirty,localStorage.getItem('rillmark.math.v1')]),[md,false,null]);
+  await q('#pref-save-math').click();await q('#pref-done').click();
+  assert.deepEqual(await f.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd,el.selectionDirection]),[true,0,3,'backward']);
+  await q('#inline').click();await q('#equation-tags').selectOption('none');
+  const reload=async()=>{await p.reload();await q('body[data-ready]').waitFor()};
+  await reload();
+  assert.deepEqual(await p.evaluate(()=>[state.inline,equationTags,$('#equation-tags').value]),[true,'all','all']);
+  await p.evaluate(()=>localStorage.setItem('rillmark.math.v1','{"inline":"true","tags":"bogus"}'));
+  await reload();
+  assert.deepEqual(await p.evaluate(()=>[state.inline,equationTags]),[false,'none']);
+  await settings();
+  await p.evaluate(()=>Storage.prototype.setItem=()=>{throw Error('storage unavailable')});
+  await q('#pref-inline').click();await q('#pref-save-math').click();
+  assert.match(await q('#math-settings [role=status]').textContent(),/无法保存/);
+  assert.equal(await p.evaluate(()=>state.inline),true);
+});
+console.log('Math settings preserve direction, keep the toolbar aligned and explicitly save validated defaults');

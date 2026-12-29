@@ -1,0 +1,82 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const open=(text,a,b=a)=>p.evaluate(({text,a,b})=>{
+    loadFile({name:'范围.md',text});draw(a,b);
+  },{text,a,b});
+  const selected=()=>f.evaluate(t=>t.value.slice(t.selectionStart,t.selectionEnd));
+  const menu=command=>p.evaluate(command=>rillNative({type:'menu',command}),command);
+  const source=()=>p.evaluate(()=>state.text);
+  const text='写在前面\n\n下文';
+  const panel=q('#new-table'),height=panel.locator('[name=height]'),width=panel.locator('[name=width]');
+  const pick=(r,c)=>panel.locator('[data-h="'+r+'"][data-w="'+c+'"]');
+  const size=async(h,w)=>{
+    assert.equal(await q('.grid-editor tr').count(),h);
+    assert.equal(await q('.grid-editor th').count(),w);
+    assert.equal(await q('.grid-editor input:focus').getAttribute('aria-label'),'表头，第 1 列');
+  };
+  await open(text,1,3);await f.evaluate(t=>t.setSelectionRange(1,3,'backward'));
+  await k.press('Meta+Alt+t');await panel.waitFor();
+  assert.equal(await panel.locator('section button').count(),60);
+  const dims=async(h,w)=>{
+    assert.equal(await height.inputValue(),String(h));
+    assert.equal(await width.inputValue(),String(w));
+    assert.equal(await panel.locator('output').textContent(),h+' 行 × '+w+' 列');
+  };
+  await pick(5,3).hover();await dims(5,3);assert.equal(await panel.locator('.included').count(),15);
+  assert.ok(await pick(5,3).evaluate(el=>el.classList.contains('preview-end')));
+  assert.equal(await panel.locator('.preview-end').count(),1);
+  assert.equal(await source(),text);await k.press('Escape');await panel.waitFor({state:'detached'});
+  assert.equal(await selected(),'在前');assert.equal(await f.evaluate(t=>t.selectionDirection),'backward');
+  assert.equal(await p.evaluate(()=>dirty),false);
+  await menu('insert-table');await pick(3,4).click();await size(3,4);
+  const inserted=await source();assert.ok(inserted.endsWith('\n\n下文'));
+  assert.ok(!inserted.includes('列一'));
+  await k.press('Meta+z');assert.equal(await source(),text);assert.equal(await selected(),'在前');
+  await k.press('Meta+Shift+z');await size(3,4);assert.equal(await source(),inserted);
+  await k.insertText('距离');await k.press('Tab');await k.insertText('时间');
+  assert.ok((await source()).includes('| 距离 | 时间 |'));
+  await k.press('Escape');await q('th').first().click();assert.equal(await q('.grid-editor input:focus').inputValue(),'距离');
+
+  await open('',0);await menu('insert-table');
+  await pick(5,4).hover();await dims(5,4);
+  await k.type('17');await dims(17,2);await height.hover();await dims(17,2);
+  await height.fill('2000');await width.fill('5');
+  assert.ok(await panel.locator('[type=submit]').isDisabled());
+  await k.press('Enter');assert.equal(await source(),'');
+  await pick(2,4).hover();await dims(2,4);
+  assert.ok(await panel.locator('[type=submit]').isEnabled());
+  await height.hover();await dims(2000,5);
+  assert.ok(await panel.locator('[type=submit]').isDisabled());
+  await height.fill('11');await width.fill('7');
+  await pick(3,1).hover();await pick(4,2).hover();await dims(4,2);
+  await width.hover();await dims(11,7);
+  await k.press('Enter');await size(11,7);
+  await k.press('Meta+z');
+  await k.press('Meta+Alt+t');await pick(4,3).hover();await k.press('Enter');await size(4,3);
+  await k.press('Meta+z');assert.equal(await source(),'');
+  await k.press('Meta+Alt+t');await pick(2,2).focus();
+  await k.press('ArrowRight');await k.press('ArrowDown');await dims(3,3);
+  await k.press('Enter');await size(3,3);
+  await open('',0);await menu('insert-table');await pick(1,2).focus();
+  await pick(2,4).hover();await dims(2,4);await k.press('Enter');await size(2,4);
+  await open('',0);await menu('insert-table');await pick(1,1).click();await size(1,1);
+  await k.insertText('海拔');await k.press('Tab');await k.insertText('3000');
+  assert.equal(await source(),'| 海拔 |\n| --- |\n| 3000 |');
+
+  await open('选中 **风景** 再插表',5,7);
+  await k.press('Meta+Alt+t');await panel.waitFor();
+  await q('.inline-sheet strong').waitFor();
+  await p.waitForFunction(()=>!document.querySelector('.inline-sheet .inline-mark'));
+  assert.equal(await q('.inline-sheet strong').textContent(),'风景');
+  await k.press('Escape');assert.equal(await selected(),'风景');
+  await q('.inline-sheet .mac-text-selection').first().waitFor();
+  await open(text,1);await menu('insert-table');await open('另一篇',1);
+  await panel.waitFor({state:'detached'});assert.equal(await source(),'另一篇');
+  await k.press('Meta+Alt+t');await p.mouse.click(2,2);
+  assert.equal(await source(),'另一篇');assert.equal(await panel.count(),0);
+  await k.insertText('甲');assert.equal(await source(),'另甲一篇');
+});

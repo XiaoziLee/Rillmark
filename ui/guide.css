@@ -1,0 +1,43 @@
+#guide[open] {
+  --guide-edge:24px;
+  width:min(810px,96vw);height:min(685px,94dvh);max-width:none;max-height:none;
+  display:grid;grid-template-columns:146px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  padding:0;overflow:hidden;
+}
+#guide .guide-top {
+  display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;
+  padding:10px 16px 10px var(--guide-edge);border-bottom:1px solid var(--line);font-size:15px;
+}
+#guide :is(.guide-top,.guide-sample) button:last-child{color:var(--accent)}
+#guide nav {flex-direction:column;align-items:stretch;gap:3px;overflow:auto;
+  background:var(--tint);padding:16px 11px;border-right:1px solid var(--line)}
+#guide nav button {font-size:14px;justify-content:start;padding:9px 14px;color:var(--muted)}
+#guide nav button:hover {background:var(--paper)}
+#guide nav button[aria-pressed=true] {color:var(--accent);font-weight:600;background:var(--wash)}
+#guide .guide-page {padding:20px var(--guide-edge) 32px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#guide .guide-page>h2 {font:650 21px/1.4 var(--text);padding:0;border:none;margin-bottom:12px}
+#guide .guide-page>p {font:14px/1.7 var(--text);margin:7px 0}
+#guide .guide-sample {display:grid;grid-template-columns:minmax(0,1fr);margin-top:16px}
+#guide .guide-sample>div:first-child {display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
+#guide .guide-sample label {font-weight:600;font-size:13px}
+#guide #guide-source {display:block;position:static;resize:vertical;width:100%;height:132px;min-height:60px;
+  font:14px/1.55 var(--mono);color:var(--ink);background:var(--tint);padding:11px 14px;
+  border:1px solid var(--line);border-radius:9px;outline-color:var(--accent);white-space:pre-wrap;overflow:auto}
+#guide .guide-preview {overflow:auto;min-height:44px;padding:12px 2px 0;line-height:1.65;font-size:16px}
+#guide .guide-preview :is(h1,h2,h3) {font-size:1.2em;margin:4px 0}
+#guide .guide-preview p {margin:.45em 0}
+#guide .guide-preview table {display:table;border-collapse:collapse;width:100%}
+#guide .guide-preview :is(td,th) {border:1px solid var(--line);padding:5px 12px}
+#guide .guide-preview th {background:var(--tint)}
+#guide .guide-preview pre {padding:8px;border-radius:6px;background:var(--tint);overflow:auto}
+@media(max-width:600px){
+  #guide[open]{--guide-edge:14px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  #guide nav{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:6px 8px}
+  #guide nav button{padding:6px 9px}
+}
+
+#guide .guide-page>h3{font:600 15px/1.4 var(--text);margin:18px 0 9px}
+#guide .mac-keys{display:grid;grid-template-columns:max-content 1fr;gap:9px 17px;margin:0;font:14px/1.6 var(--text)}
+#guide .mac-keys dt{text-align:right}
+#guide .mac-keys kbd{white-space:pre;font:500 13px/1.5 var(--text);padding:2px 6px;background:var(--tint);color:var(--ink);border:1px solid var(--line);border-radius:5px}
+#guide .mac-keys dd{margin:0}

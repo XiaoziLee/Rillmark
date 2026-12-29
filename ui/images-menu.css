@@ -1,0 +1,8 @@
+#picture-menu{inset:auto;margin:0;position:fixed;padding:6px;width:min(226px,100vw - 12px);
+  max-height:calc(100dvh - 12px);overflow:auto}
+#picture-menu::backdrop{background:transparent}
+#picture-menu small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--muted);font-size:12px;padding:5px 8px 9px;border-bottom:1px solid var(--line)}
+#picture-menu button{display:flex;width:100%;justify-content:flex-start;padding:7px 8px;color:var(--ink)}
+#picture-menu button:is(:hover,:focus-visible):enabled{background:var(--wash);color:var(--accent)}
+@media print{#picture-menu{display:none}}

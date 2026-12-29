@@ -1,0 +1,51 @@
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {test} from '../browser.mjs';
+
+const name='段落试写.md',source=readFileSync('docs/'+name,'utf8');
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.__rillMac=true;window.outbox=[];
+    window.ipc={postMessage:raw=>outbox.push(JSON.parse(raw))};
+  });
+  await p.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const open=(text,id)=>p.evaluate(({name,text,id})=>rillNative({type:'opened',name,text,documentId:id}),{name,text,id});
+  await open(source,71);
+  const check=async(text,dirtyState=true)=>assert.deepEqual(await p.evaluate(()=>[serialized(),dirty]),[text,dirtyState]);
+  const shot=async id=>{
+    await p.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame)});
+    assert.ok(await p.evaluate(()=>paper.scrollWidth<=paper.clientWidth&&scrollPane.scrollTop===0));
+    await p.screenshot({path:'test-results/mac-paragraphs-'+id+'.png',animations:'disabled'});
+  };
+  await q('#paper h3').click();await k.press('Meta+ArrowLeft');
+  await k.press('Enter');await k.press('ArrowUp');await k.insertText('十二月二十九日');
+  const start='十二月二十九日\n\n'+source;
+  await check(start);
+  await k.press('ArrowDown');await k.press('Meta+ArrowLeft');
+  for(let i=0;i<4;i++)await k.press('ArrowRight');
+  await k.press('Enter');await check(start.replace('落山以后','落山\n\n### 以后'));
+  assert.deepEqual(await q('#paper h3').allTextContents(),['太阳落山','以后']);
+  await shot('split');await k.press('Meta+z');await check(start);
+  await q('#paper ol li').first().click();
+  await k.press('Meta+ArrowRight');await k.press('Enter');await k.insertText('按下第一张快门');
+  const inserted=start.replace('9. 记录','9. 按下第一张快门\n10. 记录').replace('\n   在','\n    在').replace('10. 等','11. 等');
+  await check(inserted);
+  assert.equal(await q('.mac-list-soft').textContent(),'在窗台上做好标记，明天还在这里拍。');
+  await shot('numbering');
+  await p.evaluate(()=>rillNative({type:'menu',command:'save'}));
+  const sent=await p.evaluate(()=>outbox.filter(x=>x.op==='save').at(-1)?.text);
+  assert.deepEqual(Buffer.from(sent),Buffer.from(inserted));
+  await k.press('Delete');
+  const joined=inserted.replace('快门\n10. 记录','快门记录').replace('\n    在','\n   在').replace('11. 等','10. 等');
+  await p.evaluate(()=>rillNative({type:'saved',name:'段落试写.md'}));
+  await check(joined);
+  await k.press('Meta+z');await check(inserted,false);
+  await k.press('Meta+Shift+z');await check(joined);
+  await k.press('Meta+z');await check(inserted,false);
+  await open(sent,72);await check(inserted,false);
+  assert.equal(await q('#paper ol li').count(),4);
+  assert.equal(await q('#paper li br').count(),1);
+  assert.deepEqual(await q('#paper input[type=checkbox]').evaluateAll(all=>all.map(el=>el.checked)),[true,false]);
+}, {width:960,height:800});
+console.log('Mac split, renumber, in-flight Delete, undo, redo and reopen verified at the native save boundary');

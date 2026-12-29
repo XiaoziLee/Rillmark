@@ -1,0 +1,25 @@
+@media screen {
+  body.mac-writing #toolbar-edge::after,body.mac-writing #statusbar-edge{display:none}
+  body.mac-writing.toolbar-auto:not(.toolbar-peek) #toolbar-edge:hover::after{display:block}
+  body.mac-writing #name:not([data-draft-warning]){visibility:hidden}
+  body.mac-writing #editor-header{font-size:12px}
+  body.mac-writing:not(.statusbar-auto) #mac-controls{display:none}
+  body.mac-writing.statusbar-auto{--status-height:28px}
+  body.mac-writing.statusbar-auto:not(.statusbar-peek)>#editor-footer:not(:has(#tools:focus-within)){
+    height:var(--status-height);border:0;box-shadow:none;clip-path:none;pointer-events:auto;
+    background:var(--paper);padding:0 12px 2px 8px;
+  }
+  body.mac-writing.statusbar-auto:not(.statusbar-peek)>#editor-footer #tools:not(:focus-within){display:none}
+  body.mac-writing.statusbar-auto.statusbar-peek #mac-controls,
+  body.mac-writing.statusbar-auto #editor-footer:has(#tools:focus-within) #mac-controls{display:none}
+  body.mac-writing #mac-controls{gap:2px;flex:none}
+  body.mac-writing #mac-controls button{padding:3px 6px;min-height:24px}
+  body.mac-writing :is(#mac-controls button,#count):not(:focus-visible,:hover,[aria-pressed=true],[aria-expanded=true]){opacity:.75}
+  body.mac-writing #mac-controls button[aria-pressed=true]{background:none;color:var(--accent)}
+  body.mac-writing #count{font-size:12px}
+  body.mac-writing #paper .editing:before{display:none}
+  body.mac-writing #paper th{background:var(--paper)}
+  body.mac-writing #paper blockquote:not(.markdown-alert){border-left-color:var(--line)}
+  body.mac-writing #paper a{text-decoration-thickness:1px}
+}
+@media print {#mac-controls{display:none}}

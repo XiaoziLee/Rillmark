@@ -1,0 +1,66 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.ipc={postMessage(){}};window.__rillMac=true});
+  await p.reload();await q('body[data-ready]').waitFor();
+  await k.insertText('|长度|单位|');await k.press('Enter');
+  await k.insertText('12');await k.press('Tab');await k.insertText('毫米');
+  const original=await p.evaluate(()=>state.text);
+  const size=q('.grid-size'),picker=q('.mac-grid-size');
+  const pick=(r,c)=>q('.mac-grid-size [data-h="'+r+'"][data-w="'+c+'"]');
+  const apply=q('.mac-grid-size button[type=submit]');
+  const width=q('.mac-grid-size [name=width]'),height=q('.mac-grid-size [name=height]');
+  const range=()=>p.evaluate(()=>{
+    const el=document.activeElement;
+    return [el.value,el.selectionStart,el.selectionEnd,el.selectionDirection];
+  });
+  const box=()=>picker.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.x>=0&&rect.y>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight&&el.scrollWidth<=el.clientWidth;
+  });
+  await q('.grid-scroll input:focus').evaluate(el=>el.setSelectionRange(0,1,'backward'));
+  const focused=['毫米',0,1,'backward'];
+  await size.click();
+  assert.ok(await box());
+  assert.equal(await pick(2,2).getAttribute('aria-pressed'),'true');
+  await pick(5,6).hover();
+  assert.equal(await q('.mac-grid-size .included').count(),30);
+  assert.match(await q('.mac-grid-size output').innerText(),/5 行 × 6 列/);
+  assert.equal(await width.inputValue(),'2');
+  await pick(3,5).click();
+  assert.equal(await height.inputValue(),'3');
+  assert.equal(await width.inputValue(),'5');
+  assert.equal(await p.evaluate(()=>state.text),original);
+  await k.press('Escape');
+  assert.deepEqual(await range(),focused);
+  await size.click();await pick(2,2).focus();
+  await k.press('ArrowRight');await k.press('ArrowDown');await k.press('Enter');
+  assert.ok(await picker.isVisible());
+  assert.equal(await width.inputValue(),'3');
+  assert.equal(await height.inputValue(),'3');
+  await apply.click();
+  assert.equal(await size.textContent(),'3 × 3');
+  assert.deepEqual(await range(),focused);
+  await k.press('Meta+z');
+  assert.equal(await p.evaluate(()=>state.text),original);
+
+  await size.click();await pick(1,1).click();
+  assert.equal(await apply.innerText(),'确认裁剪');
+  assert.match(await q('.mac-grid-size p').innerText(),/3 个有内容/);
+  await p.mouse.click(1,1);
+  assert.equal(await picker.count(),0);
+  assert.equal(await p.evaluate(()=>state.text),original);
+  await size.click();
+  await height.fill('1000');await width.fill('7');
+  assert.ok(await apply.isDisabled());
+  await height.fill('10');await width.fill('3');
+  await apply.click();
+  assert.equal(await size.textContent(),'10 × 3');
+  await size.click();await pick(1,1).click();await apply.click();
+  assert.equal(await size.textContent(),'1 × 1');
+  await k.press('Meta+z');assert.equal(await size.textContent(),'10 × 3');
+  await k.press('Meta+z');assert.equal(await p.evaluate(()=>state.text),original);
+  await p.setViewportSize({width:320,height:342});await size.click();
+  assert.ok(await box());await k.press('Escape');
+},{width:320,height:566});

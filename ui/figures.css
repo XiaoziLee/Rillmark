@@ -1,0 +1,34 @@
+.diagram-view{overflow:auto;max-width:100%;margin:0 auto;padding:8px 0;line-height:1.3;cursor:text}
+.diagram-view svg{display:block;height:auto;max-width:max(100%,var(--diagram-floor));margin:auto}
+.diagram-view svg[data-align=left]{margin-left:0}
+.diagram-view svg[data-align=right]{margin-right:0}
+.diagram-error{color:var(--muted);font:13px/1.5 var(--text);background:var(--tint);padding:8px 14px}
+.code.diagram-active{background:transparent}
+.diagram-active .fence-gutter,.diagram-active .fence-lines{display:none}
+.diagram-active .fence-tools{background:transparent;padding-right:0}
+.diagram-active:not(:focus-within,:hover) .fence-tools{opacity:.72}
+@media screen{
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) text{fill:#ebf0f1}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .process>g{fill:#293c4d;stroke:#83b2db}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .terminal>g{fill:#223f39;stroke:#7ec8b0}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .decision>g{fill:#4c3a20;stroke:#e3b367}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .diagram-caption rect{fill:var(--paper)}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .diagram-edge{stroke:#9eb4be}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .diagram-arrow{fill:#9eb4be}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) :is(.diagram-group,.diagram-group-title) rect{fill:#252e32}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .diagram-group rect{stroke:#62747b}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .gantt-section{fill:#2f4048}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .gantt-grid{stroke:#425358}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .gantt-weekend{fill:#52646f}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) :is(.gantt-bar,.gantt-milestone){filter:brightness(1.3)}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .pie-slice{stroke:var(--paper)}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .pie-badge rect{fill:#203239}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) :is(.state-initial,.state-final){fill:#b6ded7}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .state-final circle[stroke]{stroke:#b6ded7}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .class-node>rect:first-child{fill:#26363e}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .class-heading{fill:#314c5b}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) :is(.class-outline,.class-line,.class-marker){stroke:#94b4c6}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) .class-composition{fill:#94b4c6}
+  :root[data-palette=dark] .diagram-view:not(.diagram-themed) :is(.class-aggregation,.class-inheritance){fill:var(--paper)}
+}
+@media print{.diagram-view svg{max-width:100%;break-inside:avoid}}

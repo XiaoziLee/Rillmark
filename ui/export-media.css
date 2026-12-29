@@ -1,0 +1,6 @@
+#media-export{width:min(430px,94vw);font:14px/1.6 var(--text);overflow-wrap:anywhere}
+#media-export strong{font-size:17px}
+#media-export p{margin:12px 0 5px}
+#media-export small{font-size:13px;color:var(--muted)}
+#media-export div{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+#media-export button:last-child{background:var(--accent);color:var(--paper)}

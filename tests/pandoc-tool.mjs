@@ -1,0 +1,78 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await q('#export').click();
+  assert.equal(await q('#pandoc-tool').count(),0);
+  await k.press('Escape');
+  await p.addInitScript(()=>{
+    window.outgoing=[];
+    window.ipc={postMessage:raw=>outgoing.push(JSON.parse(raw))};
+    localStorage.setItem('pandoc-path','/tmp/example/pandoc');
+  });
+  await p.reload();
+  await q('body[data-ready]').waitFor();
+  const reply=info=>p.evaluate(info=>window.rillNative(info),info);
+  const sent=()=>p.evaluate(()=>outgoing.filter(msg=>msg.op==='pandocTool'));
+  const last=async()=> (await sent()).at(-1);
+  const answer=async data=>reply({type:'pandocTool',id:(await last()).id,...data});
+  const box=q('#pandoc-tool-settings'),label=box.locator('strong'),status=box.locator('[role=status]');
+  const choose=box.locator('[name=choose]'),auto=box.locator('[name=automatic]');
+  const open=async()=>{
+    await q('#export').click();await q('#pandoc-tool').click();
+    assert.equal((await last()).action,'read');
+    assert.ok(await choose.isDisabled());
+    assert.ok(await auto.isDisabled());
+  };
+  const text='---\npandoc-path: /tmp/example/pandoc\npandoc: pandoc.exe\n---\n\n正文';
+  await reply({type:'opened',name:'有配置.md',documentId:607,text});
+  assert.deepEqual(await sent(),[]);
+  await open();
+  await answer({custom:false,available:false});
+  assert.match(await label.innerText(),/未找到/);
+  assert.ok(await auto.isDisabled());
+  assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await choose.click();
+  const first=await last();
+  assert.equal(first.action,'choose');
+  assert.ok(await choose.isDisabled());
+  await answer({cancelled:true,custom:false,available:false});
+  assert.match(await status.innerText(),/已取消/);
+  await choose.click();
+  await reply({type:'pandocTool',id:first.id,custom:true,available:true});
+  assert.ok(await choose.isDisabled());
+  await answer({custom:false,available:false,message:'无效程序 <img src=x>'});
+  assert.equal(await status.innerText(),'无效程序 <img src=x>');
+  assert.equal(await box.locator('img').count(),0);
+  await choose.click();
+  await answer({custom:true,available:true});
+  assert.match(await label.innerText(),/已确认/);
+  await box.locator('button[type=submit]').click();
+  await box.waitFor({state:'hidden'});
+  assert.equal(await p.evaluate(()=>state.text),text);
+  await open();
+  await answer({custom:true,available:false});
+  assert.match(await label.innerText(),/变化/);
+  await auto.click();
+  assert.equal((await last()).action,'reset');
+  await answer({custom:false,available:true});
+  assert.match(await label.innerText(),/自动查找.*已找到/);
+  assert.ok(await auto.isDisabled());
+  await k.press('Escape');
+  assert.deepEqual(await sent(),['read','choose','choose','choose','read','reset'].map((action,index)=>({
+    op:'pandocTool',id:index+1,action,documentId:607
+  })));
+  assert.deepEqual(await p.evaluate(()=>outgoing.filter(x=>['importDocument','importDropped','exportDocument'].includes(x.op))),[]);
+  await reply({type:'opened',name:'草稿.md',documentId:608,text:''});
+  await f.fill('未保存原文');
+  await open();
+  await answer({custom:false,available:true});
+  await k.press('Escape');
+  assert.equal(await f.inputValue(),'未保存原文');
+  assert.ok(await p.evaluate(()=>dirty&&!switching&&!document.body.inert));
+  await open();
+  await reply({type:'opened',name:'另一份.md',documentId:609,text:'切换'});
+  await answer({custom:true,available:true});
+  await box.waitFor({state:'detached'});
+  assert.equal(await box.count(),0);
+},{width:345,height:620});

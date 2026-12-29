@@ -1,0 +1,11 @@
+#picture-collection { width:min(420px,90vw); overflow-wrap:anywhere; }
+#picture-collection p, #picture-collection output, #picture-collection section { font:13px/1.65 var(--text); }
+#picture-collection p { margin:10px 0; color:var(--muted); }
+#picture-collection section { max-height:38vh; overflow:auto; }
+#picture-collection section div { border-bottom:1px solid var(--line); padding:5px 0; }
+#picture-collection output { display:block; margin:8px 0; }
+#picture-collection>div { display:flex; justify-content:flex-end; gap:8px; }
+#picture-collection button:last-child { color:var(--paper); background:var(--accent); }
+#picture-collection small{display:block;margin:10px 0;color:var(--muted);line-height:1.55}
+#picture-collection label{display:flex;gap:8px;align-items:start;cursor:pointer;direction:ltr}
+#picture-collection label input{flex:none;margin-top:4px}

@@ -1,0 +1,40 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.__rillFileTickets=1;
+    window.events=[];
+    window.ipc={postMessage:raw=>events.push(JSON.parse(raw))};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  const last=op=>p.evaluate(op=>events.filter(m=>m.op===op).at(-1),op);
+  const reply=info=>p.evaluate(info=>rillNative(info),info);
+  await f.fill('第一段 👩‍💻');
+  await p.evaluate(()=>flushDraft());
+  const a=await last('draft');
+  assert.ok(a.draftTicket>0&&!a.documentId);
+  assert.equal(a.text,'第一段 👩‍💻');
+  await reply({type:'draftError',draftTicket:a.draftTicket,message:'磁盘已满'});
+  assert.equal(await q('#name').getAttribute('title'),'磁盘已满');
+  await p.evaluate(()=>flushDraft());
+  const b=await last('draft');
+  assert.ok(b.draftTicket>a.draftTicket);
+  await reply({type:'draftSaved',draftTicket:b.draftTicket});
+  assert.ok(await p.evaluate(()=>dirty&&!document.querySelector('[data-draft-warning]')));
+  await q('#save-as').click();
+  const save=await last('saveAs');
+  assert.ok(save.writeTicket>0&&!save.documentId);
+  await reply({type:'cancelled'});
+  await reply({type:'saved',name:'晚到.md'});
+  assert.ok(await p.evaluate(()=>pendingSave&&dirty&&state.name==='未命名.md'));
+  await f.fill('追加输入');
+  await reply({type:'saved',name:'新文稿.md',writeTicket:save.writeTicket});
+  assert.deepEqual(await p.evaluate(()=>[state.saved,state.text,dirty]),['第一段 👩‍💻','追加输入',true]);
+  await q('#save').click();
+  const next=await last('save');
+  assert.ok(next.writeTicket>save.writeTicket);
+  await reply({type:'saved',name:'新文稿.md',writeTicket:next.writeTicket});
+  assert.ok(await p.evaluate(()=>!dirty&&!pendingSave));
+});
+console.log('The initial untitled document tracks recovery, Save As and subsequent saves before any opened event');

@@ -1,0 +1,18 @@
+#workspace-order #workspace-exclude{flex:none;padding:4px}
+#folder-visibility{width:min(92vw,400px);border:1px solid var(--line);border-radius:12px;
+  background:var(--paper);color:var(--ink);padding:18px;box-shadow:0 12px 54px #0002}
+#folder-visibility::backdrop{background:#0002}
+#folder-visibility form{display:grid;gap:12px;font:14px/1.55 var(--text)}
+#folder-visibility label{min-width:0}
+#folder-visibility select{margin-left:8px;max-width:100%;border-radius:6px;padding:4px 6px;
+  border:1px solid var(--line);background:var(--tint);color:inherit;font:inherit}
+#folder-visibility small{color:var(--muted)}
+#folder-visibility textarea{display:block;box-sizing:border-box;width:100%;height:116px;min-height:65px;
+  resize:vertical;font:13px/1.5 var(--mono);margin-top:5px;padding:8px;border-radius:6px;
+  color:inherit;background:var(--tint);border:1px solid var(--line);user-select:text}
+#folder-visibility output:empty{display:none}
+#folder-visibility div{display:flex;gap:6px}
+#folder-visibility button{padding:6px 12px}
+#folder-visibility button:first-child{margin-right:auto}
+#folder-visibility button:last-child{background:var(--accent);color:var(--paper)}
+

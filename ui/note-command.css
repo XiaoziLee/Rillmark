@@ -1,0 +1,7 @@
+.annotation-dialog form,.annotation-dialog label{display:grid;gap:8px}
+.annotation-dialog form{min-width:min(340px,70vw);max-width:min(460px,78vw);gap:15px}
+.annotation-dialog input,.annotation-dialog textarea{box-sizing:border-box;width:100%;font:inherit;padding:7px 9px;line-height:1.5;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink)}
+.annotation-dialog textarea{resize:vertical;min-height:5em;max-height:32vh}
+.annotation-dialog output{max-width:100%;font-size:13px;color:var(--muted)}
+.annotation-dialog output:empty{display:none}
+.annotation-dialog footer{display:flex;justify-content:flex-end;gap:8px}

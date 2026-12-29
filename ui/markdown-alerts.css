@@ -1,0 +1,27 @@
+blockquote.markdown-alert {
+  margin:.65em 0; padding:.6em 1em;
+  border-left:4px solid var(--notice); color:var(--ink);
+  background:color-mix(in srgb,var(--notice) 5%,var(--paper));
+  border-radius:0 6px 6px 0;
+}
+blockquote.markdown-alert-note {--notice:#1769bd}
+blockquote.markdown-alert-tip {--notice:#147542}
+blockquote.markdown-alert-important {--notice:#7744c0}
+blockquote.markdown-alert-warning {--notice:#8a5c00}
+blockquote.markdown-alert-caution {--notice:#c52e36}
+blockquote.markdown-alert > .markdown-alert-title {
+  display:flex; align-items:center; gap:.45em; margin:0 0 .35em;
+  font-size:.93em; font-weight:650; color:var(--notice); break-after:avoid;
+}
+blockquote.markdown-alert > :last-child {margin-bottom:0}
+@media screen {
+  :root[data-palette=dark] .markdown-alert-note {--notice:#78b9ff}
+  :root[data-palette=dark] .markdown-alert-tip {--notice:#6ad49c}
+  :root[data-palette=dark] .markdown-alert-important {--notice:#c6a3ff}
+  :root[data-palette=dark] .markdown-alert-warning {--notice:#f6c45e}
+  :root[data-palette=dark] .markdown-alert-caution {--notice:#ff8f98}
+}
+#view-panel .theme-options:has(#syntax-alerts) {grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:238px) {
+  #view-panel .theme-options:has(#syntax-alerts) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

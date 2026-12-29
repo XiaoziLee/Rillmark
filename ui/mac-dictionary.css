@@ -1,0 +1,24 @@
+#mac-dictionary {
+  width: min(390px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: 16px 20px 22px;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+#mac-dictionary div {display:flex;align-items:center;justify-content:space-between}
+#mac-dictionary small {font-size:12px;color:var(--muted)}
+#mac-dictionary strong {display:block;font:600 21px/1.4 system-ui;margin:8px 0 12px}
+#mac-dictionary output {
+  display:block;
+  border-top:1px solid var(--line);
+  padding-top:12px;
+  max-height:55dvh;
+  overflow:auto;
+  white-space:pre-wrap;
+  user-select:text;
+  -webkit-user-select:text;
+  font-size:15px;
+  line-height:1.68;
+}
+@media print {#mac-dictionary {display:none}}

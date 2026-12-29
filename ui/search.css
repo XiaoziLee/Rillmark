@@ -1,0 +1,61 @@
+body.finding { grid-template-rows: var(--header-height) auto minmax(0, 1fr) var(--status-height,38px); }
+#find-button[aria-expanded=true] { color: var(--accent); background: var(--wash); }
+#find-panel {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 10px;
+  background: var(--paper);
+}
+#find-panel .find-row, #find-message {
+  width: min(100%, 800px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#find-panel input {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: var(--tint);
+  color: var(--ink);
+  font: 14px/1.35 var(--text);
+}
+#find-panel input:focus { outline: 1px solid var(--accent); }
+#find-panel button { min-width: 28px; font-weight: 500; }
+#find-panel .find-row + .find-row { margin-top: 5px; }
+#find-panel .find-row + .find-row button { color: var(--accent); }
+#find-count {
+  color: var(--muted);
+  font: 12px var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  padding: 0 6px;
+}
+#find-message:not(:empty) { padding-top: 5px; color: #bf5837; font-size: 13px; overflow-wrap: anywhere; }
+.finding #paper > div { position: relative; }
+#find-mirror {
+  position: absolute;
+  inset: 0 auto auto 0;
+  color: transparent;
+  font: 15px/1.75 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  tab-size: 4;
+  user-select: none;
+  pointer-events: none;
+  overflow: hidden;
+}
+#find-mirror mark {
+  color: transparent;
+  background: #f1b71866;
+  outline: 1px solid #d79a1d;
+  border-radius: 2px;
+}
+@media (max-width: 540px) {
+  #find-panel .find-row { flex-wrap: wrap; gap: 2px; }
+  #find-panel #find-query { flex-basis: calc(100% - 106px); }
+  #find-panel #find-count { min-width: 100px; text-align: right; }
+  #find-panel .find-row:first-child button:last-child { margin-inline-start: auto; }
+}

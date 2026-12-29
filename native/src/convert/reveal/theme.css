@@ -1,0 +1,45 @@
+:root {
+  --r-background-color: #faf9f6;
+  --r-main-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --r-main-font-size: 33px;
+  --r-main-color: #1f2c33;
+  --r-link-color: #106958;
+  --r-selection-background-color: #c7e5d6;
+  --r-selection-color: #13342d;
+}
+body, .reveal-viewport {background:var(--r-background-color)}
+.reveal {font: var(--r-main-font-size)/1.55 var(--r-main-font);color:var(--r-main-color)}
+.reveal .slides {text-align:left}
+.reveal .slides section:not(.stack) {
+  box-sizing:border-box;height:100%;overflow:auto;padding:40px 70px 54px;
+  text-align:left;overflow-wrap:anywhere
+}
+.reveal section:not(.stack)::before {
+  content:"";display:block;width:68px;height:7px;border-radius:4px;
+  background:var(--r-link-color);margin-bottom:28px
+}
+.reveal h1,.reveal h2,.reveal h3,.reveal h4,.reveal h5,.reveal h6 {
+  font-weight:650;line-height:1.22;margin-bottom:.45em;letter-spacing:-.023em
+}
+.reveal h1 {font-size:1.92em}
+.reveal h2 {font-size:1.55em}
+.reveal h3 {font-size:1.22em}
+.reveal p,.reveal ul,.reveal ol,.reveal table,.reveal pre,.reveal blockquote {margin-bottom:.65em}
+.reveal ol,.reveal ul {padding-left:1.4em}
+.reveal ul {list-style:disc}
+.reveal ol {list-style:decimal}
+.reveal strong {font-weight:700}
+.reveal em {font-style:italic}
+.reveal blockquote {padding:.3em .8em;border-left:.15em solid #61a195;color:#31584d}
+.reveal blockquote p:last-child {margin:0}
+.reveal code {font: .86em/1.4 ui-monospace, Menlo, Consolas, monospace}
+.reveal pre {background:#eaf0ef;padding:.55em .85em;border-radius:.35em;white-space:pre-wrap}
+.reveal table {font-size:.87em;width:100%;border-collapse:collapse}
+.reveal th,.reveal td {text-align:left;padding:.22em .5em;border-bottom:1px solid #cdd9d5}
+.reveal th {font-weight:600;color:#165448;background:#eaf0ef}
+.reveal .controls,.reveal .progress {color:var(--r-link-color)}
+.reveal .slide-number {font:500 15px var(--r-main-font);color:#39534f;background:none;right:auto;left:16px;bottom:14px}
+@media (prefers-reduced-motion:reduce) {
+  .reveal .slides section {transition:none!important}
+}

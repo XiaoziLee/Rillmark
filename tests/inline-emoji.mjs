@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+
+for(const large of [false,true])await test(async(p,k,f,q)=>{
+  const alias=':woman_technologist:';
+  const raw='🌏 **甲:smile:乙** $x^2$ '+alias+':joy: `:heart:` [手册:heart:](local.md) :notreal99: 末';
+  const source='\ufeff'+raw+'\r\n\r\n下段\n';
+  await p.evaluate(async({source,large})=>{
+    state.inline=true;
+    if(large)await webOpen(new File([source,'长文\n\n'.repeat(280000)],'长文.md'));
+    else loadFile({name:'表情.md',text:source});
+    draw(2);
+  },{source,large});
+  const sheet=q('.inline-sheet'),glyphs=sheet.locator('.inline-alias');
+  await sheet.locator('msup').waitFor();
+  assert.equal(await sheet.locator('strong').textContent(),'甲😄乙');
+  assert.equal(await sheet.locator('code').textContent(),':heart:');
+  assert.equal(await sheet.locator('a').textContent(),'手册❤️');
+  assert.match(await sheet.textContent(),/:notreal99:/);
+  assert.deepEqual(await glyphs.allTextContents(),['😄','👩‍💻','😂','❤️']);
+  await p.evaluate(()=>{syntaxFeatures.monoEmoji=true;monoEmoji.refresh()});
+  assert.equal(await glyphs.first().evaluate(el=>getComputedStyle(el).filter),'grayscale(1)');
+  assert.equal(await sheet.locator('strong').evaluate(el=>getComputedStyle(el).filter),'none');
+  await glyphs.nth(1).click();
+  const inside=raw.indexOf(alias)+alias.length-1;
+  assert.equal(await f.evaluate(el=>el.selectionStart),inside);
+  assert.ok((await sheet.textContent()).includes(alias));
+  assert.equal(await sheet.locator('math').count(),1);
+  await k.press('ArrowRight');await glyphs.nth(3).waitFor();
+  assert.equal(await f.evaluate(el=>el.selectionStart),inside+1);
+  await sheet.locator('msup').click();
+  assert.equal(await f.evaluate(el=>el.selectionStart),raw.indexOf('$x^2$')+4);
+  assert.equal(await glyphs.count(),4);
+  await f.evaluate(el=>el.setSelectionRange(2,2));
+  await sheet.locator('msup').waitFor();
+  const point=(i,x)=>glyphs.nth(i).evaluate((node,x)=>{
+    const r=node.getBoundingClientRect();return [r.left+r.width*x,r.top+r.height/2];
+  },x);
+  const a=await point(1,.15),b=await point(2,.85);
+  await p.mouse.move(...a);await p.mouse.down();await p.mouse.move(...b,{steps:8});await p.mouse.up();
+  assert.equal(await f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),alias+':joy:');
+  await k.insertText('替换');assert.equal(await f.inputValue(),raw.replace(alias+':joy:','替换'));
+  await k.press('Control+z');
+  await p.waitForFunction(()=>!dirty&&!!active?.field);
+  await f.evaluate(el=>el.setSelectionRange(2,2));await glyphs.nth(3).waitFor();
+  await f.dispatchEvent('compositionstart');assert.equal(await sheet.count(),0);
+  await f.dispatchEvent('compositionend');await glyphs.nth(3).waitFor();
+  assert.ok(await p.evaluate(source=>!dirty&&(state.large?flow.store.pieces[0].raw.startsWith(source):
+    serialized()===source),source));
+  await p.evaluate(()=>{syntaxFeatures.emoji=false;localInline.schedule()});
+  await glyphs.first().waitFor({state:'detached'});
+  assert.equal(await sheet.locator('strong').textContent(),'甲:smile:乙');
+  assert.equal(await sheet.locator('math').count(),1);
+  assert.equal(await f.inputValue(),raw);
+});
+await test(async(p,k,f,q)=>{
+  const raw='**粗体** :unknown_alias_991: 末';
+  await p.evaluate(raw=>{loadFile({name:'未知.md',text:raw});draw(0)},raw);
+  assert.equal(await q('.inline-sheet strong').textContent(),'粗体');
+  assert.equal(await q('.inline-alias').count(),0);
+  assert.equal(await f.inputValue(),raw);
+  await f.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+  await k.type(' :smi');
+  assert.equal(await f.inputValue(),raw+' :smi');
+  await q('#emoji-list').waitFor();await k.press('Tab');
+  assert.equal(await f.inputValue(),raw+' :smile:');
+  assert.equal(await q('.inline-alias').textContent(),'😄');
+  await k.press('ArrowLeft');
+  await q('.inline-alias').waitFor({state:'detached'});
+  assert.equal(await q('.inline-sheet strong').textContent(),'粗体');
+  await k.press('Control+/');await q('#raw').waitFor();
+  assert.equal(await f.inputValue(),raw+' :smile:');
+});
+console.log('Inline emoji, code, links and math share exact source offsets during edits in both document modes');

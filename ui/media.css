@@ -1,0 +1,11 @@
+.local-media{display:flex;align-items:center;gap:8px;max-width:100%;padding:8px;
+  border:1px solid var(--line);border-radius:8px;background:var(--tint)}
+.local-media button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px 8px}
+.local-media button:last-child{flex:none;margin-left:auto;color:var(--muted)}
+.local-media :is(video,audio){flex:1;min-width:0;max-width:100%;max-height:55vh}
+
+.local-media video:is([width],[height]){flex:0 1 auto;object-fit:contain}
+.local-media select{min-width:0;max-width:55%;padding:5px;color:inherit;
+  background:var(--paper);border:1px solid var(--line);border-radius:5px;font:inherit}
+.local-media:has(select){flex-wrap:wrap}
+.local-media select + :is(audio,video){flex-basis:100%;order:1}

@@ -1,0 +1,32 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  const original='🌿 <u>下划线</u> <kbd>⌘</kbd> x<sup>2</sup> H<sub>2</sub>O 重点';
+  await f.fill(original);
+  const sheet=q('.inline-sheet');
+  assert.deepEqual(await sheet.locator('u,kbd,sup,sub').allTextContents(),['下划线','⌘','2','2']);
+  await f.evaluate(el=>el.setSelectionRange(el.value.length-2,el.value.length));
+  await p.evaluate(()=>executeEditorCommand('mark'));
+  const marked=original.replace('重点','<mark>重点</mark>');
+  assert.equal(await f.inputValue(),marked);
+  await f.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+  await sheet.locator('mark').waitFor();
+  assert.equal(await sheet.locator('mark').textContent(),'重点');
+  assert.equal(await sheet.locator('.inline-mark').count(),0);
+  const at=marked.indexOf('划');
+  await f.evaluate((el,at)=>el.setSelectionRange(at,at),at);
+  await p.waitForFunction(()=>document.querySelectorAll('.inline-mark').length===2);
+  assert.deepEqual(await sheet.locator('.inline-mark').allTextContents(),['<u>','</u>']);
+  await k.insertText('横');
+  assert.equal(await sheet.locator('u').textContent(),'下横划线');
+  await k.press('Control+z');assert.equal(await f.inputValue(),marked);
+  await k.press('Control+z');assert.equal(await f.inputValue(),original);
+  await f.fill('**甲** <u class=x>乙</u> <mark>未闭合');
+  assert.equal(await sheet.count(),0);
+  assert.equal(await q('#paper .x').count(),0);
+  await f.fill('**甲** <u><kbd>乙</kbd></u>');
+  assert.equal(await sheet.locator('u kbd').textContent(),'乙');
+  await k.press('Control+/');
+  assert.equal(await f.inputValue(),'**甲** <u><kbd>乙</kbd></u>');
+});

@@ -1,0 +1,12 @@
+#prose-menu{inset:auto;margin:0;position:fixed;padding:6px;width:min(314px,100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto}
+#prose-menu::backdrop{background:transparent}
+#prose-menu div{display:flex;flex-wrap:wrap;gap:2px;padding:3px 0}
+#prose-menu div+div{border-top:1px solid var(--line)}
+#prose-menu button{color:var(--ink);flex:1;padding:5px 7px}
+#prose-menu button:is(:hover,:focus-visible):enabled{background:var(--wash);color:var(--accent)}
+#prose-menu [data-action=bold]{font-weight:700}
+#prose-menu [data-action=italic]{font-style:italic}
+#prose-menu [data-action=underline]{text-decoration:underline}
+#prose-menu [data-action=strike]{text-decoration:line-through}
+#prose-menu [data-action=mark]{text-decoration:underline 4px var(--wash)}
+@media print{#prose-menu{display:none}}

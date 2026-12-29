@@ -1,0 +1,104 @@
+#outline[aria-expanded=true] {
+  color: var(--accent);
+  background: var(--wash);
+}
+#outline::before {
+  content: '';
+  width: 14px;
+  height: 12px;
+  --stroke: linear-gradient(currentColor, currentColor);
+  background:
+    var(--stroke) left top / 100% 1.5px,
+    var(--stroke) right center / 78% 1.5px,
+    var(--stroke) right bottom / 56% 1.5px;
+  background-repeat: no-repeat;
+}
+#outline-panel {
+  position: fixed;
+  z-index: 8;
+  top: 43px;
+  right: 12px;
+  width: min(310px, 100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  max-height: min(440px, 100vh - 92px);
+  max-height: min(440px, 100dvh - 92px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #0002, 0 2px 6px #0001;
+  overflow: hidden;
+}
+#outline-panel input {
+  margin: 10px 10px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: var(--tint);
+  color: var(--ink);
+  font: 14px/1.35 var(--text);
+}
+#outline-panel input:focus { outline: 1px solid var(--accent); }
+#outline-panel .outline-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+}
+#outline-panel .outline-row {
+  display:grid;
+  grid-template-columns:22px minmax(0,1fr);
+  align-items:center;
+  padding-left:calc(14px * var(--indent,0));
+}
+#outline-panel .outline-list.flat .outline-row{padding:0;grid-template-columns:0 minmax(0,1fr)}
+#outline-panel .outline-controls{display:flex;gap:2px;flex-wrap:wrap;margin:2px 8px 0;padding-bottom:5px;border-bottom:1px solid var(--line)}
+#outline-panel .outline-controls button{padding:5px 7px;font-size:12px;color:var(--muted);min-height:26px}
+#outline-panel .outline-controls button[aria-pressed=true]{color:var(--accent);background:var(--wash)}
+#outline-panel .outline-fold{width:22px;height:26px;padding:0;color:var(--muted)}
+#outline-panel .outline-fold::before{content:'';display:block;width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#outline-panel .outline-fold[aria-expanded=true]::before{transform:rotate(135deg)}
+#outline-panel .outline-title {
+  grid-column:2;
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  line-height: 1.45;
+  min-height: 32px;
+}
+#outline-panel button[data-level="1"] { font-weight: 650; }
+#outline-panel button[data-level="2"] { font-weight: 550; }
+#outline-panel button[aria-current] { color: var(--accent); background: var(--wash); }
+#outline-panel .outline-empty { color: var(--muted); padding: 12px 16px 18px; font-size: 13px; }
+#outline-panel .outline-paging { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); padding:3px 6px; color:var(--muted); font-size:12px }
+#outline-panel .outline-paging button { width:auto; padding:5px 8px; color:var(--accent) }
+#paper .block.heading:focus { outline: none; }
+#paper .block.heading:focus::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px -13px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+@media(max-width:680px) { #outline::before { display: none; } }
+@media screen{
+  .outline-pinned{--outline-width:clamp(252px,25vw,316px)}
+  #outline-panel.docked{z-index:5;inset:var(--header-height) 0 var(--status-height,38px) auto;max-height:none;width:var(--outline-width);border-width:0 0 0 1px;border-radius:0;box-shadow:none}
+  #outline-panel.docked .outline-list{flex:1}
+  #outline-panel.docked .outline-controls{justify-content:space-between;gap:0}
+  #outline-panel .outline-controls button{padding-inline:5px}
+  #outline-panel .outline-list[inert]{opacity:.65}
+}
+@media screen and (min-width:761px){
+  .outline-pinned :is(#scroll,#find-panel){margin-right:var(--outline-width)}
+}
+@media screen and (max-width:760px){
+  .outline-pinned{--outline-height:min(220px,39dvh)}
+  .outline-pinned #scroll{margin-top:var(--outline-height)}
+  #outline-panel.docked{inset:var(--header-height) 0 auto;width:auto;height:var(--outline-height);border-width:0 0 1px}
+}
+@media print{#outline-panel{display:none!important}}

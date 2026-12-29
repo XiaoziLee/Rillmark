@@ -1,0 +1,26 @@
+import {test} from './browser.mjs';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const file='\ufeff# 测试\r\n\r\n第二段\r\n';
+await test(async(p,k,f,q)=>{
+  const pick=p.waitForEvent('filechooser');
+  await q('#open').click();
+  await (await pick).setFiles({name:'中文.md',mimeType:'text/markdown',buffer:Buffer.from(file)});
+  await q('h1').waitFor();
+  assert.equal(await q('h1').textContent(),'测试');
+  await q('p').click();
+  await k.press('End');
+  await k.insertText('完成');
+  const dl=p.waitForEvent('download');
+  await q('#save').click();
+  const download=await dl;
+  assert.equal(download.suggestedFilename(),'中文.md');
+  assert.equal(await readFile(await download.path(),'utf8'),file.replace('第二段','第二段完成'));
+  await q('#new').click();
+  await q('dialog button').first().click();
+  assert.equal(await f.inputValue(),'第二段完成');
+  await q('#new').click();
+  await q('dialog button').last().click();
+  await p.waitForFunction(()=>document.querySelector('textarea')?.value==='');
+});
+console.log('UTF-8 BOM, CRLF, non-destructive download, dirty confirmation OK');

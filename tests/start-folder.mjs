@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.outbox=[];window.ipc={postMessage:t=>outbox.push(JSON.parse(t))}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const reply=info=>p.evaluate(x=>rillNative(x),info);
+  await f.fill('这个窗口中的修改');
+  await reply({type:'openingFile',id:2});
+  await reply({type:'openingFolder'});
+  assert.equal(await q('#workspace-panel').isVisible(),true);
+  assert.equal(await q('#workspace-choose').isDisabled(),true);
+  await reply({type:'folder',root:true,key:'p',name:'含 空格',entries:[{key:'a',name:'一.md',folder:false}]});
+  assert.equal(await q('#workspace-name').innerText(),'含 空格');
+  assert.equal(await q('.workspace-file').count(),1);
+  assert.equal(await q('#workspace-choose').isEnabled(),true);
+  assert.equal(await f.inputValue(),'这个窗口中的修改');
+  assert.equal(await p.evaluate(()=>outbox.some(r=>r.op==='chooseFolder')),false);
+  await reply({type:'openingFolder'});await reply({type:'folderError',message:'已移除'});
+  assert.equal(await q('.workspace-file').count(),0);
+  assert.equal(await q('#workspace-choose').isEnabled(),true);
+  await f.fill('继续编辑');
+});

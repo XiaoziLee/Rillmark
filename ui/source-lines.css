@@ -1,0 +1,22 @@
+@media screen{
+  /* Leave the writing column centred whenever both margins have room. */
+  #paper.numbered-source{
+    width:min(100% - 84px,800px);
+    margin-left:max(66px,50% - 400px);
+    margin-right:auto;
+  }
+  #paper.numbered-source .editing::before{display:none}
+  #source-lines{
+    position:fixed;width:55px;overflow:hidden;
+    pointer-events:none;user-select:none;-webkit-user-select:none;
+    font:12px var(--mono);font-variant-numeric:tabular-nums;
+    color:var(--muted);border-right:1px solid var(--line);
+    contain:strict;
+  }
+  #source-lines span{
+    position:absolute;left:0;right:6px;white-space:nowrap;
+    text-align:right;direction:ltr;
+  }
+  #source-lines .current{color:var(--accent);font-weight:600}
+}
+@media print{#source-lines{display:none}}

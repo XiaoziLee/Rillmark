@@ -1,0 +1,10 @@
+#workspace-picture{width:min(480px,94vw);padding:18px;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 54px #0002}
+#workspace-picture::backdrop{background:#0003}
+#workspace-picture :is(strong,small){display:block;overflow-wrap:anywhere;line-height:1.5}
+#workspace-picture small{color:var(--muted);user-select:text}
+#workspace-picture output{display:grid;place-items:center;border-radius:6px;background:var(--tint);color:var(--muted);margin:14px 0;min-height:100px;padding:12px}
+#workspace-picture img{max-width:100%;max-height:50vh}
+#workspace-picture div{display:flex;gap:8px;flex-wrap:wrap}
+#workspace-picture button{padding:6px 10px}
+#workspace-picture button:first-child{margin-right:auto}
+#workspace-picture button:last-child{color:var(--paper);background:var(--accent)}

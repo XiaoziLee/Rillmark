@@ -1,0 +1,30 @@
+:is(#toolbar-edge,#statusbar-edge){display:none}
+@media screen{
+  :root{--toolbar-height:var(--header-height)}
+  body.toolbar-auto:not(.finding):not(:has(>#page-search)){--header-height:0px}
+  body.toolbar-auto>:is(#export-panel,#view-panel,#outline-panel:not(.docked)){--header-height:var(--toolbar-height)}
+  .toolbar-auto>#editor-header{
+    align-self:start;position:relative;z-index:7;height:var(--toolbar-height);
+    background:var(--paper);box-shadow:0 4px 12px #0000000c
+  }
+  .toolbar-auto:not(.finding,.toolbar-peek):not(:has(>#page-search,>#view-panel,>#export-panel,>#outline-panel:not(.docked)))>#editor-header:not(:focus-within){
+    transform:translateY(calc(-100% - 12px));pointer-events:none
+  }
+  .toolbar-auto:not(.finding,.toolbar-peek):not(:has(>#page-search,>#view-panel,>#export-panel,>#outline-panel:not(.docked),>#editor-header:focus-within))>#toolbar-edge,
+  .statusbar-auto:not(.statusbar-peek):not(:has(>#editor-footer:focus-within,>#stats-panel))>#statusbar-edge{
+    position:fixed;display:flex;z-index:6;inset:0 auto auto 50%;transform:translateX(-50%);
+    width:70px;height:10px;min-height:0;padding:0;background:transparent
+  }
+  body.statusbar-auto{--status-height:0px}
+  .statusbar-auto>#editor-footer{
+    align-self:end;position:relative;z-index:7;height:38px;
+    background:var(--paper);box-shadow:0 -4px 12px #0000000c
+  }
+  .statusbar-auto:not(.statusbar-peek):not(:has(>#stats-panel))>#editor-footer:not(:focus-within){
+    clip-path:inset(100% 0 0);pointer-events:none;box-shadow:none
+  }
+  body.statusbar-auto>#statusbar-edge{inset:auto auto 0 50%}
+  :is(#toolbar-edge,#statusbar-edge)::after{content:"";width:38px;height:3px;background:var(--muted);opacity:.38;border-radius:5px}
+  :is(#toolbar-edge,#statusbar-edge):hover::after{opacity:.9}
+  @media(pointer:coarse){body.toolbar-auto>#toolbar-edge,body.statusbar-auto>#statusbar-edge{height:24px}}
+}

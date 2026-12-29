@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+const bounds=p=>p.evaluate(()=>[scrollPane.clientHeight,scrollPane.scrollTop,document.body.scrollHeight,innerHeight]);
+const hidden=p=>p.waitForFunction(()=>getComputedStyle(document.querySelector('#editor-footer')).clipPath!=='none');
+const shown=p=>p.waitForFunction(()=>getComputedStyle(document.querySelector('#editor-footer')).clipPath==='none');
+
+await test(async(p,k,f,q)=>{
+  await f.fill('中文 🌆 Rust');
+  await f.evaluate(t=>t.setSelectionRange(3,5,'backward'));
+  const height=(await bounds(p))[0];
+  await q('#view').click();await q('#hide-statusbar').click();
+  await hidden(p);
+  const before=await bounds(p);
+  assert.deepEqual(before,[height+38,0,800,800]);
+  await p.mouse.move(350,799);await shown(p);
+  assert.deepEqual(await bounds(p),before);
+  assert.equal((await q('#editor-footer').boundingBox()).y,762);
+  await p.mouse.move(320,250);await hidden(p);
+  await k.press('F6');await shown(p);await k.press('End');
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'count');
+  await k.press('Escape');await hidden(p);
+  assert.deepEqual(await f.evaluate(t=>[t===document.activeElement,t.selectionStart,t.selectionEnd,t.selectionDirection]),[true,3,5,'backward']);
+  await k.press('Control+l');await q('#stats-panel').waitFor();await shown(p);
+  await k.press('Escape');await hidden(p);
+  await q('#view').click();await q('#hide-toolbar').click();
+  assert.deepEqual(await bounds(p),[800,0,800,800]);
+  await p.reload();await q('body[data-ready]').waitFor();
+  await hidden(p);
+  assert.deepEqual(await bounds(p),[800,0,800,800]);
+  await q('#statusbar-edge').dispatchEvent('click');await shown(p);
+  await f.click();await hidden(p);
+  await p.mouse.move(111,1);
+  await q('#view').click();await q('#hide-statusbar').click();await shown(p);
+  assert.equal((await bounds(p))[0],762);
+  assert.equal(await q('#statusbar-edge').isVisible(),false);
+});
+console.log('Independent status bar and header overlays, hover, keyboard navigation, stats and selection restore OK');

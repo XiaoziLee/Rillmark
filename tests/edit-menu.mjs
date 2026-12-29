@@ -1,0 +1,34 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.ipc={postMessage(){}}});
+  await p.reload();await p.waitForSelector('body[data-ready]');
+  const menu=command=>p.evaluate(command=>rillNative({type:'menu',command}),command);
+  const selected=()=>f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+  await f.fill('**one** two.\nsecond');
+  await f.evaluate(el=>el.setSelectionRange(3,3));
+  await menu('select-cell');assert.equal(await selected(),'one');
+  await menu('select-style');assert.equal(await selected(),'**one**');
+  await menu('select-line');assert.equal(await selected(),'**one** two.');
+  await menu('move-line-down');assert.equal(await f.inputValue(),'second\n**one** two.');
+  await menu('move-line-up');assert.equal(await f.inputValue(),'**one** two.\nsecond');
+  await menu('select-block');assert.equal(await selected(),await f.inputValue());
+  await menu('edit-commands');
+  await q('#edit-panel').waitFor();
+  await k.press('Escape');
+  await f.fill('第一句。第二句。');
+  await f.evaluate(el=>el.setSelectionRange(1,1));
+  await menu('select-sentence');assert.equal(await selected(),'第一句。');
+  await menu('delete-context');assert.equal(await f.inputValue(),'第二句。');
+  await menu('undo');assert.equal(await selected(),'第一句。');
+  await menu('insert-table');
+  const cell=q('.grid-editor input').first();
+  await cell.focus();await menu('select-cell');
+  assert.ok(await cell.evaluate(el=>el.selectionStart===0&&el.selectionEnd===el.value.length));
+  await cell.dispatchEvent('compositionstart');
+  const before=await p.evaluate(()=>state.text);
+  await menu('delete-context');
+  assert.equal(await p.evaluate(()=>state.text),before);
+  await cell.dispatchEvent('compositionend');
+});

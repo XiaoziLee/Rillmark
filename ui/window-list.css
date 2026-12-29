@@ -1,0 +1,9 @@
+#window-list{width:min(420px,94vw);max-height:85dvh;padding:12px;color:var(--ink);background:var(--paper);overflow:auto}
+#window-list div,#window-list section button{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#window-list strong{padding-left:8px;font-size:14px}
+#window-list section{border-block:1px solid var(--line);margin-block:8px;padding-block:4px;max-height:50dvh;overflow:auto}
+#window-list section button{width:100%;text-align:left;padding:10px 8px}
+#window-list [aria-current]{background:var(--tint);color:var(--accent)}
+#window-list bdi{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#window-list small,#window-list output{color:var(--muted);font-size:12px;flex:none}
+#window-list output{display:block;padding:4px 8px 10px}

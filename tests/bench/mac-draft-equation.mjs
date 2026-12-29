@@ -1,0 +1,70 @@
+// Start blank. No preloaded Markdown, draw() calls or selection assignments.
+import {test} from '../browser.mjs';
+import assert from 'node:assert/strict';
+
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.__rillMac=true;window.sent=[];
+    window.ipc={postMessage:s=>sent.push(JSON.parse(s))};
+  });
+  await p.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await p.reload();await q('body[data-ready]').waitFor();
+  await p.evaluate(()=>rillNative({type:'opened',name:'试写.md',text:'',documentId:37}));
+  await f.focus();
+  const check=async text=>assert.equal(await p.evaluate(()=>serialized()),text);
+  const shot=async id=>{
+    const count=await p.evaluate(()=>call({op:'stats',text:state.text}).words);
+    assert.ok(count>0);
+    await p.waitForFunction(n=>document.querySelector('#count').textContent===n+' 字',count);
+    await p.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame)});
+    assert.ok(await p.evaluate(()=>paper.scrollWidth<=paper.clientWidth&&scrollPane.scrollTop===0));
+    await p.screenshot({path:'test-results/draft-'+id+'.png',animations:'disabled'});
+  };
+  await k.type('###');await k.press('Space');
+  assert.equal(await q('.mac-structured h3').textContent(),'### ');
+  await k.insertText('速度与动能');await shot('heading');await k.press('Enter');
+  await k.type('>');await k.press('Space');
+  assert.ok(await q('.mac-structured blockquote').isVisible());
+  await k.insertText('质量不变，速度翻倍。');await k.press('Enter');
+  await k.type('**');await k.insertText('动能');await k.type('**');
+  await k.insertText('会变成原来的几倍？');
+  assert.equal(await q('.mac-structured strong').textContent(),'动能');
+  await shot('quote');
+  const pre='### 速度与动能\n\n> 质量不变，速度翻倍。\n>\n> **动能**会变成原来的几倍？\n\n';
+  await k.press('Enter');await k.press('Enter');await check(pre);
+  await k.type('$$');await k.press('Enter');await k.press('Meta+z');await check(pre+'$$');
+  await k.press('Meta+Shift+z');assert.equal(await f.evaluate(t=>t.selectionStart),3);
+  const tex='E=\\frac{1}{2}mv^2',mid=pre+'$$\n'+tex+'\n$$';
+  await k.type(tex);await check(mid);
+  assert.equal(await q('.equation-preview mfrac').count(),1);
+  assert.equal(await q('.equation-preview msup').count(),1);
+  await shot('math');
+  await k.press('ArrowUp');await k.press('ArrowDown');
+  assert.equal(await f.evaluate(t=>t.selectionStart),3);
+  await k.press('Backspace');await check(mid);
+  await k.press('Delete');await check(mid.replace('E=','='));
+  await k.press('Meta+z');await check(mid);
+  await k.press('Meta+ArrowRight');
+  assert.equal(await f.evaluate(t=>t.selectionStart),3+tex.length);
+  await k.press('Meta+Enter');
+  await k.insertText('代入两倍的速度，得到');await k.type('**');await k.insertText('四倍');await k.type('**');
+  await k.insertText('的动能。');
+  const full=mid+'\n\n代入两倍的速度，得到**四倍**的动能。';
+  await check(full);
+  await k.press('Meta+/');assert.equal(await f.inputValue(),full);
+  await k.press('Meta+/');await k.press('Escape');
+  await shot('read');
+  await p.evaluate(()=>rillNative({type:'menu',command:'save'}));
+  const saved=await p.evaluate(()=>sent.find(x=>x.op==='save')?.text);
+  assert.equal(saved,full);
+  await p.evaluate(text=>{
+    rillNative({type:'saved',name:'试写.md'});
+    rillNative({type:'opened',name:'试写.md',text,documentId:38});
+  },saved);
+  await check(full);
+  assert.deepEqual(await q('#paper strong').allTextContents(),['动能','四倍']);
+  assert.equal(await q('#paper blockquote p').count(),2);
+  assert.equal(await q('#paper h3').textContent(),'速度与动能');
+  assert.equal(await q('#paper mfrac').count(),1);
+}, {width:920,height:600});
+console.log('Mac blank draft to heading, quote, emphasis, typed TeX, undo, source view, save payload and reload passed');

@@ -1,0 +1,35 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  const text=Array.from({length:28},(_,i)=>'正文第 '+(i+1)+' 段').join('\n\n');
+  await f.fill(text);
+  await k.press('Escape');await k.press('F9');
+  await q('#view').click();
+  const option=q('#typewriter-pointer');
+  assert.equal(await option.getAttribute('aria-pressed'),'true');
+  await option.click();
+  await k.press('Escape');
+  const middle=()=>p.evaluate(()=>{const r=scrollPane.getBoundingClientRect();return r.top+r.height/2});
+  const y=await middle();
+  const target=q('#paper p').nth(16);
+  await target.evaluate(el=>scrollPane.scrollTop+=el.getBoundingClientRect().top-120);
+  await target.click({position:{x:20,y:10}});
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  const rect=await f.boundingBox();
+  assert.ok(rect.y<y-110,JSON.stringify(rect));
+  const bounds=await f.boundingBox();
+  await p.mouse.move(bounds.x+3,bounds.y+12);await p.mouse.down();
+  await p.mouse.move(bounds.x+70,bounds.y+12,{steps:5});await p.mouse.up();
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.ok((await f.boundingBox()).y<y-110);
+  await k.insertText('输入');
+  await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  await p.waitForFunction(y=>{
+    const input=document.querySelector('#paper textarea'),r=input.getBoundingClientRect();
+    return Math.abs(r.top+parseFloat(getComputedStyle(input).lineHeight)/2-y)<6;
+  },y);
+  await k.press('Control+z');
+  assert.equal(await p.evaluate(()=>state.text),text);
+  await p.reload();await q('body[data-ready]').waitFor();await q('#view').click();
+  assert.equal(await option.getAttribute('aria-pressed'),'false');
+},{width:800,height:600});

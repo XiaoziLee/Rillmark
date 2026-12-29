@@ -1,0 +1,27 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  const sample='x^2^ 和 H~2~O，~~删除~~，`x^2^`，\\^字面^。\n\n~~~txt\nx^2^\n~~~';
+  await f.fill(sample);await k.press('Escape');
+  assert.equal(await q('#paper sup,#paper sub').count(),0);
+  await q('#view').click();
+  await q('#syntax-superscript').click();
+  assert.equal(await q('#paper sup').count(),1);
+  assert.equal(await q('#paper sub').count(),0);
+  await q('#syntax-subscript').click();
+  assert.equal(await q('#paper sub').textContent(),'2');
+  assert.equal(await q('del').textContent(),'删除');
+  assert.equal(await q('pre code sup').count(),0);
+  assert.equal(await p.evaluate(()=>state.text),sample);
+  await p.reload();await p.waitForSelector('body[data-ready]');
+  await f.fill('H~2~O 和 ==重点==');
+  await k.press('Escape');
+  assert.equal(await q('sub').textContent(),'2');
+  await q('#view').click();await q('#syntax-subscript').click();
+  assert.equal(await q('sub').count(),0);
+  assert.equal(await q('p').textContent(),'H~2~O 和 ==重点==');
+  await q('#syntax-highlight').click();
+  assert.equal(await q('mark').textContent(),'重点');
+  assert.equal(await p.evaluate(()=>state.text),'H~2~O 和 ==重点==');
+});
+console.log('independent superscript and subscript switches, escaped marks, code and preferences OK');

@@ -1,0 +1,14 @@
+@media screen {
+  :root[data-numbering=tree] :is(#paper,#outline-panel) [data-section]::before {
+    content:attr(data-section) "\00a0\00a0";font-variant-numeric:tabular-nums
+  }
+  :root[data-numbering=linear] :is(#paper,#outline-panel) [data-ordinal]::before {
+    content:attr(data-ordinal) ".\00a0";font-variant-numeric:tabular-nums
+  }
+  :root[data-numbering=tree] :is(#paper,#outline-panel) [data-number-tree]::before {
+    content:attr(data-number-tree)
+  }
+  :root[data-numbering=linear] :is(#paper,#outline-panel) [data-number-linear]::before {
+    content:attr(data-number-linear)
+  }
+}

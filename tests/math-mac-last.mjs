@@ -1,0 +1,34 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.sent=[];window.ipc={postMessage:s=>sent.push(JSON.parse(s))}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const before='$$\nx=\\frac{1}{2}\\label{a}\n$$',bad='$$\nx=\\badcontrol\n$$';
+  const open=text=>p.evaluate(text=>{loadFile({name:'试写.md',text});draw(4)},text);
+  const old=q('.tex-previous'),fix=q('.equation-preview .tex-issue');
+  await open(before);
+  await f.fill(bad);assert.equal(await f.inputValue(),bad);
+  assert.equal(await old.count(),1);assert.equal(await old.locator('mfrac').count(),1);
+  assert.equal(await old.locator('[id],[href],[tabindex],[data-equation]').count(),0);
+  assert.ok(await old.evaluate(el=>el.inert&&el.getAttribute('aria-hidden')==='true'));
+  assert.equal(await q('.equation-preview math').count(),0);
+  assert.match(await fix.textContent(),/未识别的命令/);
+  if(process.env.RILLMARK_MATH_SHOTS)await q('#paper .block.editing').screenshot({
+    path:'test-results/mac-previous.png',animations:'disabled'});
+  await fix.click();assert.equal(await f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'\\badcontrol');
+  await k.insertText('3');assert.equal(await old.count(),0);
+  assert.equal(await q('.equation-preview math').count(),1);
+  await f.fill(bad);assert.equal(await old.locator('mfrac').count(),0);
+  assert.match(await old.textContent(),/3/);
+  await f.fill('$$\nx=\\frac{\n$$');assert.equal(await old.count(),1);
+  await f.fill('$$\n\n$$');assert.equal(await old.count(),0);
+  await open(before);await f.fill(bad);
+  await k.press('Meta+Shift+e');await q('#export-html').click();
+  await p.waitForFunction(()=>sent.some(x=>x.op==='exportHtml'));
+  const html=await p.evaluate(()=>sent.find(x=>x.op==='exportHtml').html);
+  assert.doesNotMatch(html,/上次有效预览|<mfrac|tex-previous|mac-tex-ink/);
+  assert.match(html,/badcontrol/);assert.equal(await p.evaluate(()=>serialized()),bad);
+  await open(bad);assert.equal(await old.count(),0);await open(before);await f.fill(bad);
+  await k.press('Escape');assert.equal(await old.count(),0);assert.equal(await q('#paper mfrac').count(),0);
+});
+console.log('Invalid Mac TeX retains one explicitly marked last preview, never a link target, document value or export');

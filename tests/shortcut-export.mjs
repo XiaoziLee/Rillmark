@@ -1,0 +1,41 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+await test(async(p,k,f,q)=>{
+  const pane=q('#shortcut-profile'),field=pane.locator('textarea');
+  const save=pane.getByRole('button',{name:'导出 JSON…',exact:true});
+  const profile='[["italic","Mod+KeyB"],["bold","Mod+KeyI"],["strike",""]]';
+  const open=async()=>{
+    await q('#view').click();await q('#shortcuts').click();
+    await q('#shortcuts-panel').getByText('键位 JSON…',{exact:true}).click();
+    await field.fill(profile);
+  };
+  const clean=async()=>assert.equal(await p.evaluate(()=>localStorage.getItem('rillmark.shortcuts.v1')),null);
+  await f.fill('保留文稿');await open();
+  const pending=p.waitForEvent('download');await save.click();
+  const downloaded=await pending;
+  assert.equal(downloaded.suggestedFilename(),'Rillmark-shortcuts.json');
+  const raw=await readFile(await downloaded.path(),'utf8');
+  assert.ok(!raw.includes('保留文稿')&&Buffer.byteLength(raw)<=16384);
+  const rows=JSON.parse(raw),map=new Map(rows);
+  assert.equal(map.get('italic'),'Mod+KeyB');assert.equal(map.get('strike'),'');
+  assert.equal(map.get('source'),'Mod+Slash');await clean();
+  await p.addInitScript(()=>{
+    window.sent=[];
+    window.ipc={postMessage:raw=>{const m=JSON.parse(raw);if(m.op==='exportShortcuts')sent.push(m)}};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();await open();
+  await field.fill('[["bold","Mod+KeyS"]]');await save.click();
+  assert.equal(await p.evaluate(()=>sent.length),0);
+  await field.fill(profile);await save.click();
+  const msg=await p.evaluate(()=>sent[0]);
+  assert.deepEqual(msg,{op:'exportShortcuts',id:1,bindings:rows});
+  const reply=(id,message)=>p.evaluate(o=>rillNative(o),{type:'shortcutExport',id,message});
+  await reply(2,'错误请求');assert.ok(await save.isDisabled());
+  await reply(1,'已取消');assert.ok(await save.isEnabled());
+  assert.equal(await pane.locator('output').textContent(),'已取消');
+  await save.click();await reply(2,'已导出配置');
+  assert.equal(await pane.locator('output').textContent(),'已导出配置');
+  await clean();
+});
+console.log('Shortcut downloads and desktop exports serialize validated bindings only and ignore stale receipts');

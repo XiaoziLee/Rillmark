@@ -1,0 +1,13 @@
+:is(#paper,#print-document) kbd {
+  display:inline-block; padding:.08em .42em; vertical-align:.08em;
+  font:.83em/1.45 var(--mono); border:1px solid var(--line); border-bottom-width:2px;
+  border-radius:5px; color:var(--ink); background:var(--tint);
+}
+:is(#paper,#print-document) u {text-underline-offset:.16em}
+#paper .markdown-comment {
+  font:.85em/1.6 var(--mono); color:var(--muted); background:var(--tint);
+  border-radius:4px; padding:.1em .35em; white-space:pre-wrap;
+}
+#paper .markdown-comment::before {content:attr(data-comment)}
+#paper .html > .markdown-comment {display:block; padding:.5em .8em}
+@media print {.markdown-comment {display:none}}

@@ -1,0 +1,10 @@
+.diagram-menu{
+  position:fixed;inset:auto;margin:0;min-width:min(178px,100vw - 12px);
+  max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);
+  padding:5px;overflow:auto;cursor:default
+}
+.diagram-menu::backdrop{background:transparent}
+.diagram-menu button{display:flex;width:100%;justify-content:flex-start;padding:7px 12px;min-height:32px;color:var(--ink)}
+.diagram-menu button:focus-visible{outline:none;background:var(--wash);color:var(--accent)}
+.diagram-menu button+button:nth-child(2){margin-top:5px;border-top:1px solid var(--line);border-radius:0 0 5px 5px}
+@media print{.diagram-menu{display:none}}

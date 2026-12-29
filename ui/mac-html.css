@@ -1,0 +1,26 @@
+@media screen{
+  #paper .mac-html-action{
+    position:absolute;top:4px;right:5px;z-index:1;padding:2px 6px;border:0;
+    background:var(--tint);color:var(--muted);font:11px/1.5 var(--mono);border-radius:4px
+  }
+  #paper .mac-html-preview>.mac-html-action{top:-14px;opacity:0;pointer-events:none}
+  #paper .mac-html-preview:is(:hover,:focus-within)>.mac-html-action{opacity:1;pointer-events:auto}
+  #paper .mac-html-preview:has(>.mac-html-action:focus)>.static-html{
+    outline:1px solid var(--line);outline-offset:3px;border-radius:3px
+  }
+  #paper .mac-html-source{isolation:isolate;background:var(--tint);border-radius:6px}
+  #paper .mac-html-source>.mac-html-action::after{content:" ↩";color:var(--accent)}
+  #paper .mac-html-source>:is(textarea,pre.mac-html-layer){
+    margin:0;width:100%;padding:28px 14px 12px;white-space:pre-wrap;tab-size:var(--code-tab,4);
+    font:calc(15px * var(--document-scale,1))/1.75 var(--mono);
+    overflow-wrap:anywhere;letter-spacing:normal;border-radius:6px;background:transparent
+  }
+  #paper .mac-html-source>pre.mac-html-layer{
+    position:absolute;top:0;left:0;pointer-events:none;user-select:none;-webkit-user-select:none;overflow:hidden
+  }
+  #paper .mac-html-source:not(.mac-html-marked)>.mac-html-layer+textarea{
+    position:relative;color:transparent;caret-color:var(--ink)
+  }
+  #paper .mac-html-source.mac-html-marked>.mac-html-layer{visibility:hidden}
+}
+@media print{.mac-html-layer,.mac-html-action{display:none}}

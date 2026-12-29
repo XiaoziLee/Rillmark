@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from '../browser.mjs';
+
+const name='风筝有多高.md',text=readFileSync('docs/'+name,'utf8');
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
+  await p.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});
+  await p.reload();await q('body[data-ready]').waitFor();
+  await p.evaluate(({name,text})=>rillNative({type:'opened',documentId:1,name,text}),{name,text});
+  const pristine=async()=>assert.deepEqual(await p.evaluate(()=>[serialized(),dirty]),[text,false]);
+  const shot=async id=>{
+    await p.evaluate(async()=>{await document.fonts.ready;for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)});
+    assert.equal(await p.evaluate(()=>scrollPane.scrollWidth-scrollPane.clientWidth),0);
+    await p.screenshot({path:'test-results/kite-'+id+'.png',animations:'disabled'});
+  };
+  assert.equal(await q('#paper p math').count(),3);
+  assert.equal(await q('#paper math[display=block] msqrt').count(),1);
+  assert.equal(await q('#paper table tr').count(),3);
+  await shot('reading');
+  const next=()=>q('blockquote').evaluate(el=>el.getBoundingClientRect().top);
+  const y=await next();
+  await q('#paper p msqrt').first().click();
+  const selected=()=>f.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd));
+  const body='h=\\sqrt{25^2-15^2}=20';
+  assert.equal(await selected(),body);
+  await q('.mac-tex-float msqrt').waitFor();await pristine();
+  assert.ok(Math.abs(await next()-y)<1);
+  await shot('edit');
+  await k.type('h=\\sq');await q('.mac-inline-picker msqrt').waitFor();
+  await shot('command');
+  await k.press('Tab');assert.equal(await selected(),'x');
+  await k.type('39^2-15^2');await k.press('Tab');await k.type('=36');
+  assert.equal(await p.evaluate(()=>serialized()),text.replace(body,'h=\\sqrt{39^2-15^2}=36'));
+  await shot('new');
+  for(let n=0;n<16&&await p.evaluate(()=>dirty);n++)await k.press('Meta+z');
+  await pristine();
+  await k.press('Escape');
+  assert.equal(await q('#paper p msqrt').count(),1);
+  console.log('Kite manuscript passed live TeX replacement, completion, selection, layout, repeated undo and exact source comparison');
+},{width:805,height:910});

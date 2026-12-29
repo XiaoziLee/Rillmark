@@ -1,0 +1,20 @@
+#emoji-list{
+  position:fixed;z-index:24;width:min(272px,calc(100vw - 12px));max-height:280px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:4px;border:1px solid var(--line);border-radius:10px;
+  color:var(--ink);background:var(--paper);box-shadow:0 6px 24px #0002
+}
+#emoji-list button{
+  width:100%;justify-content:flex-start;gap:10px;padding:4px 9px;
+  font:14px var(--mono);color:var(--ink);min-height:33px
+}
+#emoji-list button span:first-child{font:19px var(--text);width:25px;flex:none}
+#emoji-list button span+span{overflow:hidden;text-overflow:ellipsis}
+#emoji-list button[aria-selected=true]{color:var(--accent);background:var(--wash)}
+@media print{#emoji-list{display:none}}
+
+@media screen {
+  .mono-emoji #paper .emoji-gray,
+  .mono-emoji #paper .inline-alias,
+  .mono-emoji #emoji-list button span:first-child {filter:grayscale(1)}
+}

@@ -1,0 +1,4 @@
+#paper .block.span-selected{background-color:color-mix(in srgb,var(--accent) 21%,transparent)}
+#paper.continuous ::highlight(stream-span){background-color:color-mix(in srgb,var(--accent) 31%,transparent)}
+#stream-selection{position:fixed;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none;z-index:-1}
+#paper.stream-picking,#paper.stream-picking *{-webkit-user-select:none;user-select:none;cursor:text}

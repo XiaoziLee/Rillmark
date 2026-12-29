@@ -1,0 +1,11 @@
+#read-aloud{width:min(440px,94vw);max-height:92dvh;overflow:auto;font:14px/1.6 var(--text)}
+#speech-title{font-size:17px}
+#read-aloud blockquote{max-height:24dvh;margin:14px 0;padding:6px 10px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}
+#read-aloud section{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:12px}
+#read-aloud select{display:block;width:100%;margin-top:4px;background:var(--tint);color:inherit;border-radius:6px;border:1px solid var(--line);padding:6px;font:inherit}
+#read-aloud p{color:var(--muted);margin:10px 0 16px}
+#read-aloud footer{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;height:auto;border:0;padding:0}
+#speech-play{background:var(--accent);color:var(--paper)}
+#read-aloud #speech-close{color:inherit}
+#read-aloud #speech-stop{color:#c74936}
+@media(max-width:420px){#selection-tools button{min-width:23px;padding-inline:3px}}

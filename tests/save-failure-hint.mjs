@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+
+await test(async(p,k,f,q)=>{
+  await p.clock.install();
+  await p.addInitScript(()=>{
+    window.messages=[];
+    window.ipc={postMessage:raw=>messages.push(JSON.parse(raw))};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  const send=info=>p.evaluate(info=>rillNative(info),info);
+  const base={type:'opened',text:'',size:0,name:'原稿.md',documentId:10};
+  const marked=q('#files [data-write-failed]');
+  await send(base);
+  await f.fill('保留这段');
+  const save=q('#save'),as=q('#save-as'),title=await save.getAttribute('title');
+  const width=await save.evaluate(el=>el.offsetWidth);
+  await save.click();
+  await send({type:'error',message:'磁盘空间不足'});
+  await p.clock.fastForward(30000);
+  assert.equal(await q('#toast').isVisible(),false);
+  assert.equal(await marked.getAttribute('id'),'save');
+  assert.match(await marked.getAttribute('aria-description'),/保存失败.*空间不足/);
+  assert.equal(await save.evaluate(el=>el.offsetWidth),width);
+  await as.click();await send({type:'cancelled'});
+  assert.equal(await marked.getAttribute('id'),'save');
+  await as.click();await send({type:'error',message:'没有写入权限'});
+  assert.equal(await marked.getAttribute('id'),'save-as');
+  assert.match(await marked.getAttribute('title'),/另存失败.*没有写入权限/);
+  assert.equal(await save.getAttribute('title'),title);
+  assert.equal(await f.inputValue(),'保留这段');
+  await save.click();
+  await send({type:'saved',name:base.name});
+  assert.equal(await marked.count(),0);
+  assert.ok(await p.evaluate(()=>!dirty));
+  const large={...base,text:'首行\n\n'+'x'.repeat(65528),size:42*65536,documentId:11,
+    offset:0,page:0,next:65536,large:true,liveSave:true};
+  await send(large);await k.press('Control+Home');
+  await f.fill('未保存');await save.click();
+  const id=await p.evaluate(()=>messages.find(m=>m.op==='liveSavePages').id);
+  await send({type:'liveSave',status:'failed',id:id+1,documentId:11,message:'过期'});
+  assert.equal(await marked.count(),0);
+  await send({type:'liveSave',status:'failed',id,documentId:11,message:'写入中断'});
+  assert.match(await marked.getAttribute('aria-description'),/写入中断/);
+  assert.ok(await p.evaluate(()=>dirty&&pageEdits.size===1));
+  await send({...base,documentId:12});
+  assert.equal(await marked.count(),0);
+  assert.equal(await save.getAttribute('title'),title);
+});
+console.log('Persistent save and Save As warnings survive transient notifications, reject stale failures and clear on retry or open');

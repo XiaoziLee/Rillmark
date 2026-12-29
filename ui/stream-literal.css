@@ -1,0 +1,15 @@
+#paper .code-fragment>:is(pre,textarea){
+  margin:0;border-radius:6px 6px 0 0;padding:14px;
+  tab-size:var(--code-tab,4);white-space:pre-wrap;overflow-wrap:anywhere;
+  background:var(--tint);font:.89em/1.65 var(--mono)
+}
+#paper .code-fragment.fragment-scroll>:is(pre,textarea){white-space:pre;overflow-x:auto}
+.fragment-tools{
+  display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:5px;
+  background:var(--tint);border-radius:0 0 6px 6px;padding:3px 9px 7px;
+  font:12px var(--text);user-select:none;cursor:default
+}
+.fragment-tools::before{content:attr(data-label);color:var(--muted);font:12px var(--mono);margin-right:auto}
+.fragment-tools button{font-size:12px;min-height:26px;padding:3px 6px}
+.fragment-tools button:hover{background:var(--paper)}
+@media print{.fragment-tools{display:none}}

@@ -1,0 +1,37 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const source='~~~mermaid\npie showData title 读书时间\n"散文" : 2.25\n"小说" : 4.5\n"传记" : 2.25\n~~~';
+await test(async(p,k,f,q)=>{
+  const requests=[];
+  p.on('request',request=>{if(/^https?:/i.test(request.url()))requests.push(request.url())});
+  await p.evaluate(text=>loadFile({name:'pie.md',text}),source);
+  const chart=q('.diagram-pie');
+  assert.equal(await chart.locator('.pie-slice').count(),3);
+  assert.deepEqual(await chart.locator('.pie-percent').allTextContents(),['25%','50%','25%']);
+  const arcs=await chart.locator('.pie-slice path').evaluateAll(paths=>paths.map(path=>{
+    const start=path.getPointAtLength(0);
+    const box=path.getBBox(),r=Math.min(box.width,box.height);
+    return [Math.round((path.getTotalLength()-2*r)/r*180/Math.PI),start.x,start.y];
+  }));
+  assert.deepEqual(arcs.map(v=>v[0]),[90,180,90]);
+  assert.ok(arcs.every(row=>row[1]===arcs[0][1]&&row[2]===arcs[0][2]));
+  if(process.env.RILLMARK_DIAGRAM_SHOTS)await chart.screenshot({path:'test-results/pie.png'});
+  const file=p.waitForEvent('download');
+  await q('.diagram-export').selectOption('svg');
+  const xml=await readFile(await (await file).path(),'utf8');
+  assert.match(xml,/散文  \[2\.25\]/);
+  assert.doesNotMatch(xml,/<script|<foreignObject|<image|href=/);
+  await chart.locator('.pie-entry rect').first().click();
+  assert.equal(await f.inputValue(),source);
+  await f.fill(source.replace('4.5','-1'));
+  assert.match(await q('.diagram-error').textContent(),/正数/);
+  const fixed=source.replace('小说',"<image href='https://example.org/x'/>").replace('4.5','0.50');
+  await f.fill(fixed);
+  assert.equal(await chart.locator('image,a,script').count(),0);
+  assert.deepEqual(await chart.locator('.pie-percent').allTextContents(),['45%','10%','45%']);
+  await k.press('Escape');
+  assert.equal(await p.evaluate(()=>serialized()),fixed);
+  assert.deepEqual(requests,[]);
+});
+console.log('Clockwise pie ratios, values, standalone export, text-only labels and edit recovery OK');

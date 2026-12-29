@@ -1,0 +1,13 @@
+#workspace-panel .copy-target { background:var(--wash); outline:2px solid var(--accent); outline-offset:-2px; }
+#folder-drop { width:min(90vw,380px); padding:18px; border:1px solid var(--line);
+  color:var(--ink); background:var(--paper); border-radius:13px; box-shadow:0 12px 54px #0002; }
+#folder-drop::backdrop { background:#0002; }
+#folder-drop :is(bdi,p,small) { display:block; overflow-wrap:anywhere; margin:10px 0; font:14px/1.5 var(--text); }
+#folder-drop :is(p,small) { color:var(--muted); }
+#folder-drop div { display:flex; justify-content:flex-end; gap:8px; }
+#folder-drop button { padding:7px 12px; }
+#folder-drop button:last-child { background:var(--accent); color:var(--paper); }
+#folder-drop ol { margin:8px 0; padding-left:26px; max-height:36vh; overflow:auto; }
+#folder-drop li { padding:5px; overflow-wrap:anywhere; font:13px/1.4 var(--text); }
+#folder-drop li bdi { display:inline; font:inherit; }
+#folder-drop li span { padding-left:8px; color:var(--muted); }

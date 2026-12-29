@@ -1,0 +1,20 @@
+#shortcuts-panel{width:min(390px,94vw);padding:18px;line-height:1.6}
+#shortcuts-panel :is(strong,label,small,output){display:block}
+#shortcuts-panel label{margin:10px 0;font-size:13px}
+#shortcuts-panel :is(input,select){width:100%;display:block;color:var(--ink);background:var(--tint);
+  border:1px solid var(--line);border-radius:6px;font:14px var(--text);margin-top:5px;padding:9px}
+#shortcuts-panel small{color:var(--muted)}
+#shortcuts-panel output{font-size:13px;color:var(--accent);margin-bottom:10px}
+#shortcuts-panel div{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#shortcuts-panel div:last-child{justify-content:flex-end;border-top:1px solid var(--line);padding-top:12px}
+#shortcuts-panel button{padding:6px 9px}
+#shortcuts-panel div:last-child button:last-child{color:var(--paper);background:var(--accent)}
+
+#shortcuts-panel{max-height:90vh;overflow:auto}
+#shortcuts-panel:has(#shortcut-profile){width:min(500px,94vw)}
+#shortcuts-panel:has(#shortcut-profile)>:not(#shortcut-profile){display:none}
+#shortcut-profile textarea{font:13px/1.55 monospace;color:var(--ink);background:var(--tint);
+  padding:10px;border:1px solid var(--line);border-radius:6px;height:clamp(112px,34vh,320px);
+  white-space:pre;overflow:auto;resize:vertical;tab-size:2}
+#shortcut-profile textarea:focus{border-color:var(--accent)}
+#shortcut-profile output{overflow-wrap:anywhere}

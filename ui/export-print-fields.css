@@ -1,0 +1,17 @@
+#print-fields > label {margin:9px 0}
+#print-fields > label.export-check {min-height:25px;margin:5px 0}
+#print-margins .export-row label:last-child {flex:0 0 76px}
+#print-margins .export-section {border:0;flex-wrap:wrap;padding:0;margin:0 0 5px}
+#print-margins p {overflow-wrap:anywhere}
+@media print {
+  #print-document > .rm-print-cover {
+    display:block;break-after:page;page-break-after:always;
+    padding-top:10%;line-height:1.6;letter-spacing:.01em;
+  }
+  .rm-print-cover > div {margin-top:1em;white-space:pre-wrap;overflow-wrap:anywhere}
+  .rm-print-cover > div > span {display:inline-block;color:var(--muted);min-width:4em}
+  .rm-print-cover .rm-cover-title {font-size:2.45em;font-weight:670;line-height:1.28;margin:0 0 .7em;letter-spacing:-.025em}
+  .rm-cover-title::before {content:"";display:block;width:1.6em;height:3pt;margin-bottom:.75em;background:var(--accent)}
+  .rm-print-cover .rm-cover-subject {margin:0 0 2em;color:var(--muted);font-size:1.25em}
+  .rm-print-cover .rm-cover-note {margin-top:2.2em;padding-top:1em;border-top:1px solid var(--line);font-size:.95em;color:var(--muted)}
+}

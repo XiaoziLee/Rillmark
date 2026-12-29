@@ -1,0 +1,28 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async (p,k,f,q)=>{
+  const sample='参见 $\\eqref{force}$\n\n$$E=mc^2$$\n\n$$\\begin{equation}F=ma\\label{force}\\end{equation}$$\n\n$$y\\tag{A}$$';
+  await f.fill(sample);await q('#inline').click();
+  await q('#equation-tags').selectOption('all');
+  const link=q('#paper [data-equation]');
+  assert.equal(await link.innerText(),'(2)');
+  await q('.math').nth(1).click();
+  await f.evaluate(el=>el.setSelectionRange(18,21,'backward'));
+  await link.evaluate(el=>el.textContent='??');
+  await q('#equation-refresh').click();
+  assert.equal(await link.innerText(),'(2)');
+  assert.deepEqual(await f.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]),[18,21,'backward']);
+  await k.press('Escape');
+  await q('#equation-tags').selectOption('ams');await q('#equation-refresh').click();
+  assert.equal(await link.innerText(),'(1)');
+  assert.match(await q('#paper .math').last().textContent(),/A/);
+  assert.equal(await p.evaluate(()=>state.text),sample);
+  await p.reload();await q('body[data-ready]').waitFor();
+  await q('#inline').click();await q('#equation-tags').selectOption('ams');
+  await p.evaluate(async text=>webPage(new File([text,'\n\n','tail\n\n'.repeat(370000)],'long.md'),0,true),sample);
+  await link.waitFor();
+  await link.evaluate(el=>el.textContent='??');
+  await q('#equation-refresh').click();
+  await p.waitForFunction(()=>document.querySelector('#paper [data-equation]')?.textContent==='(1)');
+  assert.equal(await p.evaluate(()=>dirty),false);
+});

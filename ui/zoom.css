@@ -1,0 +1,19 @@
+/* Only the document changes scale. App controls, printing and standalone
+   exports keep their own sizes. Tables, display math and headings use em. */
+@media screen {
+  #paper{font-size:calc(18px * var(--document-scale,1))}
+  #paper #raw,#paper .flow-run .block.source,#paper .code.editing :is(textarea,.fence-gutter),
+  #paper .block.editing:has(>.equation)>textarea,#paper #find-mirror{
+    font-size:calc(15px * var(--document-scale,1))
+  }
+  #paper .inline-preview math{font-size:calc(19px * var(--document-scale,1))}
+  #paper .block.table{max-width:100%}
+}
+@media screen and (max-width:680px){
+  #paper{font-size:calc(16px * var(--document-scale,1))}
+}
+#view-panel #zoom-options{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr)}
+#view-panel #zoom-options :is(#zoom-in,#zoom-out){font-size:18px;background:var(--tint)}
+#view-panel #zoom-reset{font-variant-numeric:tabular-nums;color:var(--accent)}
+#view-panel #zoom-gestures{grid-column:1/-1;white-space:normal}
+#view-panel #zoom-gestures::before{content:'✓';display:inline;width:12px}

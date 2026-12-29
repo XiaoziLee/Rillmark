@@ -1,0 +1,30 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await p.evaluate(async()=>{
+    const word='👩🏽‍💻';
+    await webOpen(new File(['a'.repeat(4096-word.length),word,'接下行\n\n','x'.repeat(2200000)],'键盘.md'));
+  });
+  await k.press('Control+Home');
+  await k.press('Control+/');
+  assert.equal(await f.evaluate(el=>el.value.length),4096);
+  await f.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+  await k.press('ArrowRight');
+  assert((await f.inputValue()).startsWith('接下行'));
+  await k.press('ArrowLeft');
+  assert((await f.inputValue()).endsWith('👩🏽‍💻'));
+  await k.press('ArrowRight');
+  await k.press('Backspace');
+  assert.ok(await p.evaluate(()=>state.text.startsWith('a'.repeat(4089)+'接下行')));
+  await k.press('Control+z');
+  assert.ok(await p.evaluate(()=>state.text.includes('👩🏽‍💻接下行')&&!dirty));
+  await k.press('Control+/');
+  await p.evaluate(()=>loadFile({name:'相邻.md',text:'甲\n\n乙\n\n'+'行文\n\n'.repeat(10000)}));
+  await k.press('Control+Home');
+  await f.evaluate(el=>el.setSelectionRange(1,1));
+  await k.press('Delete');
+  assert((await f.inputValue()).startsWith('甲乙'));
+  await k.press('Control+z');
+  assert.ok(await p.evaluate(()=>state.text.startsWith('甲\n\n乙\n\n')));
+});
+console.log('arrow keys, joining paragraphs and deleting a whole emoji at virtual boundaries OK');

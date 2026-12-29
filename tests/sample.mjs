@@ -1,0 +1,21 @@
+import {test} from './browser.mjs';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const file='docs/动能与速度.md';
+const markdown=await readFile(file,'utf8');
+await test(async(p,k,f,q)=>{
+  const chooser=p.waitForEvent('filechooser');
+  await q('#open').click();
+  await (await chooser).setFiles(file);
+  await q('h1').waitFor();
+  assert.equal(await q('h1').innerText(),'动能与速度');
+  assert.deepEqual(await q('tbody td').allTextContents(),['v','E','2v','4E']);
+  assert.equal(await q('math mfrac').count(),1);
+  assert.equal(await q('math msup').count(),1);
+  await p.waitForFunction(()=>document.querySelector('#count').textContent.includes('字'));
+  await p.mouse.move(0,0);
+  await p.screenshot({path:'dist/preview.png'});
+  await q('#source').click();
+  assert.equal(await f.inputValue(),markdown);
+});
+console.log('Mac round-trip sample opened in the offline Web build OK');

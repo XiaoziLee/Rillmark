@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https:; worker-src blob:; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; font-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Rillmark</title>
+<link rel="icon" type="image/png" sizes="64x64" href="data:image/png;base64,__RILLMARK_ICON__">
+<meta name="application-version" content="__RILLMARK_VERSION__">
+<script>
+'use strict';
+// Only a diagnostic desktop launch injects this empty, document-local map.
+const markStartup=window.__rillWebMs?key=>{window.__rillWebMs[key]=performance.now()}:null;
+markStartup?.('bootstrap');
+// Decode directly into a byte array where supported. Older WebViews
+// still avoid the iterable conversion and a per-byte map callback.
+function readModule(base64){
+  if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(base64);
+  const data=atob(base64), bytes=new Uint8Array(data.length);
+  for(let i=0;i<bytes.length;i++)bytes[i]=data.charCodeAt(i);
+  return bytes;
+}
+function unpackModule(bytes,size){
+  if(typeof DecompressionStream==='function'&&typeof Blob.prototype.stream==='function'&&
+     typeof WebAssembly.instantiateStreaming==='function'){
+    try{
+      const raw=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+      return WebAssembly.instantiateStreaming(new Response(raw,{headers:{'Content-Type':'application/wasm'}}))
+        .catch(()=>unpackOffline(bytes,size));
+    }catch{ /* Some WebViews expose only part of the streaming API. */ }
+  }
+  return unpackOffline(bytes,size);
+}
+function unpackOffline(bytes,size){
+  // Compatible offline path for older system WebViews.
+  const packed=readModule('__UNPACK__');
+  const reader=new WebAssembly.Instance(new WebAssembly.Module(packed)).exports;
+  const start=reader.allocate(bytes.length);
+  if(!start)throw Error('模块大小异常');
+  new Uint8Array(reader.memory.buffer,start,bytes.length).set(bytes);
+  const address=reader.unpack(size);
+  if(!address)throw Error('编辑器模块解压失败');
+  return WebAssembly.instantiate(new Uint8Array(reader.memory.buffer,address,size));
+}
+// Compile while the parser reads the typography, styles and editor scripts.
+// Convert early failures to data until the body exists to display them.
+const boot=(async()=>{
+  try{
+    const bytes = readModule('__WASM__');
+    markStartup?.('module-bytes');
+    return await unpackModule(bytes,__CORE_SIZE__);
+  }catch(error){return {error}}
+})();
+markStartup?.('module-request');
+</script>
+<style>/*css*/</style>
+<style id="math-typesetting">/*math-font*/</style>
+<body>
+<header>
+  <nav aria-label="文件" id="files"></nav>
+  <strong id="name">未命名.md</strong>
+  <nav aria-label="视图"><button id="source" title="切换 Markdown 源码 (⌘/ 或 Ctrl+/)" aria-pressed="false"><span>〈/〉</span>源码</button></nav>
+</header>
+<main id="scroll"><article id="paper" aria-label="文档"></article></main>
+<footer><nav id="tools"></nav><output id="count"></output></footer>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+let call, editorModule;
+markStartup?.('script');
+/*js*/
+(async function main(){
+  try {
+    markStartup?.('script-end');
+    const {instance,module,error}=await boot;
+    if(error)throw error;
+    markStartup?.('module-ready');
+    editorModule = module;
+    call = connect(instance.exports);
+    markStartup?.('editor-start');
+    start();
+    markStartup?.('hooks');
+    document.body.dataset.ready='true';
+  } catch(e) { document.getElementById('paper').textContent='无法启动编辑器 · '+e.message; }
+})();
+</script>
+</html>

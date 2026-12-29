@@ -1,0 +1,24 @@
+#disk-warning{position:fixed;z-index:8;right:14px;bottom:50px;padding:7px 12px;color:var(--accent);background:var(--wash);border:1px solid var(--accent);box-shadow:0 3px 12px #0001}
+#disk-warning:hover{color:var(--ink);background:var(--tint)}
+#disk-review{width:min(465px,94vw);max-height:90dvh;overflow:auto;padding:18px;font:14px/1.6 var(--text)}
+#disk-review :is(header,footer){display:flex;align-items:center;justify-content:space-between;padding:0;gap:5px;border:0;height:auto;flex-wrap:wrap}
+#disk-review header strong{font-size:17px}
+#disk-review header button{font-size:21px}
+#disk-review p{margin:0 0 16px}
+#disk-review .disk-file{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#disk-review footer button{padding:6px 10px;color:var(--ink)}
+#disk-review #disk-keep{background:var(--wash);color:var(--accent)}
+#disk-review.comparing{width:min(880px,94vw)}
+#disk-review :is(.disk-actions,.disk-steps){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#disk-review .disk-actions button{color:var(--accent);background:var(--wash)}
+#disk-review select{font:inherit;font-size:13px;padding:6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--paper)}
+#disk-review .disk-diff:not(:empty){margin-bottom:16px;font-size:13px;color:var(--muted)}
+#disk-review .disk-steps{justify-content:space-between}
+#disk-review .disk-columns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}
+#disk-review section{min-width:0}
+#disk-review section strong{font-weight:500;color:var(--ink)}
+#disk-review pre{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 var(--mono);margin:4px 0;padding:8px;min-height:74px;max-height:34dvh;background:var(--tint)}
+#disk-review mark{color:var(--ink);background:color-mix(in srgb,#df7744 24%,var(--paper))}
+#disk-review section+section mark{background:color-mix(in srgb,#42a078 24%,var(--paper))}
+@media(max-width:575px){#disk-review .disk-columns{grid-template-columns:100%}#disk-review pre{max-height:21dvh}}
+@media print{#disk-review,#disk-warning{display:none!important}}

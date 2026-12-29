@@ -1,0 +1,8 @@
+#web-action{width:min(480px,94vw);max-height:92dvh;overflow:auto;font:14px/1.5 var(--text);overflow-wrap:anywhere}
+#web-action strong{font-size:17px}
+#web-action p{font-weight:600;margin:1em 0 .3em}
+#web-action code{display:block;font:13px/1.6 var(--mono);padding:8px 10px;max-height:24dvh;overflow:auto}
+#web-action small{display:block;color:var(--muted);margin:8px 0 14px}
+#web-action>div{display:flex;justify-content:flex-end;gap:10px}
+#web-action #web-accept{background:var(--accent);color:var(--paper)}
+#paper a[data-external]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

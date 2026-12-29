@@ -1,0 +1,12 @@
+.static-html{overflow-wrap:anywhere;max-width:100%;overflow-x:auto}
+.mac-writing .block>.static-html>:first-child{margin-block-start:0}
+.mac-writing .block>.static-html>:last-child{margin-block-end:0}
+.static-html details{margin:.35em 0;padding:.4em .8em;border-radius:6px;border:1px solid var(--line)}
+.static-html summary{cursor:pointer;font-weight:600}
+.static-html details[open]>summary{margin-bottom:.4em}
+.static-html details>:last-child{margin-bottom:0}
+.static-html figure{margin:1em auto;text-align:center}
+.static-html figcaption{font-size:.9em;color:var(--muted);margin:.5em auto}
+.static-html dt{font-weight:600}
+.static-html dd{margin-inline-start:1.5em}
+.static-html table{width:100%}

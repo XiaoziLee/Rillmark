@@ -1,0 +1,9 @@
+#html-settings .html-template { min-width:0; overflow-wrap:anywhere; }
+#html-settings .html-template :is(p,label) { margin-top:9px; }
+#html-settings .html-template textarea {
+  min-width:0; width:100%; box-sizing:border-box; resize:vertical; overflow:auto;
+  min-height:4.8em; max-height:32vh; border-radius:6px; border:1px solid var(--line);
+  font:13px/1.55 var(--mono); padding:7px; background:var(--tint); color:var(--ink);
+}
+#html-settings .html-template textarea:focus { border-color:var(--accent); }
+#html-settings .html-template .print-invalid:empty { display:none; }

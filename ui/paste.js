@@ -1,0 +1,70 @@
+// Parse into an inert template. Keep text and a short element allowlist,
+// never attach clipboard nodes, stylesheets or image URLs to this page.
+function pasteTree(html){
+  if(html.length>2*1024*1024)throw Error('剪贴板过大');
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  let count=0;
+  function walk(node,depth=0){
+    if(depth>32||++count>25000)throw Error('剪贴板结构过于复杂');
+    if(node.nodeType===3)return {tag:'#',value:node.data};
+    if(node.nodeType!==1||node.namespaceURI!=='http://www.w3.org/1999/xhtml')return;
+    const tag=node.localName;
+    if(['script','style','template','iframe','object','link','meta','base','noscript','form','audio','video'].includes(tag)||node.hidden)return;
+    if(tag==='pre'||tag==='code')return {tag,value:node.textContent};
+    if(tag==='img')return {tag,value:node.getAttribute('alt')||''};
+    if(tag==='table'){
+      if(node.querySelector('table,[colspan]:not([colspan="1"]),[rowspan]:not([rowspan="1"])'))throw Error('复杂表格使用纯文本');
+      const rows=Array.from(node.rows);
+      const width=rows.reduce((n,row)=>Math.max(n,row.cells.length),0);
+      if(!width||width*rows.length>5000)throw Error('超大表格使用纯文本');
+      return {tag,children:rows.map(row=>({tag:'tr',children:Array.from(row.cells,cell=>walk(cell,depth+2))}))};
+    }
+    const children=Array.from(node.childNodes,child=>walk(child,depth+1)).filter(Boolean);
+    if(tag==='td'||tag==='th')return {tag,value:node.style.textAlign||node.getAttribute('align')||'',children};
+    if(tag==='a')return {tag,value:node.getAttribute('href')||'',children};
+    if(tag==='ol')return {tag,value:node.getAttribute('start')||'1',children};
+    return {tag,children};
+  }
+  return JSON.stringify(Array.from(template.content.childNodes,n=>walk(n)).filter(Boolean));
+}
+// Use the same bounded converter regardless of how many physical input
+// fields the selection spans. A plain-text fallback must never be lost.
+function richPasteEdit(clip,text='',start=0,end=0){
+  if(clip.files.length||clip.types.includes('text/markdown'))return;
+  try{
+    const html=clip.getData('text/html');
+    if(!html||!/<(p|h[1-6]|ul|ol|li|strong|em|s|strike|del|i|b|code|blockquote|pre|a|br|table)\b/i.test(html))return;
+    return call({op:'edit',action:'pasteHtml',text,start,end,value:pasteTree(html)});
+  }catch{/* Unsupported or oversized content stays plain. */}
+}
+// A remote selection handles paste at its own input and stops propagation.
+// Consume a plain-paste gesture during capture, once for this exact event.
+const plainPasteEvents=new WeakSet();
+(()=>{
+  let plainUntil=0,plainTarget;
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='v'){
+      plainUntil=e.shiftKey?performance.now()+1500:0;
+      plainTarget=e.shiftKey?e.target:null;
+    }
+  },true);
+  document.addEventListener('paste',e=>{
+    if(e.target===plainTarget&&plainUntil>performance.now())plainPasteEvents.add(e);
+    plainUntil=0;plainTarget=null;
+  },true);
+  document.addEventListener('paste',e=>{
+    const field=active?.field,clip=e.clipboardData;
+    const simple=plainPasteEvents.has(e);
+    if(!clip||!field||e.target!==field||state.raw||state.readOnly||pageBusy||composing||
+      e.defaultPrevented||simple||
+      ['math','code','metadata','html'].includes(active.block.kind))return;
+    const [start,end]=selection();
+    const edit=richPasteEdit(clip,field.value,start,end);
+    if(!edit)return;
+    const at=active.start+edit.end;
+    e.preventDefault();
+    replaceActive(edit.text);
+    draw(at);
+  });
+})();

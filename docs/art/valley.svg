@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 524" preserveAspectRatio="none">
+  <style>
+    :root { --sky:#f3f4ed;--mist:#bcd6cd;--light:#fffbee;--sun:#ec976c;--far:#abcac4;--hill:#77aca6;--ridge:#438582;--water:#9cc8bc;--shore:#216564;--ink:#144443 }
+    @media(prefers-color-scheme:dark){
+      :root { --sky:#122635;--mist:#50737b;--light:#bdd3cc;--sun:#ffddad;--far:#416674;--hill:#325865;--ridge:#1e414f;--water:#47737c;--shore:#122f3a;--ink:#0b1e28 }
+    }
+    @media(prefers-color-scheme:dark){.birds{fill:#8ca7ac}}
+    @media (min-width:561px){circle{transform:translate(0,-9.9px) scale(1,1.1)}}
+    @media (max-width:560px){
+      circle{transform:translate(27px,-15.2px) scale(.95,.396)}
+      .birds{transform:translate(27px,-2px) scale(1.25,.45)}
+    }
+    .ripple {fill:none;stroke:var(--light);stroke-linecap:round}
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="var(--sky)"/><stop offset=".66" stop-color="var(--mist)"/>
+      <stop offset="1" stop-color="var(--light)"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="var(--light)"/><stop offset="1" stop-color="var(--water)"/>
+    </linearGradient>
+    <linearGradient id="headland" x2=".22" y2="1">
+      <stop stop-color="var(--ridge)"/><stop offset="1" stop-color="var(--shore)"/>
+    </linearGradient>
+    <path id="fir" d="M0 0 -2 12 -1 11 -4 18 -2 17 -6 24 -3 23 -7 30 -4 29 -8 36 -5 35 -9 42 -1 41 -1 45 1 45 1 41 9 42 5 35 8 36 4 29 7 30 3 23 6 24 2 17 4 18 1 11 2 12Z"/>
+    <g id="trees">
+      <use href="#fir" transform="translate(0 5) scale(.8 1)"/>
+      <use href="#fir" transform="translate(8 17) scale(.58 .75)"/>
+      <use href="#fir" transform="translate(16 -14) scale(1.2 1.5)"/>
+      <use href="#fir" transform="translate(33 0) scale(.85 1.12)"/>
+      <use href="#fir" transform="translate(43 13) scale(.75 .9)"/>
+      <use href="#fir" transform="translate(54 6) scale(.85 1.2)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H960V524H0Z"/>
+  <circle fill="var(--sun)" cx="854" cy="99" r="31"/>
+  <path fill="var(--light)" opacity=".63" d="M0 100q70-13 151-10l-67 4 168 3-188 5-64 7ZM740 112l118-6-28 4 130-3v6l-113 2 52-4z"/>
+  <path fill="var(--far)" d="M0 160l39-27 26 10 42-25 67 44 40-25 448 5 71 42 73-44 45 28 35-20 14 2 60-36v270H0Z"/>
+  <path fill="var(--hill)" d="M0 137l62 49 30-14 23 16 19-2 60 68 475-46 97 6 42-38 28 20 13-2 34 31 38-29 39-16v200H0Z"/>
+  <path fill="var(--mist)" opacity=".58" d="M0 185l72 46 27-1 79 56 487-92 97 34 89 17 109-37v172H0Z"/>
+  <path fill="var(--ridge)" d="M0 170l38 36 21 9 33 41 15 5 69 59 570 8 120-49 32-43 23-9 39-41v188H0Z"/>
+  <path fill="url(#water)" d="M0 355H960V524H0Z"/>
+  <path fill="url(#headland)" d="M0 237q48 24 87 81l45 18 75 29L0 375ZM960 264l-42 46-17 8-21 20-59 24 74 6 65 2Z"/>
+  <g fill="var(--shore)">
+    <use href="#trees" transform="translate(58 284) scale(.64 .8) skewY(35)"/>
+    <use href="#trees" transform="translate(18 220) scale(.8 1.52) skewY(30)"/>
+    <use href="#trees" transform="translate(954 242) scale(-.97 1.55) skewY(30)"/>
+    <use href="#trees" transform="translate(872 325) scale(.53 .56) skewY(-18)"/>
+    <path d="M0 277l86 58 135 29-221 9ZM960 272l-80 72-90 20 170 9Z"/>
+  </g>
+  <path fill="var(--shore)" opacity=".25" d="M0 375l150-10-22 12 40 3-111 24 37 6-80 32H0ZM960 376l-169-10 42 9-66 4 138 26-46 3 101 21Z"/>
+  <path class="ripple" opacity=".9" stroke-width="1.6" d="M42 388h42m13-5h53m-69 19h34m-55 12h95m-16 20h42m-110 14h140m-44 23h109m586-86h43m-84 11h72m4 14h33m-110 14h83m-54 12h22m-44 31h83m-259 28h162m-606-2h73m-148 10h42m193-10h93m9 14h79"/>
+  <g fill="var(--ink)">
+    <use href="#trees" transform="translate(8 308) scale(1.02 2.33) skewY(14)"/>
+    <use href="#trees" transform="translate(64 377) scale(.75 1.6) skewY(15)"/>
+    <use href="#trees" transform="translate(961 307) scale(-1.36 2.56) skewY(12)"/>
+    <path d="M0 374l121 84 76 19H86l87 14 52 16 93 17H0ZM960 384l-107 68-55 17 95 7-95 33-77 15h239Z"/>
+    <path class="birds" d="M53 65q9-3 14 3 5-10 15-10-10 3-14 14-7-7-15-7ZM88 45q6-2 10 3 3-7 11-8-6 3-10 11-6-6-11-6ZM99 81q5-1 9 2 2-5 9-6-6 3-8 9-5-5-10-5Z"/>
+  </g>
+</svg>

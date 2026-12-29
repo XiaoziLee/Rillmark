@@ -1,0 +1,31 @@
+import {test} from './browser.mjs';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const src='离子 $\\ce{SO4^2-}$\n\n$$\\ce{2H2 + O2 -> 2H2O}$$\n\n$$\\dv{y}{t} + \\pdv{u}{x}$$';
+await test(async(p,k,f,q)=>{
+  await f.fill(src);await q('#inline').click();
+  assert.equal(await q('#paper mfrac').count(),0);
+  assert.equal(await q('#paper msub').count(),3);
+  await p.evaluate(()=>document.fonts.ready);
+  assert.ok(await q('#paper msubsup').evaluate(e=>{
+    const [base,sub,sup]=[...e.children].map(n=>n.getBoundingClientRect());
+    return sub.bottom>base.bottom&&sup.top<base.top&&sub.x>=base.x;
+  }));
+  await q('#view').click();await q('#syntax-physics').click();
+  assert.equal(await q('#paper mfrac').count(),2);
+  await k.press('Escape');await q('#paper .math').last().click();
+  assert.equal(await q('.equation-preview mfrac').count(),2);
+  await k.press('Escape');await q('#source').click();assert.equal(await f.inputValue(),src);
+  await q('#source').click();await k.press('Escape');
+  const download=p.waitForEvent('download');
+  await q('#export').click();await q('#export-html').click();
+  const html=await readFile(await (await download).path(),'utf8');
+  assert.match(html,/<msubsup/);
+  assert.equal(html.match(/<mfrac/g).length,2);
+  await p.reload();await q('body[data-ready]').waitFor();
+  await f.fill(src);await k.press('Escape');
+  assert.equal(await q('#paper mfrac').count(),2);
+  await q('#view').click();await q('#syntax-physics').click();
+  assert.equal(await q('#paper mfrac').count(),0);
+  assert.equal(await p.evaluate(()=>state.text),src);
+});

@@ -1,0 +1,36 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{
+    window.requests=[];
+    window.ipc={postMessage:raw=>requests.push(JSON.parse(raw))};
+  });
+  await p.reload();await p.waitForSelector('body[data-ready]');
+  const reply=info=>p.evaluate(info=>rillNative(info),info);
+  const messages=op=>p.evaluate(op=>requests.filter(m=>m.op===op),op);
+  await reply({type:'opened',name:'同名.md',text:'第一版',documentId:1});
+  await q('#open').click();
+  assert.ok(await p.evaluate(()=>document.body.inert));
+  await k.press('Control+s');
+  assert.deepEqual(await messages('save'),[]);
+  await reply({type:'cancelled'});
+  assert.ok(!await p.evaluate(()=>document.body.inert));
+  await q('#open').click();
+  await reply({type:'opened',name:'同名.md',text:'第二版',documentId:2});
+  assert.equal((await messages('open')).at(-1).documentId,1);
+  await q('#paper p').click();
+  await f.fill('第二版更新');
+  await p.evaluate(()=>dispatchEvent(new Event('blur')));
+  for(const op of ['draft','dirty'])assert.equal((await messages(op)).at(-1).documentId,2);
+  await q('#save').click();
+  assert.deepEqual((await messages('save')).at(-1),{op:'save',text:'第二版更新',documentId:2});
+  await reply({type:'saved',name:'同名.md'});
+  await q('#new').click();
+  assert.equal((await messages('new')).at(-1).documentId,2);
+  assert.equal(await f.inputValue(),'第二版更新');
+  await reply({type:'opened',name:'未命名.md',text:'',documentId:3});
+  await f.fill('第三份');
+  await q('#save-as').click();
+  assert.equal((await messages('saveAs')).at(-1).documentId,3);
+});
+console.log('Switch locks, cancellation and separate native identities for same-name documents OK');

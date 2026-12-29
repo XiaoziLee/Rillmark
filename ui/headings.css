@@ -1,0 +1,2 @@
+#headings{color:var(--muted);background:var(--paper);font:13px var(--text);border:0;padding:3px;max-width:76px;flex-shrink:0;cursor:pointer}
+#headings:hover{background:var(--tint)}

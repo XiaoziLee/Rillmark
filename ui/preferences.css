@@ -1,0 +1,49 @@
+#view-panel #preferences-open {color:var(--accent);border-top:1px solid var(--line)}
+body #view-panel.pref-open {display:contents}
+#view-panel.pref-open > #preferences-open,#preferences .pref-filtered {display:none!important}
+#view-panel #preferences[open] {
+  padding:0;width:min(690px,96vw);height:min(540px,94dvh);max-width:none;max-height:none;
+  display:grid;grid-template-columns:146px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  font:14px var(--text);overflow:hidden;
+}
+#preferences .pref-bar {
+  grid-column:1/-1;display:grid;grid-template-columns:1fr minmax(100px,244px) auto;
+  align-items:center;gap:12px;padding:11px 16px 11px 23px;border-bottom:1px solid var(--line);
+}
+#preferences .pref-bar strong {font-size:16px}
+#preferences input[type=search] {
+  color:inherit;background:var(--tint);border:1px solid var(--line);
+  font:inherit;border-radius:8px;min-width:0;width:100%;padding:6px 10px;
+}
+#preferences input[type=search]:focus {outline:2px solid var(--accent);outline-offset:0}
+#view-panel #preferences button:last-child:not([aria-pressed=true]) {color:var(--muted)}
+#view-panel #preferences button[aria-pressed=true] {color:var(--accent)}
+#view-panel #preferences #pref-done {color:var(--accent);font-weight:600}
+#view-panel #preferences :is(nav,.pref-bar) button::before {content:none}
+#preferences nav {
+  flex-direction:column;align-items:stretch;overflow:auto;
+  background:var(--tint);border-right:1px solid var(--line);padding:14px 12px;
+}
+#view-panel #preferences nav button {padding-inline:14px;font-size:14px}
+#view-panel #preferences nav button[aria-pressed=true] {font-weight:600}
+#view-panel #preferences nav button:hover:not([aria-pressed=true]) {background:var(--paper);color:var(--ink)}
+#preferences .pref-content {overflow:auto;overscroll-behavior:contain;padding:22px 24px}
+#preferences .pref-group {display:grid;gap:6px;padding-bottom:24px;grid-template-columns:minmax(0,1fr)}
+#preferences .pref-group>strong {font-size:17px;margin:0 4px 8px}
+#preferences .pref-empty {text-align:center;color:var(--muted);padding-block:32px}
+#view-panel #preferences .theme-options {gap:6px;margin:0 4px 4px;padding-block:12px 5px}
+#view-panel #preferences .theme-options > span:first-child {font-size:13px;color:var(--ink)}
+#view-panel #preferences .theme-options button {border:1px solid var(--line);padding-inline:5px}
+#view-panel #preferences .theme-options button[aria-pressed=true] {border-color:var(--accent)}
+@media(max-width:570px){
+  #view-panel #preferences[open] {grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+  #preferences .pref-bar {padding:8px 10px 8px 14px;grid-template-columns:auto minmax(0,1fr) auto}
+  #preferences nav {flex-direction:row;padding:6px 8px;border-right:0;border-bottom:1px solid var(--line)}
+  #view-panel #preferences nav button {padding-inline:10px}
+  #preferences .pref-content {padding:16px 10px}
+}
+
+#preferences #pref-tags {
+  font:13px var(--text);color:var(--ink);background:var(--paper);border:1px solid var(--line);
+  border-radius:6px;padding-inline:5px;min-width:0;
+}

@@ -1,0 +1,24 @@
+@media screen {
+  #paper .code.mac-code-reading:not(.numbered)>pre,
+  #paper .code.mac-code-body>pre.mac-code-layer{
+    margin:0;padding:14px;font:calc(15px * var(--document-scale,1))/1.75 var(--mono);
+    white-space:pre-wrap;overflow-wrap:anywhere;tab-size:var(--code-tab,4)
+  }
+  #paper .code.mac-code-body{
+    display:flow-root;isolation:isolate;border-radius:6px;background:var(--tint)
+  }
+  #paper .code.mac-code-body>pre.mac-code-layer{
+    position:absolute;top:0;left:0;width:100%;pointer-events:none;
+    overflow:hidden;user-select:none;-webkit-user-select:none
+  }
+  #paper .code.mac-code-body>textarea{
+    --tail:1lh;position:relative;background:transparent;caret-color:var(--ink);
+    color:transparent;clip-path:inset(1lh 0 calc(var(--tail) + 2px));
+    margin-top:-1lh;margin-bottom:calc(0px - var(--tail) - 2px);
+    white-space:pre-wrap;overflow-wrap:anywhere;
+  }
+  #paper .code.mac-code-body.mac-code-eol>textarea{--tail:2lh}
+  #paper .code.mac-code-body.mac-code-marked>textarea{color:var(--ink)}
+  #paper .code.mac-code-body.mac-code-marked>.mac-code-layer{visibility:hidden}
+}
+@media print{.mac-code-layer{display:none}}

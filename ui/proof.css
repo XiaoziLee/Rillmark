@@ -1,0 +1,17 @@
+#proof[open] {display:grid;gap:10px;width:min(465px,94vw);max-height:90vh;
+  overflow:auto;padding:20px;font:14px/1.5 var(--text)}
+#proof strong {font-size:17px}
+#proof :is(small,output) {font-size:12px;color:var(--muted)}
+#proof :is(div,footer) {display:flex;gap:7px;flex-wrap:wrap;align-items:center;min-width:0}
+#proof :is(section,details[open]) {border-block:1px solid var(--line);padding:8px 0}
+#proof :is(input[type=text],select) {flex:1;min-width:88px;max-width:100%;padding:6px 8px;
+  font:inherit;border:1px solid var(--line);border-radius:5px;color:inherit;background:var(--paper)}
+#proof p {overflow-wrap:anywhere;margin:4px 0 10px;white-space:pre-wrap}
+#proof mark {background:var(--wash);color:var(--accent);font-weight:bold}
+#proof summary {cursor:pointer}
+#proof details[open] summary,#proof :is(section,details) div:not(:empty){margin-block:6px}
+#proof button {padding:5px 10px;background:var(--tint);max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#proof button:hover:enabled {background:var(--wash)}
+#proof footer {justify-content:space-between}
+#proof #proof-replace:enabled {background:var(--accent);color:var(--paper)}
+#view-panel #proof-open {grid-column:1/-1}

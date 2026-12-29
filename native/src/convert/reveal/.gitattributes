@@ -1,0 +1,6 @@
+# Preserve the exact upstream bytes and the hashes in the CSP on Windows.
+reveal.js -text
+reveal.css -text
+reset.css -text
+LICENSE -text
+player.js text eol=lf

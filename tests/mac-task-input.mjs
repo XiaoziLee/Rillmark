@@ -1,0 +1,26 @@
+import {test} from './browser.mjs';
+import assert from 'node:assert/strict';
+await test(async(p,k,f,q)=>{
+  await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
+  await p.reload();await q('body[data-ready]').waitFor();
+  const tasks=q('.mac-live-task'),raw=()=>p.evaluate(()=>state.text);
+  const checks=()=>tasks.evaluateAll(list=>list.map(el=>el.checked));
+  await f.focus();await k.type('- [x] ');await k.insertText('测量');
+  assert.deepEqual(await checks(),[true]);
+  await k.press('Enter');await k.insertText('记录');
+  assert.deepEqual(await checks(),[true,false]);
+  const before='- [x] 测量\n- [ ] 记录';
+  assert.equal(await raw(),before);
+  await k.press('ArrowLeft');await tasks.first().click();
+  assert.deepEqual(await checks(),[false,false]);
+  assert.deepEqual(await f.evaluate(el=>[document.activeElement===el,el.selectionStart]),[true,before.length-1]);
+  await k.insertText('入');assert.equal(await raw(),'- [ ] 测量\n- [ ] 记入录');
+  await k.press('Meta+z');await k.press('Meta+z');
+  assert.equal(await raw(),before);assert.deepEqual(await checks(),[true,false]);
+  await k.press('Meta+Shift+z');assert.deepEqual(await checks(),[false,false]);
+  await k.press('Escape');assert.equal(await q('li input[type=checkbox]').count(),2);
+  assert.equal(await tasks.count(),0);
+  await q('li').last().click();assert.equal(await tasks.count(),2);
+  await k.press('Meta+/');assert.equal(await f.inputValue(),before.replace('[x]','[ ]'));
+});
+console.log('Mac task typing immediately shows and toggles boxes, preserving the working caret and undo');

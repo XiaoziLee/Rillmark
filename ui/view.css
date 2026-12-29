@@ -1,0 +1,24 @@
+#view[aria-expanded=true], #view.enabled {color:var(--accent);background:var(--wash)}
+#view-panel {
+  position:fixed;z-index:8;inset:44px 10px auto auto;
+  width:min(196px,100vw - 20px);max-height:calc(100dvh - 54px);
+  display:grid;gap:3px;padding:5px;overflow:auto;
+  background:var(--paper);border:1px solid var(--line);
+  border-radius:10px;box-shadow:0 8px 22px #0002;
+}
+#view-panel button {min-height:34px;justify-content:start;gap:7px;padding:5px 10px}
+#view-panel button::before {content:'✓';width:12px;visibility:hidden}
+#view-panel button[aria-pressed=true]::before {visibility:visible}
+#view-panel kbd {font:12px var(--mono);margin-left:auto;color:var(--muted)}
+#view-panel #readonly-mode {border-top:1px solid var(--line);margin-top:2px}
+#paper.readonly-mode input[type=checkbox] {cursor:default}
+#paper.readonly-mode .editing:before {display:none}
+@media screen {
+  #paper.typewriter-mode:not(.continuous) {
+    padding-top:50vh;padding-bottom:50vh;
+    padding-block:50dvh;
+  }
+  #paper.focus-mode:has(.block.editing) .block:not(.editing):not(:focus-within) {
+    opacity:var(--rm-focus-opacity,.35);
+  }
+}

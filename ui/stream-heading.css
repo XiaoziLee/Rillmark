@@ -1,0 +1,5 @@
+#heading-history{width:min(380px,90vw)}
+#heading-history p{line-height:1.6}
+#heading-history div{display:flex;justify-content:flex-end;gap:10px}
+#heading-history button{padding:5px 12px;border:1px solid var(--line)}
+#heading-history button:focus-visible{outline:2px solid var(--accent)}

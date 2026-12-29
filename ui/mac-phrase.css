@@ -1,0 +1,11 @@
+#view-panel #system-phrase{grid-column:1/-1}
+#mac-phrase[open]{display:grid;gap:12px;width:min(380px,94vw);max-height:90vh;overflow:auto;
+  padding:20px;font:14px/1.55 var(--text)}
+#mac-phrase :is(mark,output){white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;
+  background:var(--wash);color:inherit;padding:6px 9px;border-radius:5px}
+#mac-phrase output:empty{display:none}
+#mac-phrase small{color:var(--muted)}
+#mac-phrase footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#mac-phrase button{padding:6px 12px;background:var(--tint)}
+#mac-phrase button:hover:enabled{background:var(--wash)}
+#mac-phrase #phrase-apply:enabled{background:var(--accent);color:var(--paper)}

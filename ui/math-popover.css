@@ -1,0 +1,63 @@
+/* Keep a single compact preview near the expression. The text, including
+   the highlighted source, stays in the original paragraph and line box. */
+@media screen {
+  /* Keep each delimiter intact. The TeX body can still wrap in narrow columns. */
+  #paper .inline-sheet .mac-tex-marker{white-space:nowrap}
+  #paper .mac-inline-tex{
+    font-family:var(--mono);font-size:.96em;color:color-mix(in srgb,#ad48cb 70%,var(--ink));
+    line-height:1;font-weight:400;letter-spacing:0
+  }
+  #paper .block.editing:has(>.mac-tex-float){z-index:3}
+  #paper .inline-math-tools.mac-tex-float{
+    --float-paper:#111214;--ink:#fafafa;--muted:#c8c9cd;--accent:#a5e6d8;--wash:#ffffff22;
+    position:absolute;z-index:2;width:max-content;max-width:100%;min-width:42px;
+    padding:0;gap:0;margin:0;border:none;border-radius:5px;background:var(--float-paper);
+    box-shadow:0 3px 10px #0002;flex-wrap:nowrap;color:var(--muted);
+    user-select:none;-webkit-user-select:none
+  }
+  #paper .mac-tex-float::before{
+    content:"";position:absolute;top:-4px;left:var(--tip);width:9px;height:9px;
+    background:inherit;transform:translateX(-50%) rotate(45deg);border-radius:1px;pointer-events:none
+  }
+  #paper .mac-tex-float.mac-tex-above::before{top:auto;bottom:-4px}
+  #paper .mac-tex-float .inline-preview,#paper .mac-tex-float .math-sample{
+    position:relative;flex:1 1 auto;max-height:inherit;max-width:100%;min-width:0;
+    padding:10px 13px;line-height:1.35;overflow:auto;overscroll-behavior:contain
+  }
+  #paper .mac-tex-float .inline-preview math{color:var(--ink);margin:0}
+  #paper .mac-tex-float .tex-issue{color:#ffa6a1}
+  #paper .mac-tex-float .tex-retained{display:none}
+  #paper .mac-tex-float .mac-formula-actions{display:flex;align-items:center;padding-right:4px}
+  #paper .mac-tex-float:not(:hover,:focus-within) .mac-formula-actions:not(:has(.math-steps:not([hidden]))){
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+  #paper .mac-tex-float .mac-formula-actions button{font:12px var(--text);padding:4px;white-space:nowrap}
+  #paper .mac-tex-float .math-steps button{font-size:17px}
+  #paper .mac-formula-actions{display:contents}
+}
+@media screen {
+  #paper .block:has(>.mac-inline-picker)>.mac-tex-float{visibility:hidden;pointer-events:none}
+  #paper .mac-inline-picker{
+    position:absolute;z-index:3;max-width:100%;margin:0;
+    box-shadow:0 3px 18px #0002,0 1px 4px #0001;border-radius:8px
+  }
+  #paper .mac-inline-picker.math-templates{
+    width:min(480px,100%);border:1px solid var(--line)
+  }
+  #paper .mac-inline-picker.math-completions .math-option{
+    display:flex;align-items:center;min-height:36px;gap:9px;
+    padding:4px 9px;white-space:nowrap;overflow:hidden;font-size:13px
+  }
+  #paper .mac-inline-picker.math-completions .math-option>span{
+    font:12px var(--text);min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden
+  }
+  #paper .mac-inline-picker.math-completions .math-option>span:first-child{margin-left:auto}
+  #paper .mac-inline-picker.math-completions .math-option>.mac-option-example{
+    flex:0 0 auto;display:grid;align-content:center;justify-content:center;min-width:32px;
+    max-width:76px;max-height:47px;color:inherit
+  }
+  #paper .mac-inline-picker .mac-option-example math[display=block]{
+    min-width:0;max-width:100%;overflow:hidden;
+    font-size:16px;padding:2px;margin:0;color:inherit
+  }
+}

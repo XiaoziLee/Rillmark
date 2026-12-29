@@ -1,0 +1,28 @@
+#paper .table-fragment :is(td,th)[aria-selected=true],
+#paper .table-fragment :is(td,th)[aria-selected=true]>input{
+  background-color:color-mix(in srgb,var(--accent) 21%,var(--paper))
+}
+#stream-grid-selection{
+  position:fixed;top:0;left:0;width:1px;height:1px;
+  opacity:0;pointer-events:none;z-index:-1
+}
+#stream-grid-hint{
+  position:fixed;bottom:46px;left:50%;transform:translateX(-50%);z-index:15;
+  padding:6px 12px;border:1px solid var(--line);border-radius:8px;
+  font:13px/1.5 var(--text);text-align:center;color:var(--ink);
+  background:var(--paper);pointer-events:none;width:max-content;max-width:90vw
+}
+#stream-grid-hint div{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:center;margin-top:4px}
+#stream-grid-hint button{
+  pointer-events:auto;color:var(--accent);font-size:inherit;
+  border:1px solid var(--line);border-radius:5px;padding:2px 7px
+}
+#stream-grid-hint button:focus-visible{outline:2px solid var(--accent)}
+/* Reserve the bottom of the viewport only while the rectangle is active.
+   A :has() on body makes Chromium restyle ordinary paragraphs on focus. */
+body.stream-grid-active>#syntax-notice{
+  top:calc(var(--toolbar-height,var(--header-height)) + 8px);bottom:auto
+}
+body.stream-grid-active>#toast{
+  top:50%;bottom:auto;transform:translate(-50%,-50%);pointer-events:none
+}
