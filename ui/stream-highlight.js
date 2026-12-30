@@ -8,7 +8,7 @@ const streamHighlight=(()=>{
     for(const el of painted)el.classList.remove('span-selected');
     painted.clear();
   }
-  function fragment(b,from,to){
+  function fragment(b,from,to,selection){
     if(b.literal)return streamLiteral.range(b,from,to);
     const raw=state.text.slice(b.start,b.end),projection=b.kind==='context-pending'||b.kind==='source'?null:emojiProjection(raw,b);
     const boundary=offset=>projection?.display(offset)??offset;
@@ -18,6 +18,12 @@ const streamHighlight=(()=>{
     for(const {node,from:at,to:end} of sourceRuns(b,raw,projection,true)){
       if(at>=right)break;
       if(end<=left)continue;
+      // CSS text highlights do not cover replaced content. Outline only
+      // the fully selected pictures, leaving search and glyph probes inert.
+      if(selection&&at>=left&&end<=right&&node.matches?.('img[data-path],.image-missing')){
+        node.classList.add('span-selected');
+        selection.add(node);
+      }
       // A source selection may touch just one command inside a formula.
       // Highlight its visible atom, keeping the original clipboard span.
       if(!range){
@@ -43,7 +49,7 @@ const streamHighlight=(()=>{
       const left=Math.max(from,b.start),right=Math.min(to,b.end);
       if(left>=right||!b.node?.isConnected)continue;
       const partial=left>b.start||right<b.end;
-      const range=partial&&supports&&fragment(b,left,right);
+      const range=partial&&supports&&fragment(b,left,right,painted);
       if(range)ranges.push(range);
       else{
         b.node.classList.add('span-selected');

@@ -38,6 +38,28 @@ function macSoloPicture(text,r){
   return !text.slice(0,r.start).trim()&&!text.slice(r.end).trim();
 }
 
+// A picture and its missing-file badge represent the same source token.
+// Verify all occurrences in order before moving a selection endpoint.
+function verifiedMacPictures(block,source){
+  if(source.length>8192||source.length>4096&&/data:image\//i.test(source))return;
+  const plan=macBlocks.describe(source,block);
+  let rows;
+  try{
+    const math=canLocateInline(block.kind,source)?inlineRanges(block,source).map(r=>[r.start,r.end]):undefined;
+    const runs=plan?macBlocks.project(plan,source,syntaxFeatures,math):projectedInlineRuns(source,syntaxFeatures,math);
+    rows=runs?.filter(r=>r.image);
+  }catch{return}
+  const slots=block.node.querySelectorAll('img[data-path],.image-missing');
+  if(rows?.length!==slots.length)return;
+  const pictures=[];
+  for(const [i,slot] of slots.entries()){
+    const row=rows[i],img=slot.restoreImage??slot;
+    if(row.image.path!==img.dataset.path||row.image.alt!==img.alt)return;
+    pictures.push({node:slot,run:row});
+  }
+  return pictures;
+}
+
 // Use the same verified token as the writing view. Neither an identical
 // filename in a title nor an earlier code sample is a selection target.
 function pickMacPicture(event,node,block){
@@ -46,23 +68,8 @@ function pickMacPicture(event,node,block){
      !node.isConnected||block.node!==node||active?.node===node||!getSelection().isCollapsed||
      block.end-block.start>8192)return false;
   const source=state.text.slice(block.start,block.end);
-  if(source.length>4096&&/data:image\//i.test(source))return false;
   if(event.currentTarget.closest('a,button'))return false;
-  const plan=macBlocks.describe(source,block);
-  let rows;
-  try{
-    const math=canLocateInline(block.kind,source)?inlineRanges(block,source).map(r=>[r.start,r.end]):undefined;
-    const runs=plan?macBlocks.project(plan,source,syntaxFeatures,math):projectedInlineRuns(source,syntaxFeatures,math);
-    rows=runs?.filter(r=>r.image);
-  }catch{return false}
-  const slots=node.querySelectorAll('img[data-path],.image-missing');
-  if(rows?.length!==slots.length)return false;
-  let target;
-  for(const [i,slot] of slots.entries()){
-    const row=rows[i],img=slot.restoreImage??slot;
-    if(row.image.path!==img.dataset.path||row.image.alt!==img.alt)return false;
-    if(slot===event.currentTarget)target=row;
-  }
+  const target=verifiedMacPictures(block,source)?.find(p=>p.node===event.currentTarget)?.run;
   if(!target)return false;
   const [start,end]=macPictureRange(source,target);
   event.preventDefault();event.stopPropagation();

@@ -341,6 +341,12 @@ const macRanges=(()=>{
       const projection=emojiProjection(text,block);
       const glyph=projection?.step?.(at,left);
       if(glyph!=null)return block.start+glyph;
+      if(block.node.querySelector('img[data-path],.image-missing')){
+        const images=verifiedMacPictures(block,text);
+        if(!images)return pos;
+        const hit=images.find(({run})=>(left?run.end:run.start)===at);
+        if(hit)return block.start+(left?hit.run.start:hit.run.end);
+      }
       if(state.inline&&block.node.querySelector('math')){
         const rows=inlineFormulaSpans(block,text,projection);
         const source=i=>projection?.source(i)??i;
