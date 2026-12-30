@@ -6,19 +6,19 @@ const {runInNewContext}=require('node:vm');
 const {readFileSync}=require('node:fs');
 const source=['stream-store','segment-undo'].map(name=>readFileSync('ui/'+name+'.js','utf8')).join('\n');
 function fixture(mac=false){
-  const ranges=[],directions=[];
+  const ranges=[],directions=[],cells=[];
   const pageEdits=new Map(),pageChanged=[],pageReset=[],hooks={key:[]},jumps=[],notices=[],spans=[];
   const events=[],streamInput={pending:false,hold(){events.push('hold')},cancel(){this.pending=false;events.push('cancel')}};
   const recorder=runInNewContext(source+'\npageHistory',{
     __rillMac:mac,performance,TextEncoder,streamInput, hooks, pageEdits, pageChanged, pageReset,
-    flow:{jump:(p,end)=>{ranges.push([p,end]);return jumps.push(p)}},streamSelection:{restore:span=>spans.push(span)},notify:m=>notices.push(m),editCommands:{history:()=>undefined,orient:d=>directions.push(d)},
+    flow:{jump:(p,end,edit,view,opt)=>{ranges.push([p,end]);cells.push(opt?.historyCell);return jumps.push(p)}},streamSelection:{restore:span=>spans.push(span)},notify:m=>notices.push(m),editCommands:{history:()=>undefined,orient:d=>directions.push(d)},
     state:{large:true},pageBusy:false,composing:false,status:()=>{},
     pagePlain:(s,page)=>(page?s:s.replace(/^\ufeff/,'')).replace(/\r\n?/g,'\n'),
     paper:{addEventListener(){}}
   });
   const step=(key,modifiers={})=>hooks.key[0]({...modifiers,preventDefault(){},target:{closest(){return false}}},key,true);
   const value=()=>Array.from(pageEdits,([page,row])=>[page,row.text]).sort((a,b)=>a[0]-b[0]);
-  return {ranges,directions,events,streamInput,recorder,pageChanged,pageEdits,step,value,notices,jumps,spans};
+  return {ranges,directions,cells,events,streamInput,recorder,pageChanged,pageEdits,step,value,notices,jumps,spans};
 }
 const saved=(page,original,text)=>({page,original,text,offset:page*65536,next:(page+1)*65536});
 test('each state is compared with its neighbour, including a page returning to the saved bytes',()=>{
@@ -338,4 +338,99 @@ test('never borrow the last caret for a combined, stale, remote or mismatched la
   f.pageEdits.set(9,wrong);f.recorder.rebase([wrong],9,null,null,null,null,action);
   f.step('z');assert.equal(f.ranges[0][1],undefined);
   assert.deepEqual(f.value(),[]);
+});
+
+function splitCell(){
+  const first=fixture(true),next=fixture(true);
+  const source={point:{page:23,offset:65531},source:'| A | 北风 |',col:1,value:'北风'};
+  const current={...source,point:{page:30,offset:65530}};
+  const point=(length,range)=>({start:source.point,end:source.point,cell:{col:1,length,range}});
+  const selection={before:point(3,[1,3,'backward']),after:point(2,[2,2,'none'])};
+  const before=' 北东西 |\r\n',after=' 北风 |\r\n';
+  first.pageChanged[0]({changes:[{page:24,before,after}],selection});
+  const action=first.recorder.lateEdit([saved(24,before,after)]);
+  const patches=[saved(31,before+'x',after+'xy'),saved(32,'yz','z')];
+  for(const p of patches)next.pageEdits.set(p.page,p);
+  const follow=next.recorder.rebase(patches,30,null,null,null,null,action);
+  return {source,current,selection,next,follow};
+}
+test('a verified Mac row retains the original decoded ranges through repagination and another save',()=>{
+  const {source,current,selection,next,follow}=splitCell();
+  follow(source,current);
+  const job={};
+  assert.equal(JSON.stringify(next.recorder.pendingHistory(job)).includes('cell'),false);
+  assert.equal(job.spans.undo[0].changes.length,2);
+  next.step('z');assert.deepEqual(next.value(),[]);
+  next.step('y');assert.deepEqual(next.value().map(([p])=>p),[31,32]);
+  assert.deepEqual(next.jumps,[current.point,current.point]);
+  assert.deepEqual(next.cells,[selection.before.cell,selection.after.cell]);
+  next.step('z');
+  const future={};next.recorder.pendingHistory(future);
+  for(const forward of [false,true]){
+    const f=fixture(true),newer={...current,point:{page:35,offset:65529}};
+    const old='北东西 |',edited='北风 |';
+    const p=forward?saved(36,old,edited):saved(36,edited,old);
+    const restore=f.recorder.restoreHistory([[p]],forward,forward?future.spans.redo:job.spans.undo);
+    if(forward){
+      const prior={value:'北东西',source:'| A | 北东西 |'};
+      restore({...current,...prior},{...newer,...prior});
+    }else restore(current,newer);
+    f.step(forward?'y':'z');
+    assert.deepEqual(f.jumps,[newer.point]);
+    assert.deepEqual(f.cells,[selection[forward?'after':'before'].cell]);
+  }
+});
+test('a changed cell, row or undo branch cannot claim the saved focus',()=>{
+  for(const invalidate of [
+    ({current})=>current.source='| B | 北风 |',
+    ({current})=>current.value='北南',
+    ({current})=>current.col=0,
+    ({source})=>source.wholeRow=0,
+    ({current})=>current.point={page:31,offset:9},
+    ({selection})=>selection.before.remote=true,
+    ({selection})=>selection.after.cell.length=3,
+    ({selection})=>selection.before.cell.col=0,
+    ({selection})=>selection.before.end={page:23,offset:65530},
+    ({next})=>next.step('z')
+  ]){
+    const item=splitCell(),{source,current,next,follow}=item;
+    invalidate(item);
+    follow(source,current);
+    if(!next.jumps.length)next.step('z');
+    next.step('y');
+    assert.deepEqual(next.cells,[undefined,undefined]);
+    assert.deepEqual(next.jumps.map(p=>p.page),[31,31]);
+  }
+});
+
+test('a late cell edit can recover the preceding saved range only across two verified page transitions',()=>{
+  for(const wrong of ['','source','projection','row','column','length','branch','unrelated']){
+    const f=fixture(true),source={point:{page:23,offset:65531},source:'| A | abcdef |',col:1,value:'abcdef'};
+    const current={...source,point:{page:30,offset:65530}};
+    const range=(length,a,b=a)=>({start:source.point,end:source.point,
+      cell:{col:1,length,range:[a,b,a===b?'none':'backward']}});
+    const old=range(4,0,4),middle=range(3,3),final=range(6,6);
+    const action={changes:[{page:24,before:' tree |',after:' abc |'}],selection:{before:old,after:middle}};
+    const late={changes:[{page:24,before:' abc |',after:' abcdef |'}],selection:{before:range(3,3),after:final}};
+    const patch=saved(31,' abc |x',' abcdef |x');
+    if(wrong==='source')action.changes[0].after=' xyz |';
+    if(wrong==='projection')patch.original=' xyz |x';
+    if(wrong==='unrelated')action.changes[0].page=25;
+    if(wrong==='row')old.start={page:23,offset:65530};
+    if(wrong==='column')old.cell.col=0;
+    if(wrong==='length')middle.cell.length=2;
+    const back=f.recorder.restoreHistory([[saved(31,' abc |x',' tree |x')]],false,[action]);
+    f.pageEdits.set(31,patch);
+    const follow=f.recorder.rebase([patch],30,null,null,null,null,late,back);
+    if(wrong==='branch')f.step('z');
+    follow(source,current);
+    if(wrong!=='branch')f.step('z');
+    f.step('z');
+    assert.deepEqual(f.cells[1],wrong?undefined:old.cell,wrong);
+    if(!wrong){
+      f.step('y');f.step('y');
+      assert.deepEqual(f.jumps,Array(4).fill(current.point));
+      assert.deepEqual(f.cells,[middle.cell,old.cell,middle.cell,final.cell]);
+    }
+  }
 });

@@ -13,3 +13,50 @@
 .fragment-tools button{font-size:12px;min-height:26px;padding:3px 6px}
 .fragment-tools button:hover{background:var(--paper)}
 @media print{.fragment-tools{display:none}}
+@media screen{
+  #paper .flow-run>.mac-code-part{
+    min-height:0;background:var(--tint);
+    --code-top:0px;--code-bottom:0px
+  }
+  #paper .flow-run>.mac-code-part:not(.mac-code-last){margin-bottom:0}
+  #paper .flow-run>.mac-code-first{--code-top:14px;border-radius:6px 6px 0 0}
+  #paper .flow-run>.mac-code-last{--code-bottom:14px;border-bottom-left-radius:6px;border-bottom-right-radius:6px}
+  #paper .flow-run>.code.mac-code-part>:is(pre,textarea){
+    padding:var(--code-top) 14px var(--code-bottom);margin:0;border-radius:inherit;
+    background:transparent;font:calc(15px * var(--document-scale,1))/1.75 var(--mono);
+    line-height:round(nearest,1.75em,1px)
+  }
+  #paper .flow-run>.mac-code-part.mac-code-body>textarea{
+    margin-top:calc(0px - var(--part-head));margin-bottom:calc(-2px - var(--part-tail));
+    clip-path:inset(var(--part-head) 0 calc(var(--part-tail) + 2px))
+  }
+  #paper .flow-run>.mac-code-part.fragment-scroll>:is(pre,textarea){
+    white-space:pre;overflow-wrap:normal
+  }
+  /* A textarea omits its trailing padding from scrollWidth. Reserve it
+     outside the field so both layers stop on the same last character. */
+  #paper .flow-run>.mac-code-part.fragment-scroll>textarea{
+    width:calc(100% - 14px);padding-right:0
+  }
+  #paper .flow-run>.mac-code-part.mac-code-body>pre.mac-code-layer{overflow:hidden}
+  .mac-code-menu{
+    position:sticky;top:6px;z-index:2;height:0;overflow:visible;
+    user-select:none;-webkit-user-select:none;cursor:default
+  }
+  .mac-code-menu summary{
+    display:block;list-style:none;position:absolute;left:calc(100% - 12px);width:18px;top:0;
+    color:var(--muted);cursor:pointer;font:15px/24px var(--mono);text-align:center;border-radius:4px
+  }
+  .mac-code-menu summary::-webkit-details-marker{display:none}
+  .mac-code-menu summary:is(:hover,:focus-visible),.mac-code-menu[open] summary{
+    color:var(--ink);background:var(--wash)
+  }
+  .mac-code-menu .fragment-tools{
+    position:absolute;right:12px;top:0;max-width:calc(100% - 12px);border:1px solid var(--line);
+    padding:5px;border-radius:6px;background:var(--paper);box-shadow:0 3px 12px #0001
+  }
+  @media (hover:hover) and (pointer:fine){
+    .mac-code-part:not(:hover,:focus-within) .mac-code-menu:not([open]) summary{opacity:0}
+  }
+}
+@media print{.mac-code-menu{display:none}}

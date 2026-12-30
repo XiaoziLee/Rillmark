@@ -133,22 +133,52 @@ impl Document {
     }
 }
 
+#[derive(Default)]
+struct ScanBuffer {
+    data: Vec<u8>,
+    base: u64,
+}
+
+impl ScanBuffer {
+    /// Adjacent windows share the three bytes before a page anchor and
+    /// the byte at it. Keep the descriptor streaming at its current offset.
+    fn fill(&mut self, file: &mut (impl Read + Seek), range: Range<u64>) -> io::Result<()> {
+        const SEAM: usize = 4;
+        let len = self.data.len();
+        let carry = if len >= SEAM && self.base + len as u64 == range.start + SEAM as u64 {
+            self.data.copy_within(len - SEAM.., 0);
+            SEAM
+        } else {
+            self.data.clear();
+            file.seek(SeekFrom::Start(range.start))?;
+            0
+        };
+        self.data.resize((range.end - range.start) as usize, 0);
+        if let Err(error) = file.read_exact(&mut self.data[carry..]) {
+            // Neither the partial bytes nor the descriptor position is
+            // suitable for reusing the seam on a retry.
+            self.data.clear();
+            return Err(error);
+        }
+        self.base = range.start;
+        Ok(())
+    }
+}
+
 /// Reuse one descriptor and one bounded read window for a long scan. Keep
 /// three leading bytes and one trailing byte to evaluate the exact same
 /// boundaries as the interactive reader, even on a reverse scan.
 pub(crate) struct ScanWindow<'a> {
     doc: &'a Document,
     file: File,
-    data: Vec<u8>,
-    base: u64,
+    buffer: ScanBuffer,
 }
 impl<'a> ScanWindow<'a> {
     pub(crate) fn new(doc: &'a Document) -> io::Result<Self> {
         Ok(Self {
             doc,
             file: doc.source()?,
-            data: Vec::new(),
-            base: 0,
+            buffer: ScanBuffer::default(),
         })
     }
     pub(crate) fn verify(&self) -> io::Result<()> {
@@ -163,21 +193,81 @@ impl<'a> ScanWindow<'a> {
         let end = (at + PAGE).min(self.doc.size);
         let block = at / BATCH * BATCH;
         let base = block.saturating_sub(3);
-        if self.data.is_empty() || self.base != base {
+        if self.buffer.data.is_empty() || self.buffer.base != base {
             self.verify()?;
             let limit = (block + BATCH + 1).min(self.doc.size);
-            self.file.seek(SeekFrom::Start(base))?;
-            self.data.resize((limit - base) as usize, 0);
-            self.file.read_exact(&mut self.data)?;
-            self.base = base;
+            self.buffer.fill(&mut self.file, base..limit)?;
         }
-        let index = |anchor: u64| edge(&self.data, (anchor - base) as usize);
-        Ok(&self.data[index(at)..index(end)])
+        let bytes = &self.buffer.data;
+        let index = |anchor: u64| edge(bytes, (anchor - base) as usize);
+        Ok(&bytes[index(at)..index(end)])
     }
 }
 #[cfg(test)]
 mod scan_tests {
     use super::*;
+
+    #[derive(Default)]
+    struct Trace {
+        file: io::Cursor<Vec<u8>>,
+        seeks: usize,
+        read: usize,
+    }
+    impl Read for Trace {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            let count = self.file.read(bytes)?;
+            self.read += count;
+            Ok(count)
+        }
+    }
+    impl Seek for Trace {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.seeks += 1;
+            self.file.seek(pos)
+        }
+    }
+
+    #[test]
+    fn consecutive_windows_read_each_byte_once_and_realign_on_jumps() {
+        let mut input = Trace::default();
+        input.file.get_mut().extend(0..=80);
+        let mut buffer = ScanBuffer::default();
+        for block in (0u64..=80).step_by(16) {
+            let range = block.saturating_sub(3)..(block + 17).min(81);
+            buffer.fill(&mut input, range.clone()).unwrap();
+            assert_eq!(
+                buffer.data,
+                &input.file.get_ref()[range.start as usize..range.end as usize]
+            );
+        }
+        assert_eq!((input.seeks, input.read), (1, 81));
+        for range in [13..33, 61..81, 29..49] {
+            buffer.fill(&mut input, range.clone()).unwrap();
+            assert_eq!(
+                buffer.data,
+                &input.file.get_ref()[range.start as usize..range.end as usize]
+            );
+        }
+        assert_eq!((input.seeks, input.read), (4, 141));
+    }
+
+    #[test]
+    fn failed_refill_never_reuses_a_partial_window() {
+        let mut input = Trace::default();
+        input.file.get_mut().extend(0..25);
+        let mut buffer = ScanBuffer::default();
+        buffer.fill(&mut input, 0..17).unwrap();
+        assert_eq!(
+            buffer.fill(&mut input, 13..33).unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+        assert!(buffer.data.is_empty());
+        input.file.get_mut().extend(25..49);
+        buffer.fill(&mut input, 13..33).unwrap();
+        buffer.fill(&mut input, 29..49).unwrap();
+        assert_eq!(buffer.data, &input.file.get_ref()[29..49]);
+        assert_eq!(input.seeks, 2);
+    }
 
     #[test]
     fn bounded_windows_preserve_real_byte_ranges_and_original_text() {

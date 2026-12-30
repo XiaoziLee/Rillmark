@@ -1,14 +1,22 @@
 // Locate an explicit inline reference in its owning block, not in the
 // document as a whole. If examples or reference definitions make the match
 // ambiguous, leave the existing Markdown editor in charge.
-function openImageSize(img, block, index, count) {
+function openImageSize(img, block, index, count, span) {
   if (state.readOnly || pageBusy || switching || composing || state.raw) return false;
   const source=state.text.slice(block.start,block.end);
-  const refs=source.matchAll(/<img[ \t][^<>\r\n]*>|!\[(?:\\.|[^\]\\\n])*\]\([ \t]*(?:<[^<>\r\n]*>|[^\s)]+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/gi);
-  const candidates=Array.from(refs);
-  if (candidates.length!==count || !candidates[index]) return false;
-  const hit=candidates[index], before=hit[0], start=block.start+hit.index;
-  if (source[hit.index-1]==='\\') return false;
+  let before,offset;
+  if(span){
+    if(source.slice(span.start,span.end)!==span.raw)return false;
+    before=span.raw;offset=span.start;
+  }else{
+    const refs=source.matchAll(/<img[ \t][^<>\r\n]*>|!\[(?:\\.|[^\]\\\n])*\]\([ \t]*(?:<[^<>\r\n]*>|[^\s)]+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/gi);
+    const candidates=Array.from(refs);
+    if (candidates.length!==count || !candidates[index]) return false;
+    const hit=candidates[index];
+    before=hit[0];offset=hit.index;
+    if (source[offset-1]==='\\') return false;
+  }
+  const start=block.start+offset;
   const html=before[0]==='<';
   const path=img.dataset.path;
   // A browser preview can be a data URL even when this is a relative path.

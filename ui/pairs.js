@@ -77,7 +77,12 @@ function pairPanel(panel){
     }
     if(!back&&start===end&&expected?.after[0]===key&&pairSettings[expected.kind]){
       e.preventDefault();pairs.splice(marker,1);
-      field.setSelectionRange(start+1,start+1);markCaret();return;
+      if(key===']'&&macAlerts.complete(field,null,true))return;
+      field.setSelectionRange(start+1,start+1);markCaret();
+      // Skipping the generated closer fires no input event. Collapse the
+      // revealed Markdown before the next key or pointer hit.
+      if(window.__rillMac===true&&active.node.classList.contains('local-format'))styleField();
+      return;
     }
     const input=back?expected?.open:key;
     if(!input)return;

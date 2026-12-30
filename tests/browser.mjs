@@ -28,8 +28,8 @@ export async function test(fn, viewport={width:1040,height:800}){
     else await Promise.all(browser.contexts().map(context=>context.close()));
   }
 }
-async function exercise(browser,fn,viewport){
-  const page=await browser.newPage({viewport});
+async function exercise(browser,fn,{deviceScaleFactor,...viewport}){
+  const page=await browser.newPage({viewport,deviceScaleFactor});
   const errors=[];
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
   page.setDefaultTimeout(4000);

@@ -15,6 +15,8 @@ Pass --controlled or --controlled-line to drive the queued viewport update
 directly in a hidden test host. These runs do not verify frame delivery.
 Pass --first-input for a synthetic edit in each disposable document.
 Add --extended to include empty, 100 MiB paragraph and single-line documents.
+Use --first-input --rich for eight synthetic edits in 100 MiB notes with prose, emoji and typeset equations.
+Use --first-input --pictures to check local image decoding and fraction reuse throughout those edits.
 Pass --slow-start alone to delay editor readiness past the former hidden deadline.
 Pass --pin alone to exercise independent AppKit levels.
 Pass --tabs after the preview path to require real NSWindowTabGroup membership.
@@ -195,8 +197,10 @@ if continuous:
     check = (fragments/f'{stem}.rs').read_text()
     closed = ''
 if first_input:
-    if sys.argv[2:] not in (['--first-input'], ['--first-input', '--extended']):
-        raise SystemExit('Pass --first-input [--extended]')
+    pictures = sys.argv[2:] == ['--first-input', '--pictures']
+    rich = pictures or sys.argv[2:] == ['--first-input', '--rich']
+    if not rich and sys.argv[2:] not in (['--first-input'], ['--first-input', '--extended']):
+        raise SystemExit('Pass --first-input [--extended | --rich | --pictures]')
     # The visible state is reported but not required. A forced geometry read
     # confirms layout, not a painted frame or actual IME/keyboard latency.
     driver = r"""
@@ -208,7 +212,7 @@ window.rillNative=message=>{
   if(message.type!=='opened'||probing)return;
   probing=true;
   const report=data=>send('painted',{name:'input-'+JSON.stringify(data),loaded:true,large:state.large});
-  const attempt=()=>{
+  const attempt=async()=>{
     const blank=message.size===0&&state.text==='';
     const prefix=blank?'':'首段';
     const p=blank?paper.querySelector('textarea'):paper.querySelector('p')||paper.querySelector('.flow-run');
@@ -218,12 +222,18 @@ window.rillNative=message=>{
     }
     const bounds=p.getBoundingClientRect();
     if(!bounds.width||!bounds.height||!p.textContent.includes(prefix))return report({error:'no layout'});
+    const laidOut=performance.now();
+    const preview=inspectPreview();
+    if(trackPictures)preview.pictures=paper.querySelectorAll('img[data-path="dawn.png"]').length;
     const begin=performance.now();
     draw(0);
     const field=active?.field;
     if(!field||!field.value.startsWith(prefix)||(blank&&field.value!=='')||field.disabled||field.readOnly)return report({error:'no editor'});
     field.getBoundingClientRect();
     const focused=performance.now();
+    const units=field.value.length;
+    const tracked=trackPictures?.(preview,field);
+    const first=tracked?performance.now():focused;
     field.setRangeText('甲',0,0,'end');
     field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:'甲'}));
     const rect=active.field.getBoundingClientRect();
@@ -231,12 +241,73 @@ window.rillNative=message=>{
     if(!rect.width||!rect.height||!state.text.startsWith('甲'+prefix)||!dirty||!active.field.value.startsWith('甲'+prefix)||
        (blank&&state.text!=='甲'))
       return report({error:'edit rejected'});
-    report({layout_ms:begin-start,activate_ms:focused-begin,input_ms:done-focused,
+    let following_ms;
+    if(preview){
+      tracked?.check('甲');
+      if(active.field!==field||field.selectionEnd!==1||!pageEdits.get(0)?.text.startsWith('甲'+prefix))
+        return report({error:'first edit did not reach page'});
+      preview.units=units;
+      following_ms=[];
+      let typed='甲';
+      // Force layout on every edit. Keep validation out of the timed
+      // interval and reject a missing glyph or replaced editor immediately.
+      for(const glyph of '乙丙丁戊己庚辛'){
+        const t=performance.now();
+        field.setRangeText(glyph,typed.length,typed.length,'end');
+        field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:glyph}));
+        const box=field.getBoundingClientRect();
+        following_ms.push(performance.now()-t);
+        typed+=glyph;
+        tracked?.check(typed);
+        if(!box.width||!box.height||field!==active?.field||field.selectionEnd!==typed.length||
+           !field.value.startsWith(typed+prefix)||!state.text.startsWith(typed+prefix)||
+           !pageEdits.get(0)?.text.startsWith(typed+prefix))
+          return report({error:'subsequent edit rejected'});
+      }
+    }
+    if(tracked)await tracked.finish();
+    report({preview,following_ms,layout_ms:laidOut-start,activate_ms:focused-begin,input_ms:done-first,
       large:state.large,blank,hidden:document.hidden,patches:pageEdits.size});
   };
   setTimeout(attempt,0);
 };
 """
+    # The optional DOM inspection is outside the layout and activation intervals.
+    driver += """
+function inspectPreview(){
+  const count=selector=>paper.querySelectorAll(selector).length;
+  return {nodes:count('*'),formulas:count('math'),powers:count('msup'),
+    fractions:count('mfrac'),bold:count('strong')};
+}
+""" if rich else "function inspectPreview(){}"
+    driver += """
+function trackPictures(preview,field){
+  const sheet=active.node.querySelector('.inline-sheet');
+  const images=Array.from(sheet?.querySelectorAll('img')??[]);
+  const fractions=Array.from(sheet?.querySelectorAll('mfrac')??[]);
+  const nodes=[...images,...fractions],source=field.value;
+  preview.activePictures=images.length;
+  preview.activeFractions=fractions.length;
+  preview.retained=images.length===source.split('dawn.png').length-1&&
+    fractions.length===source.split('frac{1}{2}').length-1&&
+    images.every(img=>img.dataset.path==='dawn.png'&&img.alt==='日出'&&
+      img.getAttribute('width')===(source.includes('<img ')?'24':null));
+  return {
+    check(typed){
+      preview.retained&&=field.value===typed+source&&nodes.every(el=>el.isConnected&&active.node.contains(el));
+    },
+    async finish(){
+      // Decoding can finish after the synchronous burst. Keep the wait
+      // out of the input times and verify the original elements again.
+      const deadline=performance.now()+10000;
+      while(images.some(img=>!img.complete||!img.naturalWidth)&&performance.now()<deadline)
+        await new Promise(r=>setTimeout(r,20));
+      preview.decoded=images.length>0&&images.every(img=>img.complete&&img.naturalWidth>0&&img.naturalHeight>0);
+      preview.retained&&=nodes.every(el=>el.isConnected&&active?.node.contains(el));
+    }
+  };
+}
+""" if pictures else "const trackPictures=null;"
     check = r"""
 if let Request::Painted { ref name, .. } = request
     && let Some(data) = name.strip_prefix("input-") {
@@ -593,7 +664,9 @@ with tempfile.TemporaryDirectory(prefix='windows-', dir=ROOT / 'target') as fold
             with path.open('rb') as stream:
                 return hashlib.file_digest(stream, 'sha256').hexdigest()
         from input_cases import fixture, reading, samples
-        for shape, mib in samples('--extended' in sys.argv[2:]):
+        if pictures:
+            shutil.copyfile(ROOT / 'docs/mac-0.33.18/dawn.png', work / 'dawn.png')
+        for shape, mib in samples('--extended' in sys.argv[2:], rich, pictures):
             path = work / f'首段-{shape}-{mib}.md'
             size = fixture(path, shape, mib)
             before = digest(path)

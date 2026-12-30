@@ -12,3 +12,12 @@
 
 #paper .mac-style-hint{pointer-events:none;user-select:none;color:var(--muted);font-weight:400}
 #paper .mac-style-hint::before{content:attr(data-marker)}
+
+#paper .inline-typeset-image{display:inline-block;max-width:100%;vertical-align:middle;cursor:pointer}
+#paper .inline-typeset-image img{display:block}
+#paper .inline-image-percent img{width:100%}
+#paper .inline-typeset-image.mac-text-selection{outline:2px solid var(--accent);outline-offset:1px}
+#paper .inline-sheet.mac-picture-only{text-align:center}
+#paper .mac-picture-only>.mac-picture-source{display:block;text-align:start;min-height:1lh}
+#paper .inline-sheet:not(.mac-picture-only) .mac-picture-source::after{content:"\A";white-space:pre}
+#paper .inline-sheet .mac-picture-label:hover{background:var(--wash);border-radius:3px}

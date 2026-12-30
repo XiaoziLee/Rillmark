@@ -115,3 +115,22 @@ function foldStreamBlocks(ranges,text,{last=false,formulasOnly=false}={}){
   while(copied<ranges.length)folded.push(ranges[copied++]);
   return folded;
 }
+// A full-sized code run can orphan the closing line, or a very long
+// first line can isolate the opener. Keep a lone marker with the body
+// without promoting the result to a complete fence. streamContext still
+// checks the actual marker, width, line boundary and available bytes.
+function keepCodeDelimiters(ranges,text){
+  let result;
+  for(let i=0;i<ranges.length;i++){
+    const row=ranges[i],prev=result?.at(-1)??ranges[i-1];
+    if(row.kind==='code'&&row.partial&&prev?.kind==='code'&&prev.partial&&
+       prev.blockStart===row.blockStart&&prev.end===row.start&&
+       text[row.start-1]==='\n'&&(
+         prev.start===prev.blockStart&&!prev.carried&&prev.lines===1||
+         row.end===row.blockEnd&&row.lines===1&&/^ {0,3}(?:~{3,}|\x60{3,})[ \t]*\n?$/.test(text.slice(row.start,row.end)))){
+      result??=ranges.slice(0,i);
+      result[result.length-1]={...prev,end:row.end,lines:prev.lines+row.lines};
+    }else result?.push(row);
+  }
+  return result??ranges;
+}

@@ -1,3 +1,21 @@
+// WebKit caches percentage translations for zero-width MathML even
+// after the font or document scale changes. Recompute the reference
+// box on real size changes, without measuring or redrawing the paper.
+// The existing CSS animation identifies only rows with these transforms.
+if(CSS.supports('font','-apple-system-body')&&typeof ResizeObserver!=='undefined'){
+  const bounds=new ResizeObserver(entries=>{
+    for(const {target:row} of entries){
+      if(!row.isConnected){bounds.unobserve(row);continue}
+      // Both reference boxes coincide on a borderless MathML row.
+      row.style.transformBox=row.style.transformBox==='content-box'?'':'content-box';
+    }
+  });
+  document.addEventListener('animationstart',event=>{
+    if(event.animationName==='rm-overlap-bounds'&&
+        event.target.matches('math :is(.rm-mathclap,.rm-mathllap)>mrow'))bounds.observe(event.target);
+  });
+}
+
 // Only the visible Mac writing surface adapts to the column. Use the
 // natural width WebKit already laid out on overflow. No cloned MathML,
 // offscreen ruler, or whole-document scan on each keystroke.
@@ -71,7 +89,7 @@ const watchMacFormula=(()=>{
   hooks.mount.push((node,b)=>{
     if(b.kind==='math'){
       watch(node);
-      if(b.literal||state.raw||state.readOnly||!node.querySelector(':scope>math[display=block]')||
+      if(b.literal||state.raw||state.readOnly||node.querySelector(':scope>button.mac-tex-open')||!node.querySelector(':scope>math[display=block]')||
          !equationBounds(state.text.slice(b.start,b.end)))return;
       // Use the existing block click path for the TeX insertion point.
       // The control is also reachable by keyboard. No text node is added
@@ -86,3 +104,19 @@ const watchMacFormula=(()=>{
   });
   return watch;
 })();
+
+// Late numbering can arrive between pointerdown and pointerup, or after
+// Tab has focused the TeX button. Replace just the rendered expression.
+// The usual mount hooks still attach links and refit the new MathML.
+function updateMacFormula(node,b){
+  if(!desktop||window.__rillMac!==true||state.raw||state.readOnly||b.literal||
+     node.childElementCount!==2||!node.lastElementChild.matches('button.mac-tex-open')||
+     !node.firstElementChild.matches('math[display=block]')||
+     !equationBounds(state.text.slice(b.start,b.end)))return false;
+  const template=document.createElement('template');
+  template.innerHTML=b.html;
+  const content=template.content;
+  if(content.childElementCount!==1||!content.firstElementChild.matches('math[display=block]'))return false;
+  node.firstElementChild.replaceWith(content.firstElementChild);
+  return true;
+}

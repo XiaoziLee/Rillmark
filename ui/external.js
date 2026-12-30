@@ -42,23 +42,20 @@ const webActions=(()=>{
     current=close;
     document.body.append(box);box.showModal();cancel.focus();
   }
-  hooks.mount.push((node,block)=>{
-    if(block.kind==='export'||state.raw||!block.html?.includes('data-external='))return;
-    for(const link of node.querySelectorAll('a[data-external]')){
-      const url=address(link.dataset.external);
-      if(!url)continue;
-      link.tabIndex=0;link.setAttribute('role','link');
-      link.setAttribute('aria-description',state.readOnly?
-        '单击或按回车键确认外部链接':'按住 ⌘ 或 Ctrl 单击，或按回车键确认外部链接');
-      const follow=e=>{e.preventDefault();e.stopPropagation();open(url.href)};
-      link.onclick=e=>{
-        if(e.defaultPrevented||e.shiftKey||e.altKey||e.button!==0)return;
-        // A drag to select link text also produces a click in some engines.
-        const plain=state.readOnly&&getSelection()?.isCollapsed;
-        if(plain||e.metaKey||e.ctrlKey)follow(e);
-      };
-      link.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)follow(e)};
-    }
+  registerLinks('external',link=>{
+    const url=address(link.dataset.external);
+    if(!url)return;
+    link.tabIndex=0;link.setAttribute('role','link');
+    link.setAttribute('aria-description',state.readOnly?
+      '单击或按回车键确认外部链接':'按住 ⌘ 或 Ctrl 单击，或按回车键确认外部链接');
+    const follow=e=>{e.preventDefault();e.stopPropagation();open(url.href)};
+    link.onclick=e=>{
+      if(e.defaultPrevented||e.shiftKey||e.altKey||e.button!==0)return;
+      // A drag to select link text also produces a click in some engines.
+      const plain=state.readOnly&&getSelection()?.isCollapsed;
+      if(plain||e.metaKey||e.ctrlKey)follow(e);
+    };
+    link.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)follow(e)};
   });
   hooks.start.push(()=>resetHooks.push(()=>current?.()));
   return {address,open};

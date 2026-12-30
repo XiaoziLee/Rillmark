@@ -437,5 +437,5 @@ const streamGridSelection=(()=>{
     },true);
     pageReset.push(clear);pageChanged.push(clear);hooks.changes.push(clear);
   });
-  return {begin,paint,clear,hit,same};
+  return {begin,paint,clear,hit,same,get current(){return selection}};
 })();

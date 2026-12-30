@@ -20,8 +20,8 @@ function prepareMathGroups(cache,parts){
   cache.previous=null;
   cache.local={positions,rows,text:cache.text,needed:0,count:rows.reduce((n,r)=>n+r.formulas.length,0)};
 }
-function renderMathGroups(cache,run,locate=false){
-  const {parts,inline,tags,text,store,local}=cache;
+function mathGroupInput(cache,run){
+  const {parts,text,store,local}=cache;
   const start=local?Math.floor(local.positions.get(run)/mathBatch)*mathBatch:0;
   const subset=parts.slice(start,start+mathBatch);
   const {before,after}=mathSurroundings(store);
@@ -36,7 +36,14 @@ function renderMathGroups(cache,run,locate=false){
   }
   const runs=subset.map(r=>text.slice(r.start,r.end));
   const references=referenceIndex.select(runs.join('\n'));
-  const groups=call({op:'mathRuns',math:{runs,before,after,locate,references},inline,tags,syntax:{...syntaxFeatures,fragment:true}});
+  return {subset,runs,before,after,references};
+}
+function renderMathGroups(cache,run,locate=false,input=mathGroupInput(cache,run)){
+  const {parts,inline,tags,local}=cache;
+  const {subset,runs,before,after,references}=input;
+  const render=mode=>call({op:'mathRuns',math:{runs,before,after,locate,references},inline,tags:mode,syntax:{...syntaxFeatures,fragment:true}});
+  const groups=render(tags);
+  if(earlierMacMath())reserveMacTags(groups,runs,render);
   if(locate)return groups[subset.indexOf(run)];
   if(local&&after.length&&groups.some(group=>group.some(b=>b.html.includes('data-equation=')))){
     // A known later label may already resolve, but its automatic number
@@ -86,4 +93,23 @@ function scheduleLocalMath(cache){
     }else scheduleLocalMath(cache);
   },4);
   return true;
+}
+
+// Preserve the renderer's real alignment table while automatic numbers
+// are unknown. Empty MathML cells reserve a digit without a provisional
+// number in copied text or an actionable link. Resolve explicit TeX tags
+// and references with the renderer's own unnumbered mode.
+function reserveMacTags(groups,runs,render){
+  let explicit;
+  const tags=()=>explicit??=render('none');
+  for(const [i,group] of groups.entries())for(const [j,b] of group.entries()){
+    if(b.html.includes('data-equation=')||b.kind==='math'&&/\\tag\b/.test(runs[i].slice(b.start,b.end))){
+      const plain=tags()[i]?.[j];
+      if(!plain||plain.start!==b.start||plain.end!==b.end)continue;
+      b.html=plain.html.replace(/<a data-equation="#rm-eq-[^"]*">(\(?)\?\?(\)?)<\/a>/g,'$1…$2');
+    }else if(b.kind==='math'&&b.html.includes('<mtext>(')){
+      b.html=b.html.replace(/(<mtd style="width: 50%;text-align: right;[^>]*>)<mtext>\(\d+\)<\/mtext>/g,
+        '$1<mtext class="rm-tag-wait" aria-hidden="true"></mtext>');
+    }
+  }
 }

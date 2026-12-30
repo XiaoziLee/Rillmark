@@ -1,7 +1,7 @@
-"""Verify the two Mac slices use Apple's system WebKit and list their direct imports."""
+"""Verify a universal or single-architecture Mac app uses Apple's system WebKit."""
+import argparse
 import re
 import subprocess
-import sys
 from pathlib import Path, PurePosixPath
 
 MEMBERS = {
@@ -40,15 +40,26 @@ def members(contents):
         raise ValueError("Review Mac bundle contents: " + repr(sorted(found ^ MEMBERS)))
 
 
-def verify(bundle):
+ARCHES = ("arm64", "x86_64")
+
+
+def verify(bundle, arch=None):
     contents = bundle / "Contents"
     members(contents)
-    for arch in ("arm64", "x86_64"):
-        report = subprocess.check_output(
-            ["/usr/bin/otool", "-arch", arch, "-L", contents / "MacOS/Rillmark"], text=True)
+    binary = contents / "MacOS/Rillmark"
+    expected = ARCHES if arch is None else (arch,)
+    found = subprocess.check_output(["/usr/bin/lipo", "-archs", binary], text=True).split()
+    if (arch is not None and arch not in ARCHES) or sorted(found) != sorted(expected):
+        raise ValueError("Unexpected Mac architectures, expected " + ", ".join(expected))
+    for cpu in expected:
+        report = subprocess.check_output(["/usr/bin/otool", "-arch", cpu, "-L", binary], text=True)
         libraries = imports(report)
-        print(f"{arch}: {len(libraries)} direct system imports, including WebKit")
+        print(f"{cpu}: {len(libraries)} direct system imports, including WebKit")
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("--arch", choices=ARCHES, help="require just this CPU, default requires both")
+    args = parser.parse_args()
+    verify(args.bundle, args.arch)

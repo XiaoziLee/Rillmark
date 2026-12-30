@@ -21,7 +21,16 @@ await test(async(p,k,f,q)=>{
   const end=text.indexOf('）');
   await show(end);
   await visible(end);
+  const retained=await strips.first().elementHandle();
   await k.press('ArrowRight');await visible(end+1);
+  assert.ok(await retained.evaluate(box=>box.isConnected&&box.contains(active.node.querySelector('.inline-caret'))));
+  await k.press('ArrowLeft');await visible(end);
+  // Manual pan can leave the caret out of sight without changing width.
+  // Moving it again must reveal it in the very same strip.
+  await strips.first().evaluate(box=>box.scrollLeft=0);
+  await p.waitForFunction(()=>!paper.querySelector('.mac-math-strip').scrollLeft);
+  await k.press('ArrowRight');await visible(end+1);
+  assert.ok(await retained.evaluate(box=>box.isConnected&&box.scrollLeft>0));
   await k.press('ArrowLeft');await visible(end);
   await k.insertText('米');
   assert.equal(await p.evaluate(()=>serialized()),text.slice(0,end)+'米'+text.slice(end));

@@ -1,5 +1,5 @@
 #paper .table-fragment :is(td,th)[aria-selected=true],
-#paper .table-fragment :is(td,th)[aria-selected=true]>input{
+#paper .table-fragment :is(td,th)[aria-selected=true]>:is(input,textarea.mac-grid-lines){
   background-color:color-mix(in srgb,var(--accent) 21%,var(--paper))
 }
 #stream-grid-selection{

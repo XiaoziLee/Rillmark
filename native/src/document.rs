@@ -16,14 +16,20 @@ mod image_header;
 mod paged_generation;
 pub use image_copy::ImageCopy;
 mod index;
+mod math_batch;
 mod pages;
 mod recovery;
+mod reference_batch;
 mod replace;
+mod scan_batch;
 pub use context::PageContext;
-pub use index::PageIndex;
+pub use index::{IndexedPages, PageIndex};
+pub use math_batch::MathBatch;
 pub(crate) use pages::ScanWindow;
 pub use recovery::Origin;
+pub use reference_batch::{ReferenceBatch, ReferenceCandidate};
 pub use save_pages::{ExportFile, ExportFormat, LiveSave, PreparedSave};
+pub use scan_batch::{ScanCursor, ScanCursor as MathCursor};
 mod save_lock;
 mod save_pages;
 mod snapshot;
@@ -41,7 +47,7 @@ pub const LIMIT: u64 = 2 * 1024 * 1024;
 
 pub const PAGE: u64 = 64 * 1024;
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Patch {
     pub page: u64,
     pub original: String,

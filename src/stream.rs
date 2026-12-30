@@ -13,7 +13,7 @@ pub use references::scan_references;
 mod scan;
 pub use notes::scan_notes;
 pub use ranges::{Context, Group, Ranges, ranges, window_ranges};
-pub(crate) use ranges::{format_selection, planned_ranges, source_blocks};
+pub(crate) use ranges::{View, format_selection, planned_ranges, source_blocks};
 pub use scan::{Checkpoint, InputPage, Scan, scan_context};
 
 #[derive(Debug, Deserialize, Serialize, PartialEq)]

@@ -12,7 +12,15 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.setContent('<main id="host"></main>');
   await page.addStyleTag({ path: 'ui/grid.css' });
-  for (const path of ['ui/bridge.js', 'ui/grid.js']) await page.addScriptTag({ path });
+  // Exercise the web editor with the real shared Tab and history handlers.
+  // This isolated document has no native shell or surrounding paragraphs.
+  await page.evaluate(()=>{
+    window.desktop=false;
+    window.hooks={mount:[],key:[]};
+    window.active={start:0};
+  });
+  for (const path of ['ui/bridge.js','ui/format-tab.js','ui/grid-mac-history.js','ui/grid.js'])
+    await page.addScriptTag({path});
   await page.evaluate(async binary => {
     const { instance } = await WebAssembly.instantiate(Uint8Array.from(atob(binary), c => c.charCodeAt(0)));
     window.call = connect(instance.exports);
@@ -72,6 +80,8 @@ try {
 
   await open(sample, 0, 1);
   const press = key => page.keyboard.press(key);
+  await press('ArrowRight');
+  assert.deepEqual(await focused(), [0, 1]);
   await press('Tab');
   assert.deepEqual(await focused(), [1, 0]);
   await press('Shift+Tab');

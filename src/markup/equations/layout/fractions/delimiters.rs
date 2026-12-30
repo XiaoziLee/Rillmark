@@ -490,7 +490,7 @@ mod tests {
         }
         for src in [
             r"$\left(\frac12\right)^{x^2}$",
-            r"$\left(\frac12\right)^{x+\alpha}$",
+            r"$\left(\frac12\right)^{x+\aleph}$",
             r"$\left(\frac12,1\right]^2$",
             r"$x^{\left(\frac12\right)^2}$",
             r"$$\left(\frac12\right)^2$$",
@@ -611,7 +611,7 @@ mod tests {
         for expr in [
             r"$\left(x^{i+j^2}\right)$",
             r"$\left(x^2_{i^j}\right)$",
-            r"$\left(x^\alpha\right)$",
+            r"$\left(x^\aleph\right)$",
             r"$$\left(x^2\right)$$",
         ] {
             let h = &render(expr, true)[0].html;
@@ -721,7 +721,7 @@ mod tests {
         for s in [
             r"$\left(x_{i^j}\right)$",
             r"$\left(x_i^{2^n}\right)$",
-            r"$\left(x_\alpha\right)$",
+            r"$\left(x_\aleph\right)$",
             r"$$\left(x_i\right)$$",
         ] {
             let h = &render(s, true)[0].html;
@@ -763,7 +763,7 @@ mod tests {
         for tex in [
             r"\left(x_i^2,y_j^2\right)^2",
             r"\left(x_i^{n^2}\right)^2",
-            r"\left(x_\alpha^2\right)^2",
+            r"\left(x_\aleph^2\right)^2",
         ] {
             let h = &render(&format!("${tex}$"), true)[0].html;
             assert!(
@@ -795,7 +795,7 @@ mod tests {
             );
         }
         for src in [
-            r"$\left(x_{i+\alpha}\right)$",
+            r"$\left(x_{i+\aleph}\right)$",
             r"$\left(x\right.$",
             r"$\left(\sqrt x\right)$",
             r"$\left(\frac{a+b+c}{x}\right)$",
@@ -819,7 +819,7 @@ mod tests {
             r"$\left(\frac12+x+y\right)$",
             r"$\left(\dfrac12\right)$",
             r"$x^{\left(\frac12\right)}$",
-            r"$\left\{\frac{x^{n+\alpha}}{2}\right\}$",
+            r"$\left\{\frac{x^{n+\aleph}}{2}\right\}$",
             r"$\big(\frac12\big)$",
             r"$$\left(\frac12\right)$$",
         ] {

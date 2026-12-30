@@ -1,0 +1,1019 @@
+//! Adjacent 7pt atoms in a top-level fraction. A radical or a sized
+//! fence measures its own extent and keeps the simpler argument grammar.
+use super::super::{flat_script::greek_points, variable::UPRIGHT};
+use super::{Argument, Label, Script, Term, power_extent};
+use std::fmt::{Display, Write};
+
+pub(super) enum Attachment {
+    Power(Label),
+    Index(Label),
+}
+
+pub(super) fn write_atom(
+    (base, height, depth): (f32, f32, f32),
+    glyph: impl Display,
+    script: Option<Attachment>,
+    denom: bool,
+    out: &mut String,
+) {
+    let Some(script) = script else {
+        let (w, h, d) = (base / 7., height / 7., depth / 7.);
+        write!(
+            out,
+            r#"<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em">{glyph}</mpadded>"#
+        )
+        .unwrap();
+        return;
+    };
+    let (h, label, upper, vpos) = match script {
+        Attachment::Power(c) => {
+            // TeX lifts by 3.01779pt in script style and 1.99998pt
+            // in cramped style. Offsets below use the 5pt label's em.
+            let rise = if denom { "-.0046" } else { ".09536" };
+            (height.max(power_extent(c, denom)), c, true, rise)
+        }
+        Attachment::Index(c) => (height, c, false, c.lowering().1),
+    };
+    write_script((base, h, depth), glyph, label, upper, vpos, out);
+}
+
+fn write_script(
+    (base, h, depth): (f32, f32, f32),
+    glyph: impl Display,
+    label: Label,
+    upper: bool,
+    vpos: impl Display,
+    out: &mut String,
+) {
+    let (kind, node) = if upper {
+        ("power", "msup")
+    } else {
+        ("index", "msub")
+    };
+    let width = (base + label.width() + 0.5) / 7.;
+    let (h, d, base) = (h / 7., depth / 7., base / 7.);
+    write!(out,r#"<mpadded class="rm-frac-{kind}" width="{width:.5}em" height="{h:.5}em" depth="{d:.5}em"><{node}>"#).unwrap();
+    write!(
+        out,
+        r#"<mpadded width="{base:.5}em" height=".43055em" depth="0">{glyph}</mpadded>"#
+    )
+    .unwrap();
+    write!(
+        out,
+        r#"<mpadded height=".6em" depth="0" voffset="{vpos}em">"#
+    )
+    .unwrap();
+    label.write(out);
+    write!(out, "</mpadded></{node}></mpadded>").unwrap();
+}
+
+pub(super) struct Symbol<'a> {
+    glyph: &'a str,
+    metrics: (f32, f32, f32),
+    power: Option<Label>,
+}
+impl<'a> Symbol<'a> {
+    fn greek(start: &'a str) -> Option<(&'a str, (f32, f32, f32), &'a str)> {
+        let (body, end, upright) = match start.strip_prefix(UPRIGHT) {
+            Some(body) => (body, "</mi></mrow>", true),
+            None => (start.strip_prefix("<mi>")?, "</mi>", false),
+        };
+        let c = body.chars().next()?;
+        if c.is_uppercase() != upright {
+            return None;
+        }
+        let metrics = greek_points(c)?;
+        let rest = body[c.len_utf8()..].strip_prefix(end)?;
+        Some((&start[..start.len() - rest.len()], metrics, rest))
+    }
+
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        let sup = src.strip_prefix("<msup>");
+        let start = sup.unwrap_or(src);
+        // TeX Live 2026, 10pt article, \hbox{$\scriptstyle ...$}.
+        // Only the exact generated atoms may be copied into the output.
+        let (glyph, metrics, rest) = [
+            (
+                r#"<mo lspace="0" rspace="0">𝜕</mo>"#,
+                (4.70103, 4.86110, 0.),
+            ),
+            ("<mo>𝜕</mo>", (4.70103, 4.86110, 0.)),
+            (
+                r#"<mrow><mspace/><mi mathvariant="normal">d</mi></mrow>"#,
+                (4.41669, 4.86110, 0.),
+            ),
+        ]
+        .into_iter()
+        .find_map(|(g, m)| start.strip_prefix(g).map(|tail| (g, m, tail)))
+        .or_else(|| Self::greek(start))?;
+        let (power, rest) = if sup.is_some() {
+            let (c, tail) = Label::read(rest)?;
+            (Some(c), tail.strip_prefix("</msup>")?)
+        } else {
+            (None, rest)
+        };
+        Some((
+            Self {
+                glyph,
+                metrics,
+                power,
+            },
+            rest,
+        ))
+    }
+
+    fn write(&self, denom: bool, out: &mut String) {
+        // A bare partial in a numerator can inherit binary-operator
+        // spacing through mpadded in Blink. It is the whole argument.
+        let glyph = match self.glyph {
+            "<mo>𝜕</mo>" => r#"<mo lspace="0" rspace="0">𝜕</mo>"#,
+            other => other,
+        };
+        write_atom(
+            self.metrics,
+            glyph,
+            self.power.map(Attachment::Power),
+            denom,
+            out,
+        );
+    }
+}
+
+// Ordinary 7pt Computer Modern delimiters, measured with pdfTeX in
+// scriptstyle. A scalable delimiter has a different layout path.
+#[derive(Clone, Copy)]
+pub(super) enum Fixed {
+    Round,
+    Square,
+    Brace,
+    Floor,
+    Ceiling,
+    Angle,
+    Absolute,
+    Norm,
+    Vert,
+    DoubleVert,
+}
+
+impl Fixed {
+    fn open(src: &str) -> Option<(Self, &str)> {
+        // Distinguish the explicit left/right commands from the ordinary
+        // vertical strokes. Never pair one form with a different closer.
+        if let Some(open) = src.strip_prefix(r#"<mo stretchy="false" "#) {
+            for (prefix, kind) in [
+                (r#"form="prefix">|</mo>"#, Self::Absolute),
+                (r#"form="prefix">‖</mo>"#, Self::Norm),
+                (r#"lspace="0" rspace="0">|</mo>"#, Self::Vert),
+                (r#"lspace="0" rspace="0">‖</mo>"#, Self::DoubleVert),
+            ] {
+                if let Some(tail) = open.strip_prefix(prefix) {
+                    return Some((kind, tail));
+                }
+            }
+        }
+        let rest = src.strip_prefix(r#"<mo stretchy="false">"#)?;
+        let sign = rest.chars().next()?;
+        let pair = match sign {
+            '(' => Self::Round,
+            '[' => Self::Square,
+            '{' => Self::Brace,
+            '⌊' => Self::Floor,
+            '⌈' => Self::Ceiling,
+            '⟨' => Self::Angle,
+            _ => return None,
+        };
+        Some((pair, rest[sign.len_utf8()..].strip_prefix("</mo>")?))
+    }
+
+    fn close(self) -> &'static str {
+        match self {
+            Self::Round => r#"<mo stretchy="false">)</mo>"#,
+            Self::Square => r#"<mo stretchy="false">]</mo>"#,
+            Self::Brace => r#"<mo stretchy="false">}</mo>"#,
+            Self::Floor => r#"<mo stretchy="false">⌋</mo>"#,
+            Self::Ceiling => r#"<mo stretchy="false">⌉</mo>"#,
+            Self::Angle => r#"<mo stretchy="false">⟩</mo>"#,
+            Self::Absolute => r#"<mo stretchy="false" form="postfix">|</mo>"#,
+            Self::Norm => r#"<mo stretchy="false" form="postfix">‖</mo>"#,
+            Self::Vert => r#"<mo stretchy="false" lspace="0" rspace="0">|</mo>"#,
+            Self::DoubleVert => r#"<mo stretchy="false" lspace="0" rspace="0">‖</mo>"#,
+        }
+    }
+
+    fn width(self) -> f32 {
+        match self {
+            Self::Round => 3.12502,
+            Self::Square => 2.26390,
+            // cmsy7, pdfTeX 10pt article, \hbox{$\scriptstyle\lbrace$}.
+            Self::Brace | Self::Norm | Self::DoubleVert => 4.09723,
+            Self::Absolute | Self::Vert => 2.375,
+            Self::Floor | Self::Ceiling => 3.66667,
+            Self::Angle => 3.23611,
+        }
+    }
+
+    fn write_sign(
+        metrics: (f32, f32, f32),
+        glyph: impl Display,
+        script: Option<Script>,
+        denom: bool,
+        out: &mut String,
+    ) {
+        let (width, height, mut depth) = metrics;
+        let attachment = match script {
+            None => None,
+            Some(Script::Index(c)) => {
+                depth = depth.max(c.lowering().0 + c.depth());
+                Some(Attachment::Index(c))
+            }
+            Some(Script::Power(c)) => Some(Attachment::Power(c)),
+            Some(Script::Pair(low, high)) => {
+                return super::pair::fixed(metrics, glyph, low, high, denom, out);
+            }
+        };
+        write_atom((width, height, depth), glyph, attachment, denom, out);
+    }
+
+    fn paint(self, c: char, right: bool, script: Option<Script>, denom: bool, out: &mut String) {
+        let metrics = (self.width(), 5.25, 1.75);
+        // Centre the Latin Modern Math outlines inside the wider cmsy7
+        // boxes. Read the original advances from the font's hmtx table.
+        let advance = match c {
+            '|' => Some(0.278),
+            '‖' => Some(0.398),
+            '⌊' | '⌋' | '⌈' | '⌉' => Some(0.444),
+            '⟨' | '⟩' => Some(0.389),
+            _ => None,
+        };
+        if let Some(advance) = advance {
+            let pad = (self.width() / 7. - advance) * 0.5;
+            let form = match self {
+                Self::Absolute | Self::Norm if right => r#" form="postfix""#,
+                Self::Absolute | Self::Norm => r#" form="prefix""#,
+                _ => "",
+            };
+            Self::write_sign(
+                metrics,
+                format_args!(
+                    r#"<mpadded lspace="{pad:.5}em"><mo stretchy="false"{form} lspace="0" rspace="0">{c}</mo></mpadded>"#
+                ),
+                script,
+                denom,
+                out,
+            );
+        } else {
+            Self::write_sign(
+                metrics,
+                format_args!(r#"<mo stretchy="false" lspace="0" rspace="0">{c}</mo>"#),
+                script,
+                denom,
+                out,
+            );
+        }
+    }
+}
+
+// MathML keeps decimal numbers in one mn. Retain every digit, including
+// leading and trailing zeros. cmr7 digits have equal widths. The decimal
+// point is the narrower cmmi7 glyph and has no extra punctuation glue.
+pub(super) struct Number<'a> {
+    text: &'a str,
+    width: f32,
+}
+impl<'a> Number<'a> {
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        let (text, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+        let width = match text.split_once('.') {
+            Some((a, b)) if digits(a) && digits(b) => 3.98613 * (a.len() + b.len()) as f32 + 2.375,
+            None if text.len() > 1 && digits(text) => 3.98613 * text.len() as f32,
+            _ => return None,
+        };
+        Some((Self { text, width }, rest))
+    }
+    fn write(&self, denom: bool, out: &mut String) {
+        write_atom(
+            (self.width, 4.51111, 0.),
+            format_args!("<mn>{}</mn>", self.text),
+            None,
+            denom,
+            out,
+        );
+    }
+}
+
+pub(super) enum Factor<'a> {
+    Term(Term),
+    Number(Number<'a>),
+    Factorial,
+    Symbol(Symbol<'a>),
+    Function(Box<Function<'a>>),
+    Group(Fixed, Series<'a>, Option<Script>),
+}
+impl<'a> Factor<'a> {
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some((t, rest)) = Term::read(src) {
+            return Some((Self::Term(t), rest));
+        }
+        if let Some((n, rest)) = Number::read(src) {
+            return Some((Self::Number(n), rest));
+        }
+        let (s, rest) = Symbol::read(src)?;
+        Some((Self::Symbol(s), rest))
+    }
+    fn product(src: &'a str, first: bool, depth: u8) -> Option<(Self, &'a str)> {
+        if let Some(atom) = Self::read(src) {
+            return Some(atom);
+        }
+        // Ordinary TeX delimiters are consecutive atoms. A script
+        // attaches to the closing glyph, not to a stretching fence.
+        if let Some((pair, inner)) = Fixed::open(src) {
+            // Keep the recursive fast path bounded. If a fence, operator
+            // or exponent fails, the entire fraction keeps its MathML.
+            if depth >= 4 {
+                return None;
+            }
+            let close = pair.close();
+            let mut end = None;
+            let (group, _) = Series::terms(inner, depth + 1, |s| {
+                end = Script::read(s, |body| Some(((), body.strip_prefix(close)?)));
+                end.is_some()
+            })?;
+            let ((), script, rest) = end?;
+            return Some((Self::Group(pair, group, script), rest));
+        }
+        // Function arguments can contain groups but never recurse into
+        // another function. Only match functions in top-level products.
+        if depth != 0 {
+            return None;
+        }
+        let src = if first {
+            src
+        } else {
+            // Only match the automatic Ord-Op spacing from the parser.
+            // Explicit TeX spaces have different MathML and stay intact.
+            src.strip_prefix(r#"<mspace width="0.1667em"/>"#)?
+        };
+        let (f, rest) = Function::read(src)?;
+        Some((Self::Function(Box::new(f)), rest))
+    }
+    fn write(&self, next: Option<u8>, denom: bool, out: &mut String) {
+        match self {
+            Self::Term(t) => t.write_factor(next, denom, out),
+            Self::Number(n) => n.write(denom, out),
+            Self::Factorial => write_atom(
+                (2.2639, 4.8611, 0.),
+                r#"<mo form="postfix" lspace="0" rspace="0">!</mo>"#,
+                None,
+                denom,
+                out,
+            ),
+            Self::Symbol(s) => s.write(denom, out),
+            Self::Function(f) => f.write(next, denom, out),
+            Self::Group(pair, g, script) => g.fenced(*pair, *script, denom, out),
+        }
+    }
+}
+
+mod function;
+use function::Function;
+
+// One script-style list. There is no binary-operator glue in this style.
+// Only the fixed zero-space operators from the MathML writer qualify.
+pub(super) struct Series<'a>(Vec<(Option<char>, Factor<'a>)>);
+
+impl<'a> Series<'a> {
+    fn read(src: &'a str, close: &str, depth: u8) -> Option<(Self, &'a str)> {
+        let (items, tail) = Self::terms(src, depth, |s| s.starts_with(close))?;
+        Some((items, tail.strip_prefix(close)?))
+    }
+
+    fn terms(
+        mut src: &'a str,
+        depth: u8,
+        mut done: impl FnMut(&'a str) -> bool,
+    ) -> Option<(Self, &'a str)> {
+        let mut terms = Vec::new();
+        // A fourth mixed partial has four pairs of adjacent factors.
+        // Reject longer lists in their entirety, never style a prefix.
+        while terms.len() < 8 {
+            // A partial derivative is also emitted as a zero-space mo.
+            // Leave all nonoperators intact for the factor parser.
+            let (sign, rest) = if let Some(t) = src.strip_prefix(r#"<mo lspace="0" rspace="0">"#)
+                && let Some(op) = t.chars().next()
+                && (matches!(op, '+' | '−' | '±' | '∓')
+                    || !terms.is_empty() && matches!(op, '×' | '⋅' | '÷' | '∗' | '∘' | '/'))
+            {
+                (Some(op), t[op.len_utf8()..].strip_prefix("</mo>")?)
+            } else if depth > 0
+                && !terms.is_empty()
+                && let Some(tail) = src.strip_prefix(r#"<mo rspace="0">,</mo>"#)
+            {
+                // Punctuation has no extra glue in script style. Accept
+                // separators only between terms of a complete fenced group.
+                (Some(','), tail)
+            } else {
+                (None, src)
+            };
+            // Factorials are postfix atoms. Only accept a complete suffix
+            // directly after a factor, including another factorial in n!!.
+            let (factor, tail) = if sign.is_none()
+                && !terms.is_empty()
+                && let Some(tail) = rest.strip_prefix(r#"<mo form="postfix">!</mo>"#)
+            {
+                (Factor::Factorial, tail)
+            } else {
+                Factor::product(rest, terms.is_empty() && sign.is_none(), depth)?
+            };
+            terms.push((sign, factor));
+            if done(tail) {
+                return Some((Self(terms), tail));
+            }
+            src = tail;
+        }
+        None
+    }
+
+    // Nested groups can include dozens of independently rounded MathML
+    // boxes. Give the enclosing pair one advance computed in TeX points
+    // so the bar stays centered at small text sizes.
+    fn advance(&self, pair: Fixed, script: Option<Script>, denom: bool) -> Option<f32> {
+        let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
+        let mut width = 2. * pair.width()
+            + match script {
+                None => 0.,
+                Some(Script::Index(c) | Script::Power(c)) => extra(Some(c)),
+                Some(Script::Pair(lo, hi)) => lo.width.max(hi.width) + 0.5,
+            };
+        for (i, (sign, factor)) in self.0.iter().enumerate() {
+            width += match sign {
+                None => 0.,
+                Some('+') => 6.1389,
+                Some('⋅' | ',') => 2.375,
+                Some('∗' | '∘' | '/') => 4.09723,
+                _ => 6.25,
+            };
+            width += match factor {
+                Factor::Term(t) => {
+                    let base = t.metrics().0;
+                    match t.script {
+                        None => base + t.kern(self.next_base(i)),
+                        Some(Script::Power(c)) => base + extra(Some(c)),
+                        Some(Script::Index(c)) => super::lower_advance(t.base) + extra(Some(c)),
+                        Some(Script::Pair(lo, hi)) => {
+                            super::pair::metrics(t.base, base, lo, hi, denom).width
+                        }
+                    }
+                }
+                Factor::Number(n) => n.width,
+                Factor::Factorial => 2.2639,
+                Factor::Symbol(s) => s.metrics.0 + extra(s.power),
+                Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
+                Factor::Function(_) => return None,
+            };
+        }
+        Some(width)
+    }
+
+    fn fenced(&self, pair: Fixed, script: Option<Script>, denom: bool, out: &mut String) {
+        // Each fixed pair has identical metrics on both sides. The script
+        // still uses the surrounding numerator or denominator style.
+        let (left, right, class) = match pair {
+            Fixed::Round => ('(', ')', "rm-frac-parens"),
+            Fixed::Square => ('[', ']', "rm-frac-brackets"),
+            Fixed::Brace => ('{', '}', "rm-frac-braces"),
+            Fixed::Floor => ('⌊', '⌋', "rm-frac-floor"),
+            Fixed::Ceiling => ('⌈', '⌉', "rm-frac-ceiling"),
+            Fixed::Angle => ('⟨', '⟩', "rm-frac-angle"),
+            Fixed::Absolute | Fixed::Vert => ('|', '|', "rm-frac-abs"),
+            Fixed::Norm | Fixed::DoubleVert => ('‖', '‖', "rm-frac-norm"),
+        };
+        let close = if self
+            .0
+            .iter()
+            .any(|(_, factor)| matches!(factor, Factor::Group(..)))
+            && let Some(width) = self.advance(pair, script, denom)
+        {
+            write!(
+                out,
+                r#"<mpadded class="{class}" width="{:.5}em">"#,
+                width / 7.
+            )
+            .unwrap();
+            "</mpadded>"
+        } else {
+            write!(out, r#"<mrow class="{class}">"#).unwrap();
+            "</mrow>"
+        };
+        pair.paint(left, false, None, denom, out);
+        self.write(denom, out);
+        pair.paint(right, true, script, denom, out);
+        out.push_str(close);
+    }
+
+    fn next_base(&self, i: usize) -> Option<u8> {
+        match self.0.get(i + 1) {
+            Some((None, Factor::Term(t))) => Some(t.base),
+            _ => None,
+        }
+    }
+
+    fn write(&self, denom: bool, out: &mut String) {
+        for (i, (sign, factor)) in self.0.iter().enumerate() {
+            if let Some(s) = sign {
+                // cmsy7 dots are much narrower and shallower than the
+                // other binary operators. No inter-atom glue in 7pt type.
+                match s {
+                    // The 7pt slash spans both sides of the baseline and
+                    // never stretches to the height of an adjacent group.
+                    '/' => write_atom(
+                        (4.09723, 5.25, 1.75),
+                        r#"<mo stretchy="false" lspace="0" rspace="0">/</mo>"#,
+                        None,
+                        denom,
+                        out,
+                    ),
+                    ',' => write_atom(
+                        // cmmi7 comma. Its descender can extend below the
+                        // baseline even when both coordinates are upright.
+                        (2.375, 0.80556, 1.3611),
+                        r#"<mo lspace="0" rspace="0">,</mo>"#,
+                        None,
+                        denom,
+                        out,
+                    ),
+                    '⋅' | '∗' | '∘' => {
+                        let width = if *s == '⋅' { 2.375 } else { 4.09723 };
+                        write_atom(
+                            (width, 3.25694, 0.),
+                            format_args!(r#"<mo lspace="0" rspace="0">{s}</mo>"#),
+                            None,
+                            denom,
+                            out,
+                        );
+                    }
+                    _ => Argument::write_sign(*s, out),
+                }
+            } else if i != 0 && matches!(factor, Factor::Function(_)) {
+                out.push_str(r#"<mspace width="0.19511em"/>"#);
+            }
+            // Italic kern pairs never cross an operator.
+            factor.write(self.next_base(i), denom, out);
+        }
+    }
+}
+
+pub(super) enum InlineArgument<'a> {
+    Simple(Argument),
+    Number(Number<'a>),
+    Symbol(Symbol<'a>),
+    Function(Function<'a>),
+    Series(Series<'a>),
+}
+
+impl<'a> InlineArgument<'a> {
+    pub(super) fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some((arg, rest)) = Argument::read(src) {
+            return Some((Self::Simple(arg), rest));
+        }
+        if let Some((n, rest)) = Number::read(src) {
+            return Some((Self::Number(n), rest));
+        }
+        if let Some((s, rest)) = Symbol::read(src) {
+            return Some((Self::Symbol(s), rest));
+        }
+        if let Some((f, rest)) = Function::read(src) {
+            return Some((Self::Function(f), rest));
+        }
+        let (series, tail) = Series::read(src.strip_prefix("<mrow>")?, "</mrow>", 0)?;
+        if series.0.len() == 1
+            && series.0[0].0.is_none()
+            && !matches!(series.0[0].1, Factor::Group(..))
+        {
+            return None;
+        }
+        Some((Self::Series(series), tail))
+    }
+
+    pub(super) fn needs_metrics(&self) -> bool {
+        match self {
+            Self::Simple(arg) => arg.scripted(),
+            _ => true,
+        }
+    }
+
+    pub(super) fn write(&self, denom: bool, out: &mut String) {
+        match self {
+            Self::Simple(arg) => arg.write(denom, out),
+            Self::Number(n) => n.write(denom, out),
+            Self::Symbol(s) => s.write(denom, out),
+            Self::Function(f) => f.write(None, denom, out),
+            Self::Series(series) => {
+                out.push_str(if series.0.iter().any(|(sign, _)| sign.is_some()) {
+                    r#"<mrow class="rm-frac-series">"#
+                } else {
+                    r#"<mrow class="rm-frac-product">"#
+                });
+                series.write(denom, out);
+                out.push_str("</mrow>");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::markup::render;
+
+    #[test]
+    fn decimal_and_integer_runs_keep_the_original_digits_and_one_number_box() {
+        let h = &render(r"$\frac{007}{2.00}$", true)[0].html;
+        assert!(
+            h.contains(r#"width="1.70834em""#) && h.contains("<mn>007</mn>"),
+            "{h}"
+        );
+        assert!(
+            h.contains(r#"width="2.04763em""#) && h.contains("<mn>2.00</mn>"),
+            "{h}"
+        );
+        for malformed in ["1.", ".1", "1.2.3", "1a", "1 2", ""] {
+            let node = format!("<mn>{malformed}</mn>");
+            assert!(super::Number::read(&node).is_none());
+        }
+    }
+
+    #[test]
+    fn factorials_stay_after_their_factor_in_products_and_double_factorials() {
+        let h = &render(r"$\frac{n!!}{k!(n-k)!}$", true)[0].html;
+        let mark = r#"width="0.32341em" height="0.69444em" depth="0.00000em"><mo form="postfix" lspace="0" rspace="0">!</mo>"#;
+        assert_eq!(h.matches(mark).count(), 4, "{h}");
+        assert!(h.find("</mi>").unwrap() < h.find(mark).unwrap());
+        let h = &render(r"$\frac{10!}{(12-k)!}$", true)[0].html;
+        assert_eq!(h.matches(mark).count(), 2, "{h}");
+        assert!(h.contains("<mn>10</mn>") && h.contains("<mn>12</mn>"));
+        for tex in [r"$\frac{!n}{2}$", r"$\frac{x+!}{2}$", r"$\frac{n\,!}{2}$"] {
+            assert!(!render(tex, true)[0].html.contains(mark), "{tex}");
+        }
+    }
+
+    #[test]
+    fn inline_division_in_a_fraction_preserves_the_slash_and_its_depth() {
+        let h = &render(r"$\frac{\lfloor(n-1)/2\rfloor}{a/b}$", true)[0].html;
+        let slash = r#"width="0.58532em" height="0.75000em" depth="0.25000em"><mo stretchy="false" lspace="0" rspace="0">/</mo>"#;
+        assert_eq!(h.matches(slash).count(), 2, "{h}");
+        for malformed in [r"$\frac{/x}{2}$", r"$\frac{x/}{2}$", r"$\frac{x//y}{2}$"] {
+            let h = &render(malformed, true)[0].html;
+            assert!(!h.contains(slash), "{h}");
+        }
+    }
+
+    #[test]
+    fn closing_sign_scripts_stay_on_the_sign_and_follow_the_fraction_style() {
+        let h = &render(r"$\frac{\lVert(x+y)_i\rVert_2^2}{[x+y]_{j}^2}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-index").count(), 1, "{h}");
+        assert_eq!(h.matches("rm-frac-pair").count(), 2);
+        assert_eq!(h.matches("<msubsup>").count(), 2);
+        assert!(h.contains(r#")</mo></mpadded><mpadded height=".6em""#));
+        assert!(h.contains(r#"]</mo></mpadded><mpadded height=".25em""#));
+        assert!(
+            h.contains(r#"width="1.14287em" height="0.89143em" depth="0.28571em""#),
+            "{h}"
+        );
+        assert!(h.contains(r#"voffset="-0.11043em""#), "{h}");
+    }
+
+    #[test]
+    fn malformed_and_scalable_group_scripts_keep_native_mathml() {
+        for src in [
+            r"$\frac{\left|x\right|_2}{2}$",
+            r"$\frac{\lvert x\rVert_2^2}{2}$",
+            r"$\frac{|x|_{abcd}}{2}$",
+            r"$\frac{|x|_{ij}^2}{2}$",
+        ] {
+            let h = &render(src, true)[0].html;
+            assert!(
+                !h.contains("rm-frac-abs") && !h.contains("rm-frac-pair"),
+                "{src} {h}"
+            );
+        }
+        for tail in [
+            "<msub>]</mo><mi>i</mi></msup>",
+            "<msubsup>]</mo><mi>i</mi></msubsup>",
+        ] {
+            assert!(super::Script::read(tail, |s| Some(((), s.strip_prefix("]</mo>")?))).is_none());
+        }
+    }
+
+    #[test]
+    fn paired_absolute_values_and_norms_keep_their_width_and_orientation() {
+        let h = &render(r"$\frac{\lvert\lVert u\rVert-y\rvert}{|x|+\|v\|^2}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-abs").count(), 2, "{h}");
+        assert_eq!(h.matches("rm-frac-norm").count(), 2);
+        assert_eq!(h.matches("rm-frac-power").count(), 1);
+        assert_eq!(h.matches(r#"form="prefix""#).count(), 2);
+        assert_eq!(h.matches(r#"form="postfix""#).count(), 2);
+        assert!(h.contains(r#"lspace="0.03064em""#) && h.contains(r#"lspace="0.09366em""#));
+    }
+
+    #[test]
+    fn mismatched_unpaired_and_resizable_bars_do_not_gain_fixed_metrics() {
+        for tex in [
+            r"$\frac{|x}{|y|}$",
+            r"$\frac{\lvert x\rVert}{2}$",
+            r"$\frac{\lVert u|}{2}$",
+            r"$\frac{\lvert x|}{2}$",
+            r"$\frac{\left|x+y\right|}{2}$",
+            r"$\frac{x\mid y}{2}$",
+            r"$\frac{\|x\,y\|}{2}$",
+            r"$$\frac{|x|}{\lVert y\rVert}$$",
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(
+                !h.contains("rm-frac-abs") && !h.contains("rm-frac-norm"),
+                "{tex} {h}"
+            );
+        }
+    }
+    #[test]
+    fn script_operators_preserve_the_original_glyph_and_omit_binary_glue() {
+        let h = &render(r"$\frac{-b\pm x\cdot y}{2\times a\div z}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-series").count(), 2, "{h}");
+        assert_eq!(h.matches(r#"width=".89286em""#).count(), 4);
+        assert!(h.contains(r#"width="0.33929em""#));
+        for op in ['−', '±', '⋅', '×', '÷'] {
+            assert!(h.contains(&format!(r#"<mo lspace="0" rspace="0">{op}</mo>"#)));
+        }
+        for tex in [
+            r"$\frac{x\cdot}{2}$",
+            r"$\frac{\times x}{2}$",
+            r"$\frac{x\,\div y}{z}$",
+            r"$\frac{x\cdot\times y}{2}$",
+            r"$$\frac{x\cdot y}{2}$$",
+        ] {
+            assert!(!render(tex, true)[0].html.contains("rm-frac-series"));
+        }
+    }
+
+    #[test]
+    fn fixed_groups_pair_fences_and_keep_the_power_on_the_closer() {
+        let h = &render(r"$\frac{(x-1)^2(x+1)}{2(a+b)^{n+1}}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-parens").count(), 3, "{h}");
+        assert_eq!(h.matches("rm-frac-power").count(), 2);
+        assert_eq!(h.matches(")</mo></mpadded><mpadded").count(), 2);
+        assert!(h.contains("-.0046em") && h.contains(".09536em"));
+        for tex in [
+            r"$\frac{(x+y}{2}$",
+            r"$\frac{x+)}{2}$",
+            r"$\frac{()x}{2}$",
+            r"$\frac{(x+)}{2}$",
+            r"$\frac{(x\,y)}{2}$",
+            r"$\frac{\left(x+y\right)}{2}$",
+            r"$\frac{(((((x+y)))))}{2}$",
+            r"$\frac{((x+y))}{(1+(a-b)}$",
+            r"$\frac{(1+(a\,b))}{2}$",
+            r"$\frac{(1+(a+))}{2}$",
+            r"$\frac{(x+y)}{(a+b+c+d+e+f+g+h+i)}$",
+            r"$$\frac{(x+y)^2}{2}$$",
+        ] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-frac-parens"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_square_groups_must_close_in_order_before_measuring_the_fraction() {
+        let h = &render(r"$\frac{[(x+1)^2]^n}{(1+[a-b])}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-brackets").count(), 2, "{h}");
+        assert_eq!(h.matches("rm-frac-parens").count(), 2);
+        assert_eq!(h.matches("rm-frac-power").count(), 2);
+        assert!(h.contains(r#"mpadded class="rm-frac-brackets" width="#));
+        for tex in [
+            r"$\frac{[x)}{2}$",
+            r"$\frac{[(a+b])}{2}$",
+            r"$\frac{[]}{[x]}$",
+            r"$\frac{[x]}{[a+b}$",
+            r"$\frac{[x\,y]}{2}$",
+            r"$\frac{[x]}{\left[y\right]}$",
+            r"$\frac{[[[(x+[y])]]]}{2}$",
+            r"$$\frac{[x+y]^2}{2}$$",
+        ] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-frac-brackets"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn inner_products_keep_punctuation_inside_matched_fixed_groups() {
+        let h = &render(r"$\frac{\langle x_i,y_j\rangle^2}{[(u,v),w]}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-angle").count(), 1, "{h}");
+        assert_eq!(h.matches(r#"<mo lspace="0" rspace="0">,</mo>"#).count(), 3);
+        assert!(h.contains(r#"mpadded class="rm-frac-brackets" width="#));
+        for tex in [
+            r"$\frac{\langle x,y]}{2}$",
+            r"$\frac{\langle x,,y\rangle}{2}$",
+            r"$\frac{\langle ,y\rangle}{2}$",
+            r"$\frac{\langle x,\rangle}{2}$",
+            r"$\frac{\langle x,\,y\rangle}{2}$",
+            r"$\frac{\langle x,y\rangle}{a,b}$",
+            r"$\frac{\left\langle x,y\right\rangle}{2}$",
+            r"$$\frac{\langle x,y\rangle}{2}$$",
+        ] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-frac-angle"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn floor_and_ceiling_match_only_their_own_closer_and_keep_scripts() {
+        let html = &render(
+            r"$\frac{\lfloor x_i\rfloor^2}{\lceil\lfloor y\rfloor\rceil}$",
+            true,
+        )[0]
+        .html;
+        assert_eq!(html.matches("rm-frac-floor").count(), 2, "{html}");
+        assert_eq!(html.matches("rm-frac-ceiling").count(), 1);
+        assert!(html.contains("rm-frac-power") && html.contains("rm-frac-index"));
+        assert_eq!(html.matches(r#"lspace="0.03991em""#).count(), 6);
+        for tex in [
+            r"$\frac{\lfloor x\rceil}{2}$",
+            r"$\frac{\lceil y\rfloor}{2}$",
+            r"$\frac{\lfloor\rfloor}{\lceil y\rceil}$",
+            r"$\frac{\lfloor x\rfloor}{\left\lceil y\right\rceil}$",
+            r"$$\frac{\lceil x\rceil}{2}$$",
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(
+                !h.contains("rm-frac-floor") && !h.contains("rm-frac-ceiling"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn literal_braces_match_the_named_pair_and_leave_tex_grouping_invisible() {
+        let h = &render(r"$\frac{\{[x-y]^2\}^n}{\lbrace (1+x)\rbrace}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-braces").count(), 2, "{h}");
+        assert_eq!(h.matches("rm-frac-brackets").count(), 1);
+        assert_eq!(h.matches("rm-frac-parens").count(), 1);
+        assert_eq!(h.matches("rm-frac-power").count(), 2);
+        assert!(h.contains(r#"mpadded class="rm-frac-braces" width="#));
+        for tex in [
+            r"$\frac{{x+y}}{2}$",
+            r"$\frac{\{x]}{2}$",
+            r"$\frac{\{[x\}]}{2}$",
+            r"$\frac{\{\}}{\{y\}}$",
+            r"$\frac{\{x\}}{\left\{y\right\}}$",
+            r"$\frac{\{x\,y\}}{2}$",
+            r"$$\frac{\{a+b\}^2}{2}$$",
+        ] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-frac-braces"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_groups_keep_the_power_on_each_matching_close() {
+        let nested = &render(r"$\frac{((x+y))}{(1+(x-1)^2)^2}$", true)[0].html;
+        assert_eq!(nested.matches("rm-frac-parens").count(), 4, "{nested}");
+        assert_eq!(nested.matches("rm-frac-power").count(), 2, "{nested}");
+        let deep = &render(r"$\frac{(a+(b+(c+(d+e))))}{2}$", true)[0].html;
+        assert_eq!(deep.matches("rm-frac-parens").count(), 4, "{deep}");
+        assert_eq!(deep.matches("+</mo>").count(), 4);
+        assert!(deep.contains(r#"mpadded class="rm-frac-parens" width="#));
+    }
+
+    #[test]
+    fn signed_rows_preserve_terms_without_adding_binary_or_function_spacing() {
+        let h = &render(r"$\frac{-x^2+2xy-y^2}{1-\cos x}$", true)[0].html;
+        assert_eq!(h.matches("rm-frac-series").count(), 2, "{h}");
+        assert_eq!(h.matches("rm-frac-power").count(), 2);
+        assert_eq!(h.matches("−</mo>").count(), 3);
+        assert_eq!(h.matches("0.19511em").count(), 1);
+        assert_eq!(h.matches("&ApplyFunction;").count(), 1);
+        for src in [
+            r"$\frac{x+}{2}$",
+            r"$\frac{x+\,y+z}{2}$",
+            r"$\frac{a+b+c+d+e+f+g+h+i}{x}$",
+        ] {
+            assert!(
+                !render(src, true)[0].html.contains("rm-frac-series"),
+                "{src}"
+            );
+        }
+    }
+    #[test]
+    fn adjacent_calls_keep_their_own_arguments_and_one_gap_per_operator() {
+        let html = &render(r"$\frac{2\sin x\cos y}{\sin^2 x\cos^2 y}$", true)[0].html;
+        assert_eq!(html.matches("rm-frac-product").count(), 2, "{html}");
+        assert_eq!(html.matches("&ApplyFunction;").count(), 4);
+        assert_eq!(html.matches(r#"<mspace width="0.19511em"/>"#).count(), 3);
+        assert_eq!(html.matches(r#"lspace="0.19511em""#).count(), 4);
+        for tex in [
+            r"$\frac{2\,\sin x}{2}$",
+            r"$\frac{\sin x\,\cos y}{2}$",
+            r"$\frac{\sin xabcdefgh}{2}$",
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(
+                h.contains("&ApplyFunction;") && !h.contains("rm-frac-product"),
+                "{h}"
+            );
+        }
+    }
+    #[test]
+    fn standalone_partial_is_an_unspaced_fraction_argument() {
+        for tex in [r"$\frac{\partial}{\partial x}$", r"$\frac{1}{\partial}$"] {
+            let html = &render(tex, true)[0].html;
+            assert!(!html.contains("<mo>𝜕</mo>"), "{html}");
+            assert!(
+                html.contains(r#"<mo lspace="0" rspace="0">𝜕</mo>"#),
+                "{html}"
+            );
+        }
+    }
+
+    #[test]
+    fn greek_variables_keep_their_case_and_optical_size_in_ratios() {
+        let h = &render(r"$\omega=\frac{\Delta\theta}{\Delta t}$", true)[0].html;
+        assert_eq!(
+            h.matches(r#"mathvariant="normal">Δ</mi>"#).count(),
+            2,
+            "{h}"
+        );
+        assert_eq!(h.matches("0.93850em").count(), 2, "{h}");
+        assert!(h.contains("0.57490em") && h.contains("<mi>θ</mi>"), "{h}");
+        assert!(h.contains("rm-frac-variable"), "{h}");
+        for s in [
+            r"$\frac{\mathrm{A}}{\Delta t}$",
+            r"$\frac{\Delta\, x}{\Delta t}$",
+            r"$\frac{2\pi\,r}{T}$",
+        ] {
+            assert!(!render(s, true)[0].html.contains("rm-frac-product"), "{s}");
+        }
+    }
+
+    #[test]
+    fn differential_signs_keep_their_own_width_and_script_style() {
+        for (tex, width) in [
+            (r"$\frac{\partial^2 f}{\partial x^2}$", "0.67158"),
+            (r"$\frac{\mathrm{d}^2 y}{\mathrm{d}x^2}$", "0.63096"),
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert_eq!(h.matches("rm-frac-power").count(), 2, "{h}");
+            assert_eq!(
+                h.matches(&format!(r#"width="{width}em""#)).count(),
+                2,
+                "{h}"
+            );
+        }
+        for tex in [
+            r"$\frac{\partial\,f}{\partial x}$",
+            r"$\frac{\partial u}{\partial x\,\partial y}$",
+            r"$\frac{\mathrm{dx}}{dy}$",
+            r"$$\frac{\partial f}{\partial t}$$",
+        ] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-frac-product"),
+                "{tex}"
+            );
+        }
+    }
+
+    #[test]
+    fn mixed_partials_and_products_use_all_factors_in_source_order() {
+        let html = &render(r"$\frac{\partial^3 f}{\partial x^2\partial y}$", true)[0].html;
+        assert_eq!(html.matches("rm-frac-product").count(), 2, "{html}");
+        assert_eq!(html.matches("𝜕</mo>").count(), 3);
+        assert_eq!(html.matches("rm-frac-power").count(), 2);
+        assert!(html.contains(r#"voffset=".09536em""#) && html.contains(r#"voffset="-.0046em""#));
+        for src in [
+            r"$\frac{abc}{dx}$",
+            r"$\frac{2\pi r}{T}$",
+            r"$\frac{1}{\partial w\partial x\partial y\partial z}$",
+        ] {
+            let h = &render(src, true)[0].html;
+            assert!(h.contains("rm-frac-product"), "{src} {h}");
+        }
+        for src in [
+            r"$\frac{abc}{x+y+z+w+a+b+c+d+e}$",
+            r"$\frac{2\pi r}{abc\,d}$",
+            r"$\frac{abc}{xy\,\cdot z}$",
+            r"$\frac{abcdefghi}{dx}$",
+            r"$$\frac{2\pi r}{T}$$",
+        ] {
+            let h = &render(src, true)[0].html;
+            assert!(
+                h.contains("<math") && !h.contains("rm-frac-product"),
+                "{src} {h}"
+            );
+        }
+    }
+}

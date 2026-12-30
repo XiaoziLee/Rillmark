@@ -20,12 +20,15 @@ await test(async(p,k,f,q)=>{
       const frame=scrollPane.getBoundingClientRect(),box=active.node.getBoundingClientRect();
       const r=list.getBoundingClientRect(),caret=projectedCaretBox(active.field);
       const x=Math.max(box.left,Math.min(caret.left,box.right-r.width));
+      const bar=active.node.querySelector('.mac-tex-float'),header=bar.getBoundingClientRect();
+      const joined=header.bottom<caret.top?Math.abs(header.top-r.bottom):Math.abs(header.bottom-r.top);
       return [Math.abs(r.left-x)<1,r.left>=frame.left&&r.right<=frame.right+1,
         r.top>=frame.top-1&&r.bottom<=frame.bottom+1,r.top>caret.bottom,r.bottom<caret.top,
         active.field.getAttribute('aria-controls'),active.field===document.activeElement,
-        getComputedStyle(active.node.querySelector('.mac-tex-float')).visibility];
+        getComputedStyle(bar).visibility,joined<1,Math.abs(header.width-r.width)<1,
+        header.bottom<caret.top||header.top>caret.bottom,!!bar.querySelector('.mac-tex-unknown')];
     });
-    assert.deepEqual(metrics,[true,true,true,!up,up,'math-options',true,'hidden']);
+    assert.deepEqual(metrics,[true,true,true,!up,up,'math-options',true,'visible',true,true,true,true]);
   };
   for(const prefix of ['','### ','> ','- [ ] ','这是一个会自动折行的段落，第一行在后面接着写，还有 ']){
     await p.setViewportSize({width:650,height:460});

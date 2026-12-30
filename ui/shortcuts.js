@@ -58,7 +58,7 @@ const shortcutEditor=(()=>{
   // A layout may produce Ctrl+C from the physical KeyI (e.g. Dvorak).
   // Keep the layout's reserved commands available before applying either
   // a custom assignment or the editor's physical default.
-  const defaultKeys=new Set(defaults.values());
+  const defaultKeys=new Map([...defaults].map(([id,combo])=>[combo,id]));
   const symbols=new Map([['Slash','/'],['Backslash','\\'],['Period','.']]);
   function logical(e){
     if(!(e.ctrlKey||e.metaKey)||e.ctrlKey&&e.metaKey)return '';
@@ -99,16 +99,33 @@ const shortcutEditor=(()=>{
     }
   }
   refresh();
+  function cellShortcut(event){
+    const layout=logical(event),combo=chord(event)||layout;
+    if(!combo||reserved.has(layout)||!event.cancelable||event.target!==document.activeElement)return;
+    let action=edited.get(combo);
+    if(!action&&!removed.has(combo)){
+      action=combo==='Mod+Shift+Backquote'?(event.metaKey?'code':'strike'):defaultKeys.get(combo);
+    }
+    // A relocated default stays disabled. Never send a paragraph or
+    // block command to the Markdown surrounding the selected cell.
+    if(!macGridFormat.accepts(action)&&!removed.has(combo))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(action&&!event.repeat)macGridFormat.handle(action);
+  }
   window.addEventListener('keydown',event=>{
-    if(!(edited.size||removed.size)||event.defaultPrevented||shortcutTextInput(event)||composing||
-      switching||pageBusy||document.querySelector('dialog[open]')||event.target.closest?.('input,select,[contenteditable=true],button,[role=dialog]'))return;
+    const custom=edited.size||removed.size;
+    if(!custom&&!event.metaKey&&!event.ctrlKey||event.defaultPrevented||shortcutTextInput(event)||
+       composing||switching||pageBusy||document.querySelector('dialog[open]'))return;
+    if(typeof macGridFormat!=='undefined'&&macGridHistory.owns(event.target))return cellShortcut(event);
+    if(!custom||event.target.closest?.('input,select,[contenteditable=true],button,[role=dialog]'))return;
     const remote=event.target.id==='stream-selection';
     if(!remote&&event.target!==document.body&&!paper.contains(event.target))return;
     const combo=chord(event),id=edited.get(combo);
     if(!id&&!removed.has(combo)||reserved.has(logical(event)))return;
-    if(remote&&id&&!['bold','italic','code'].includes(id)&&!removed.has(combo))return;
+    const unsupported=remote&&id&&!streamSelection.acceptsShortcut(id);
+    if(unsupported&&!removed.has(combo))return;
     event.preventDefault();event.stopImmediatePropagation();
-    if(!id||event.repeat||remote&&!['bold','italic','code'].includes(id))return;
+    if(!id||event.repeat||unsupported)return;
     if(active?.block?.kind==='code'&&!state.raw&&!['outline','source','count','focus-mode','typewriter-mode','readonly-mode'].includes(id))
       return notify('请先离开代码块');
     executeEditorCommand(id);

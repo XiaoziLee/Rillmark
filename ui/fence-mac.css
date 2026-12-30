@@ -1,5 +1,5 @@
 @media screen {
-  #paper .code.mac-code-reading:not(.numbered)>pre,
+  #paper .code.mac-code-reading>pre,
   #paper .code.mac-code-body>pre.mac-code-layer{
     margin:0;padding:14px;font:calc(15px * var(--document-scale,1))/1.75 var(--mono);
     white-space:pre-wrap;overflow-wrap:anywhere;tab-size:var(--code-tab,4)
@@ -18,7 +18,58 @@
     white-space:pre-wrap;overflow-wrap:anywhere;
   }
   #paper .code.mac-code-body.mac-code-eol>textarea{--tail:2lh}
+  #paper .code:is(.mac-code-reading,.mac-code-body).numbered>:is(pre,textarea){
+    margin-left:calc(var(--line-digits) + 24px);width:calc(100% - var(--line-digits) - 24px)
+  }
+  #paper .code:is(.mac-code-reading,.mac-code-body)>.fence-gutter{
+    top:14px;font:calc(15px * var(--document-scale,1))/1.75 var(--mono);
+    font-variant-numeric:tabular-nums;--code-pad:28px
+  }
+  /* scrollHeight is integral. Round the common line box before adding
+     clipped rows so a click cannot round the following paragraph down. */
+  #paper .code:is(.mac-code-reading,.mac-code-body)>:is(textarea,pre,.fence-gutter){
+    line-height:round(nearest,1.75em,1px)
+  }
+  /* The hidden opening line still has a row in the source gutter. */
+  #paper .code.mac-code-body>.fence-gutter{top:calc(14px - 1lh);clip-path:inset(1lh 0 0)}
+  #paper .code:is(.mac-code-reading,.mac-code-body).fence-scroll>:is(pre,textarea){
+    white-space:pre;overflow-wrap:normal
+  }
+  #paper .code.mac-code-body.fence-scroll>textarea{overflow-x:auto}
   #paper .code.mac-code-body.mac-code-marked>textarea{color:var(--ink)}
   #paper .code.mac-code-body.mac-code-marked>.mac-code-layer{visibility:hidden}
+  /* A quiet language label stays at the same edge in reading and writing.
+     Keep the action targets mounted so hovering or tabbing never moves text. */
+  #paper .code:is(.mac-code-reading,.mac-code-body){container-type:inline-size}
+  #paper .code:is(.mac-code-reading,.mac-code-body)>.fence-tools{
+    position:relative;padding:2px 10px 4px;gap:3px;line-height:1.2
+  }
+  #paper .code:is(.mac-code-reading,.mac-code-body) .fence-language{
+    order:1;appearance:none;text-align:right;text-align-last:right;flex:0 1 13ch;
+    background:transparent;border-color:transparent;color:var(--muted)
+  }
+  #paper .code:is(.mac-code-reading,.mac-code-body) .fence-language:is(:hover,:focus-visible){
+    color:var(--ink);background:var(--paper);border-color:var(--line)
+  }
+  #paper .code:is(.mac-code-reading,.mac-code-body) .fence-custom{
+    flex:0 1 auto;flex-wrap:nowrap
+  }
+  #paper .code:is(.mac-code-reading,.mac-code-body) .fence-custom input{
+    order:1;text-align:right;width:15ch
+  }
+  @container (max-width:460px){
+    #paper .code:is(.mac-code-reading,.mac-code-body) .fence-tools:has(.fence-custom)>button{
+      display:none
+    }
+    #paper .code:is(.mac-code-reading,.mac-code-body) .fence-tools button{
+      padding:2px 3px;white-space:nowrap
+    }
+  }
+  @media (hover:hover) and (pointer:fine){
+    #paper .code:is(.mac-code-reading,.mac-code-body) .fence-tools:not(:hover,:focus-within) button,
+    #paper .code:is(.mac-code-reading,.mac-code-body) .fence-tools:has(input:focus):not(:hover) button{
+      opacity:0
+    }
+  }
 }
 @media print{.mac-code-layer{display:none}}

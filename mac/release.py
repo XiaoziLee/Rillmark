@@ -31,12 +31,29 @@ def release_env():
     return env
 
 
+# Match recognizable credential shapes at word boundaries. An occurrence
+# inside a regular word such as “disk-document” is not a token prefix.
+CREDENTIAL = re.compile(
+    rb"(?<![A-Za-z0-9])(?:sk-[A-Za-z0-9_-]{20,}|gh[pors]_[A-Za-z0-9]{30,}|"
+    rb"github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})"
+    rb"|-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----"
+)
+WIDE_HINTS = tuple(word.encode("utf-16le") for word in ("sk-", "gh", "github_pat_", "AKIA", "-----BEGIN "))
+
+
 def reject_local(label, data):
     values = ["/Users/", "/private/var/folders/", "/var/folders/", "/private/tmp/",
               "/Volumes/", str(Path.home()), str(ROOT)]
     for path in values:
         if len(path) > 1 and any(path.encode(codec) in data for codec in ("utf-8", "utf-16le")):
             raise ValueError(f"Local path in {label}")
+
+    if CREDENTIAL.search(data) or (
+        any(prefix in data for prefix in WIDE_HINTS)
+        and any(CREDENTIAL.search(m[0][::2]) for m in re.finditer(rb"(?:[ -~]\x00){20,}", data))
+    ):
+        # Never echo a match or its surrounding bytes to a build log.
+        raise ValueError(f"Possible credential in {label}")
 
 
 def check_editor(page):

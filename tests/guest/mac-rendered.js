@@ -6,7 +6,7 @@
   const ack=stage=>new Promise(resolve=>{window.renderedAck=resolve;signal(stage)});
   const token='👩🏽‍💻',windows=new Set(),rows=[];
   let started=false,steps=0,manual=0,frames=0;
-  const receipts=[];
+  const receipts=[],frameDelays=[];
   function requireState(ok,label){
     if(!ok)throw Error(label+' '+JSON.stringify({steps,manual,frames,rows,windows:[...windows],
       hidden:document.hidden,raw:state.raw,top:scrollPane.scrollTop,dirty,documentId,
@@ -41,12 +41,18 @@
   async function scroll(direction,limit){
     let prior=visible();
     for(let i=0;i<330;i++){
-      const step=++steps;
+      const step=++steps,start=performance.now();
       scrollPane.scrollBy(0,direction*600);
       scrollPane.dispatchEvent(new Event('scroll'));
       if(advance){advance();manual++}
       else{
-        requestAnimationFrame(()=>{if(!document.hidden)frames++});
+        // Sample inside WebKit. The host polls every 20 ms, so measuring
+        // after the acknowledgement would also count the polling delay.
+        requestAnimationFrame(()=>{
+          if(document.hidden)return;
+          frameDelays.push(Math.round((performance.now()-start)*10)/10);
+          frames++;
+        });
         await until('visible frame',()=>frames===step);
       }
       await until('rendered paragraph',()=>!pageBusy&&!flow.reading&&visible().length);
@@ -122,7 +128,7 @@
     await history(last,true,'');
     await history(last,true,'**丙🌾**');
     await save('redo');
-    signal('complete:'+JSON.stringify({steps,manual,frames,rows,windows:[...windows]}));
+    signal('complete:'+JSON.stringify({steps,manual,frames,rows,windows:[...windows],frameDelays}));
   }
   window.rillNative=message=>{
     try{

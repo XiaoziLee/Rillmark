@@ -24,17 +24,19 @@ impl Spacing {
     // text-style glue as the sign before a coefficient. Relations take
     // 5mu instead of 4mu. Explicitly spaced and terminal signs already
     // carry attributes, so this only accepts bare operators.
-    pub(super) fn after_fraction<'a>(tail: &'a str, out: &mut String) -> &'a str {
-        let Some((sign, rest)) = tail
-            .strip_prefix("<mo>")
-            .and_then(|s| s.split_once("</mo>"))
-        else {
-            return tail;
-        };
+    pub(super) fn fraction_sign(tail: &str) -> Option<(&str, &'static str, &str)> {
+        let (sign, rest) = tail.strip_prefix("<mo>")?.split_once("</mo>")?;
         let gap = match sign {
             "+" | "−" => ".222222em",
             "=" => ".277778em",
-            _ => return tail,
+            _ => return None,
+        };
+        Some((sign, gap, rest))
+    }
+
+    pub(super) fn after_fraction<'a>(tail: &'a str, out: &mut String) -> &'a str {
+        let Some((sign, gap, rest)) = Self::fraction_sign(tail) else {
+            return tail;
         };
         use std::fmt::Write;
         write!(out, r#"<mo lspace="{gap}" rspace="{gap}">{sign}</mo>"#).unwrap();

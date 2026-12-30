@@ -143,21 +143,39 @@ const projectContents = (() => {
     node.replaceChildren(toc);
   });
 
+  function commitHeading(block) {
+    const view=views.get(blocks);
+    if(!view)return;
+    // The live preview used a temporary parser range. Reconnect links
+    // to the document block so later edits move their jump targets.
+    const entry=view.entries.find(e=>e.block===block);
+    if(entry)Object.assign(entry,titles([block])[0]);
+    view.tocs.forEach((toc,i)=>paint(toc,view.entries,i+1));
+  }
+
   hooks.update.push(field => {
     const view = views.get(blocks);
     if (!view || headingIndex.virtual() || state.raw || composing || field !== active?.field) return;
     // The initial activation is already represented by the mounted snapshot.
-    if (view.draft === undefined || view.draft === field.value) {
+    if (view.owner !== active.block) {
+      view.owner = active.block;
       view.draft = field.value;
+      view.hasDraftTitle = false;
       return;
     }
+    if (view.draft === field.value) return;
     view.draft = field.value;
     if (!view.hasDraftTitle && active.block.kind !== 'heading'
         && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-=]+[ \t]*$)/m.test(field.value)) return;
     // Only reparse the edited block. The editor maintains all other source
     // offsets as text changes. Never call draw() from a render/update hook.
     const draft = titles(call({op:'render',text:field.value,inline:state.inline}));
-    for (const entry of draft) entry.block.start += active.start;
+    for (const entry of draft) {
+      // Undo can finish an edit without a reader remount. Bind the
+      // original heading to its live offset even during this preview.
+      if (entry.block.start === 0 && active.block.kind === 'heading') entry.block = active.block;
+      else entry.block.start += active.start;
+    }
     view.hasDraftTitle = draft.length > 0;
     const entries = view.entries.filter(entry => entry.block !== active.block)
       .concat(draft).sort((a,b) => a.block.start - b.block.start);
@@ -225,5 +243,5 @@ const projectContents = (() => {
     });
     return entries.length ? root.outerHTML : '';
   }
-  return Object.assign(project,{isMarker,links});
+  return Object.assign(project,{isMarker,links,commitHeading});
 })();

@@ -1,6 +1,9 @@
 //! Test adapter for the editor embedded in a package. The peer may send
 //! text and document messages, never a filesystem path. All I/O stays in
 //! a fresh temporary directory. No GUI, networking or desktop settings.
+#[path = "document_io/bands.rs"]
+mod bands;
+
 use rillmark_native::document::{Document, LiveSave, PageIndex, Patch};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -14,6 +17,14 @@ enum Action {
     Init {
         text: String,
     },
+    InitBands {
+        parts: [String; 3],
+        gaps: [usize; 2],
+    },
+    CheckBands {
+        parts: [String; 3],
+        gaps: [usize; 2],
+    },
     Open,
     Check {
         text: String,
@@ -25,9 +36,27 @@ enum Action {
         first: u64,
         count: u64,
     },
+    ReadMath {
+        first: u64,
+        count: u64,
+        cursor: Option<Box<rillmark_native::document::MathCursor>>,
+        #[serde(default)]
+        patches: Vec<Patch>,
+    },
+    ReadReferences {
+        first: u64,
+        count: u64,
+        cursor: Option<Box<rillmark_native::document::ScanCursor>>,
+        #[serde(default)]
+        patches: Vec<Patch>,
+    },
     ReadIndex {
         first: u64,
         count: u64,
+        #[serde(default)]
+        patches: Vec<Patch>,
+        #[serde(default, rename = "withMath")]
+        with_math: bool,
     },
     Save {
         text: String,
@@ -77,6 +106,7 @@ struct Host {
     doc: Document,
     version: u64,
     stage: Option<(u64, LiveSave)>,
+    index: Option<PageIndex>,
 }
 
 impl Host {
@@ -87,6 +117,7 @@ impl Host {
             path,
             version: 0,
             stage: None,
+            index: None,
         })
     }
 
@@ -95,6 +126,10 @@ impl Host {
         reply["documentId"] = self.version.into();
         reply["liveSave"] = true.into();
         reply["liveUndo"] = true.into();
+        reply["editedIndex"] = true.into();
+        reply["mathIndex"] = true.into();
+        reply["referenceIndex"] = true.into();
+        self.index = None;
         reply
     }
 
@@ -107,6 +142,12 @@ impl Host {
                 self.doc = Document::open(&self.path)?;
                 Ok(self.opened(self.doc.opened(0)?))
             }
+            Action::InitBands { parts, gaps } if version == 0 => {
+                bands::create(&self.path, &parts, gaps)?;
+                self.doc = Document::open(&self.path)?;
+                Ok(self.opened(self.doc.opened(0)?))
+            }
+            Action::CheckBands { parts, gaps } => bands::check(&self.path, &parts, gaps),
             Action::Open if self.stage.is_none() => {
                 self.doc = Document::open(&self.path)?;
                 Ok(self.opened(self.doc.opened(0)?))
@@ -140,9 +181,45 @@ impl Host {
             Action::ReadWindow { first, count } => Ok(
                 json!({"type":"windowData","documentId":version,"id":id,"pages":self.doc.read_window(first,count)?}),
             ),
-            Action::ReadIndex { first, count } => Ok(
-                json!({"type":"indexData","documentId":version,"id":id,"pages":PageIndex::new(&self.doc)?.read(first,count)?}),
-            ),
+            Action::ReadMath {
+                first,
+                count,
+                cursor,
+                patches,
+            } => {
+                let batch = self
+                    .doc
+                    .math_pages(first, count, cursor.map(|c| *c), patches)?;
+                Ok(json!({"type":"mathData","documentId":version,"id":id,"pages":batch}))
+            }
+            Action::ReadReferences {
+                first,
+                count,
+                cursor,
+                patches,
+            } => {
+                let batch = self
+                    .doc
+                    .reference_pages(first, count, cursor.map(|c| *c), patches)?;
+                Ok(json!({"type":"referenceData","documentId":version,"id":id,"pages":batch}))
+            }
+            Action::ReadIndex {
+                first,
+                count,
+                patches,
+                with_math,
+            } => {
+                if self.index.is_none() {
+                    self.index = Some(PageIndex::new(&self.doc)?);
+                }
+                let index = self.index.as_ref().unwrap();
+                let rows = if with_math {
+                    json!(index.lookup(first, count, patches, true)?)
+                } else {
+                    json!(index.read_edited(first, count, patches)?)
+                };
+                Ok(json!({"type":"indexData","documentId":version,"id":id,"pages":rows}))
+            }
             #[cfg(unix)]
             Action::CopyImage {
                 name,

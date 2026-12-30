@@ -11,10 +11,14 @@ const STALE: &str = "无法确认完整的选区和段落，请缩小范围后�
 const UNSAFE: &str = "选区含其他语法或部分格式，请只选普通段落中的完整文字";
 const LIMIT: &str = "选区或段落过长，请缩小范围后重试";
 
+type Mark = (&'static str, &'static str);
+
 // Verify the actual Markdown events. Literal, unmatched stars and nested
 // markup could change the meaning of text *outside* the selected part.
-fn marks(text: &str, marker: &str) -> Result<Vec<Range<usize>>, String> {
-    if text.contains(['[', ']', '<', '\\', '^', '$'])
+fn marks(text: &str, (marker, close): Mark) -> Result<Vec<Range<usize>>, String> {
+    let html = marker.starts_with('<');
+    if text.contains(['[', ']', '\\', '^', '$'])
+        || !html && text.contains('<')
         || marker != "~~" && text.contains('~')
         || marker != "`" && (text.contains('`') || text.contains("=="))
         || text.matches("==").take(2).count() == 2
@@ -24,6 +28,7 @@ fn marks(text: &str, marker: &str) -> Result<Vec<Range<usize>>, String> {
     }
     let mut spans = Vec::new();
     let mut opened = false;
+    let mut tag_start = None;
     let mut paragraphs = 0;
     let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_SUBSCRIPT;
     for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
@@ -31,7 +36,19 @@ fn marks(text: &str, marker: &str) -> Result<Vec<Range<usize>>, String> {
         match event {
             Event::Start(Tag::Paragraph) => paragraphs += 1,
             Event::End(TagEnd::Paragraph) | Event::SoftBreak | Event::HardBreak => {}
-            Event::Text(value) if value.as_ref() == raw && !raw.contains(['*', '`', '~']) => {}
+            Event::Text(value) if value.as_ref() == raw && !raw.contains(['*', '`', '~', '<']) => {}
+            // Only the exact balanced tags produced by the editor. Keep
+            // attributes, other HTML and crossed or partial pairs untouched.
+            Event::InlineHtml(_) if html && raw == marker && tag_start.is_none() => {
+                tag_start = Some(range.start);
+            }
+            Event::InlineHtml(_) if html && raw == close => {
+                let start = tag_start.take().ok_or(UNSAFE)?;
+                if start + marker.len() >= range.start {
+                    return Err(UNSAFE.into());
+                }
+                spans.push(start..range.end);
+            }
             // A code span normalizes line breaks and sometimes spaces.
             // Require exactly one backtick and a byte-identical body.
             Event::Code(value)
@@ -73,7 +90,7 @@ fn marks(text: &str, marker: &str) -> Result<Vec<Range<usize>>, String> {
             return Err(LIMIT.into());
         }
     }
-    if paragraphs != 1 || opened {
+    if paragraphs != 1 || opened || tag_start.is_some() {
         return Err(UNSAFE.into());
     }
     Ok(spans)
@@ -84,7 +101,12 @@ struct Target {
     marked: bool,
 }
 
-fn paragraph(text: &str, selected: Range<usize>, marker: &str) -> Result<Option<Target>, String> {
+fn paragraph(
+    text: &str,
+    selected: Range<usize>,
+    delimiters: Mark,
+) -> Result<Option<Target>, String> {
+    let (marker, close) = delimiters;
     let part = &text[selected.clone()];
     let mut a = selected.start + part.len() - part.trim_start().len();
     let mut b = selected.start + part.trim_end().len();
@@ -94,45 +116,45 @@ fn paragraph(text: &str, selected: Range<usize>, marker: &str) -> Result<Option<
     if marker == "`" && text[a..b].contains('\n') {
         return Err("行内代码会改变段内换行，请分行选择或使用代码块".into());
     }
-    let old = marks(text, marker)?;
-    let width = marker.len();
+    let old = marks(text, delimiters)?;
+    let width = marker.len() + close.len();
     let mut marked = false;
     for span in &old {
         if span.start >= b || span.end <= a {
             continue;
         }
         if marked
-            || a != span.start && a != span.start + width
-            || b != span.end && b + width != span.end
+            || a != span.start && a != span.start + marker.len()
+            || b != span.end && b + close.len() != span.end
         {
             return Err(UNSAFE.into());
         }
-        a = span.start + width;
-        b = span.end - width;
+        a = span.start + marker.len();
+        b = span.end - close.len();
         marked = true;
     }
     // Re-parse the result. Delimiter flanking (including punctuation on a
-    // CJK boundary) must produce precisely the intended strong span.
+    // CJK boundary) must produce precisely the intended span.
     let mut result = text.to_owned();
     let mut expected = Vec::new();
     for span in old {
         if span.end <= a {
             expected.push(span);
         } else if span.start >= b {
-            let shift = |n| if marked { n - width * 2 } else { n + width * 2 };
+            let shift = |n| if marked { n - width } else { n + width };
             expected.push(shift(span.start)..shift(span.end));
         }
     }
     if marked {
-        result.replace_range(b..b + width, "");
-        result.replace_range(a - width..a, "");
+        result.replace_range(b..b + close.len(), "");
+        result.replace_range(a - marker.len()..a, "");
     } else {
-        result.insert_str(b, marker);
+        result.insert_str(b, close);
         result.insert_str(a, marker);
-        expected.push(a..b + width * 2);
+        expected.push(a..b + width);
         expected.sort_unstable_by_key(|s| s.start);
     }
-    if marks(&result, marker)? != expected {
+    if marks(&result, delimiters)? != expected {
         return Err(UNSAFE.into());
     }
     Ok(Some(Target { body: a..b, marked }))
@@ -152,14 +174,19 @@ pub(crate) fn format(
     last: bool,
     meta: Option<&Context>,
 ) -> Result<Heading, String> {
-    let marker = match action {
-        "bold" => "**",
-        "italic" => "*",
-        "strike" => "~~",
-        "code" => "`",
+    let delimiters = match action {
+        "bold" => ("**", "**"),
+        "italic" => ("*", "*"),
+        "strike" => ("~~", "~~"),
+        "code" => ("`", "`"),
+        "underline" => ("<u>", "</u>"),
+        "mark" => ("<mark>", "</mark>"),
+        "sup" => ("<sup>", "</sup>"),
+        "sub" => ("<sub>", "</sub>"),
+        "kbd" => ("<kbd>", "</kbd>"),
         _ => return Err(STALE.into()),
     };
-    let width = marker.len();
+    let (open, close) = delimiters;
     if pages.is_empty()
         || start >= end
         || pages
@@ -236,9 +263,11 @@ pub(crate) fn format(
         if block.kind != "paragraph" {
             return Err(UNSAFE.into());
         }
-        if let Some(mut target) =
-            paragraph(block.text, a.saturating_sub(from)..b.min(at) - from, marker)?
-        {
+        if let Some(mut target) = paragraph(
+            block.text,
+            a.saturating_sub(from)..b.min(at) - from,
+            delimiters,
+        )? {
             target.body = target.body.start + from..target.body.end + from;
             targets.push(target);
             if targets.len() > 2048 {
@@ -253,16 +282,18 @@ pub(crate) fn format(
     let mut marks = Vec::new();
     for Target { body, marked } in targets {
         if marked == remove {
-            marks.push(if remove {
-                body.start - width
+            let start = if remove {
+                body.start - open.len()
             } else {
                 body.start
-            });
-            marks.push(body.end);
+            };
+            marks.push((start, open));
+            marks.push((body.end, close));
         }
     }
     let mut selection = [a, b];
-    for &at in marks.iter().rev() {
+    for &(at, marker) in marks.iter().rev() {
+        let width = marker.len();
         for (side, pos) in selection.iter_mut().enumerate() {
             if remove && *pos > at {
                 *pos = pos.saturating_sub(width).max(at);
@@ -273,7 +304,7 @@ pub(crate) fn format(
     }
     let mut changes = Vec::new();
     let mut budget = 8 * MIB;
-    let (mut cursor, mut skip, mut pos) = (0, 0, 0);
+    let (mut cursor, mut skip, mut pos) = (0, "", 0);
     for page in pages {
         let mut text = String::with_capacity(page.text.len());
         for (i, ch) in logical(&page.text) {
@@ -281,20 +312,19 @@ pub(crate) fn format(
                 text.push(ch);
                 continue;
             }
-            if marks.get(cursor) == Some(&pos) {
+            if let Some(&(at, marker)) = marks.get(cursor)
+                && at == pos
+            {
                 cursor += 1;
                 if remove {
-                    skip = width;
+                    skip = marker;
                 } else {
                     text.push_str(marker);
                 }
             }
             pos += ch.len_utf8();
-            if skip > 0 {
-                if ch != char::from(marker.as_bytes()[0]) {
-                    return Err(STALE.into());
-                }
-                skip -= 1;
+            if !skip.is_empty() {
+                skip = skip.strip_prefix(ch).ok_or(STALE)?;
             } else if ch == '\n' {
                 text.push_str(if page.text[i..].starts_with("\r\n") {
                     "\r\n"
@@ -304,8 +334,8 @@ pub(crate) fn format(
             } else {
                 text.push(ch);
             }
-            if !remove && cursor % 2 == 1 && marks.get(cursor) == Some(&pos) {
-                text.push_str(marker);
+            if !remove && cursor % 2 == 1 && marks.get(cursor) == Some(&(pos, close)) {
+                text.push_str(close);
                 cursor += 1;
             }
         }
@@ -325,7 +355,7 @@ pub(crate) fn format(
             });
         }
     }
-    if skip != 0 || cursor != marks.len() {
+    if !skip.is_empty() || cursor != marks.len() {
         return Err(STALE.into());
     }
     // Removed and inserted markers are ASCII, so the byte displacement
@@ -455,6 +485,119 @@ mod tests {
         assert_eq!(p[0].text, "甲**乙");
         assert_eq!(p[1].text, body);
         assert_eq!(p[2].text, "丙**丁");
+    }
+    fn tag_at_every_seam(action: &str, tag: &str) {
+        let plain = "\u{feff}甲潮😀\r\n\r\n乙\r\r丙末";
+        let marked = format!(
+            "\u{feff}甲<{tag}>潮😀</{tag}>\r\n\r\n<{tag}>乙</{tag}>\r\r<{tag}>丙</{tag}>末"
+        );
+        let end = units("甲潮😀\n\n乙\n\n丙");
+        let selected = format!("甲<{tag}>潮😀</{tag}>\n\n<{tag}>乙</{tag}>\n\n<{tag}>丙");
+        let marked_range = (units(&format!("甲<{tag}>")), units(&selected));
+        for (source, expected, from, to) in [
+            (plain, marked.as_str(), (1, end), marked_range),
+            (marked.as_str(), plain, marked_range, (1, end)),
+        ] {
+            for (i, _) in source.char_indices().skip(1) {
+                if source[..i].ends_with('\r') && source[i..].starts_with('\n') {
+                    continue;
+                }
+                let mut pages = input(&[&source[..i], "", &source[i..]]);
+                let plan = format(&pages, from.0, from.1, action, true, None).unwrap();
+                assert_eq!((plan.start, plan.end), to);
+                for page in plan.pages {
+                    pages[page.page as usize].text = page.text;
+                }
+                assert_eq!(join(&pages), expected);
+            }
+        }
+    }
+    #[test]
+    fn underline_with_different_marker_lengths_across_every_page_seam() {
+        tag_at_every_seam("underline", "u");
+    }
+    #[test]
+    fn highlight_preserves_long_tags_even_when_a_page_splits_the_closer() {
+        tag_at_every_seam("mark", "mark");
+        let mixed = "<mark>甲</mark>\n\n乙";
+        let plan = format(&input(&[mixed]), 0, units(mixed), "mark", true, None).unwrap();
+        assert_eq!(plan.pages[0].text, "<mark>甲</mark>\n\n<mark>乙</mark>");
+        assert!(format(&input(&["==甲=="]), 2, 3, "mark", true, None).is_err());
+    }
+    #[test]
+    fn superscript_across_pages_checks_both_ends_and_preserves_other_syntax() {
+        tag_at_every_seam("sup", "sup");
+        let pages = input(&["m<su", "p>2</s", "up> 继续"]);
+        let plan = format(&pages, 6, 7, "sup", true, None).unwrap();
+        assert_eq!((plan.start, plan.end), (1, 2));
+        let mut updated = pages;
+        for page in plan.pages {
+            updated[page.page as usize].text = page.text;
+        }
+        assert_eq!(join(&updated), "m2 继续");
+        assert!(format(&input(&["a^2^"]), 0, units("a^2^"), "sup", true, None).is_err());
+    }
+    #[test]
+    fn subscript_across_pages_checks_both_ends_and_preserves_other_syntax() {
+        tag_at_every_seam("sub", "sub");
+        let pages = input(&["H<", "sub>2</", "sub>O"]);
+        let plan = format(&pages, 6, 7, "sub", true, None).unwrap();
+        assert_eq!((plan.start, plan.end), (1, 2));
+        let mut updated = pages;
+        for page in plan.pages {
+            updated[page.page as usize].text = page.text;
+        }
+        assert_eq!(join(&updated), "H2O");
+        assert!(format(&input(&["H~2~O"]), 0, units("H~2~O"), "sub", true, None).is_err());
+    }
+    #[test]
+    fn keycaps_across_pages_checks_both_ends_and_preserves_other_syntax() {
+        tag_at_every_seam("kbd", "kbd");
+        let pages = input(&["点<k", "bd>⌘ K</k", "bd>。"]);
+        let plan = format(&pages, 6, 9, "kbd", true, None).unwrap();
+        assert_eq!((plan.start, plan.end), (1, 4));
+        let mut updated = pages;
+        for page in plan.pages {
+            updated[page.page as usize].text = page.text;
+        }
+        assert_eq!(join(&updated), "点⌘ K。");
+        assert!(
+            format(
+                &input(&["a <kbd class='x'>K</kbd>"]),
+                0,
+                units("a <kbd class='x'>K</kbd>"),
+                "kbd",
+                true,
+                None
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn underline_preserves_siblings_and_rejects_unconfirmed_html() {
+        let src = "甲潮<u>末</u>";
+        let plan = format(&input(&[src]), 0, 2, "underline", true, None).unwrap();
+        assert_eq!(plan.pages[0].text, "<u>甲潮</u><u>末</u>");
+        assert_eq!((plan.start, plan.end), (3, 5));
+        let plan = format(&plan.pages, 3, 5, "underline", true, None).unwrap();
+        assert_eq!(plan.pages[0].text, src);
+        for s in [
+            "<u>甲",
+            "乙</u>",
+            "<u>甲<u>乙</u></u>",
+            "a <u title='t'>x</u>",
+            "<u>甲</kbd>",
+            "<u></u>",
+            "<u>甲\n\n乙</u>",
+            "**甲**",
+            "a < b",
+        ] {
+            assert!(
+                format(&input(&[s]), 0, units(s), "underline", true, None).is_err(),
+                "{s}"
+            );
+        }
+        assert!(format(&input(&["<u>甲乙</u>"]), 3, 4, "underline", true, None).is_err());
     }
     #[test]
     fn strike_roundtrip_at_page_seams_excludes_subscripts_and_partial_spans() {

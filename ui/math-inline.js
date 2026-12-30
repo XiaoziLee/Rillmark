@@ -1,28 +1,54 @@
 // Inline source positions come from Markdown events. The temporary ranges
 // exist only in this detached rendering, never in saved or exported HTML.
 function canLocateInline(kind,text,reading=false){
-  return state.inline&&!state.raw&&(reading||!state.readOnly)&&['paragraph','heading','quote','list','table'].includes(kind)
+  return state.inline&&!state.raw&&(reading||!state.readOnly)&&(['paragraph','heading','quote','list','table'].includes(kind)||
+    desktop&&window.__rillMac===true&&kind==='footnote')
     &&text.length<=32000&&(text.includes('$')||text.includes('\\('))&&!equationBounds(text);
 }
-function locatedMath(span,text){
-  let group,base=0,context={};
+function rebaseMathRows(prior,source,size){
+  const old=prior?.source;
+  if(!old||!source||source.fragment!==old.fragment||!prior.rows.length||prior.rows.length>256||
+     !prior.rows.every(r=>r.html&&!r.issue&&!r.commandStart))return;
+  const positions=call({op:'rebaseInline',value:old.text,text:source.text,
+    syntax:source.fragment?{...syntaxFeatures,fragment:true}:syntaxFeatures,
+    inlineBodies:prior.rows.map(({start,end})=>[start+old.base,end+old.base])});
+  const {base}=source;
+  if(!positions||positions.some(([start,end])=>start<base||end>base+size))return;
+  return positions.map(([start,end],i)=>({...prior.rows[i],start:start-base,end:end-base}));
+}
+function locatedMath(span,text,prior){
+  let run,input,base=0,context={};
   if(state.large||state.dense){
-    const run=mathWindow?.runs.find(r=>r.start<=span.start&&r.end>span.start);
+    run=flow.ownsRanges(mathWindow)&&state.text.startsWith(text,span.start)&&
+      mathWindow.runs.find(r=>r.start<=span.start&&r.end>=span.start+text.length);
     if(run&&text.includes('\\')){
       const {runs,store,meta}=mathWindow;
       renderMathRun(run,runs,store,meta);
       if(mathWindow.parts?.includes(run)){
-        group=renderMathGroups(mathWindow,run,true);
+        input=mathGroupInput(mathWindow,run);
         base=span.start-run.start;
       }
     }
   }else if(text.includes('\\')&&usesMathContext(state.text)){
     context=mathContext(span);
   }
-  if(!group){
+  // A shared TeX window can acquire a definition without changing this
+  // paragraph. Only reuse a standalone render with identical preferences.
+  // A paged run may include other Markdown on either side of the field.
+  // Validate the entire run with fragment parsing and its real local base.
+  let source,group;
+  if(input?input.runs.length===1&&!input.before.length&&!input.after.length&&
+      !input.references&&!earlierMacMath():!context.before&&!context.after){
+    const raw=input?input.runs[0]:text;
+    if(raw.length<=8192)source={text:raw,fragment:!!input,base};
+  }
+  const rows=rebaseMathRows(prior,source,text.length);
+  if(rows)return {rows,source};
+  if(input)group=renderMathGroups(mathWindow,run,true,input);
+  else{
     [group]=call({op:'mathRuns',inline:state.inline,tags:equationTags,math:{runs:[text],locate:true,...context}});
   }
-  return {group,base};
+  return {group,base,source};
 }
 function inlineRanges(span,text){
   return readInlineRanges(text,locatedMath(span,text));
@@ -46,7 +72,7 @@ function inlineFormulaSpans(block,text,projection){
   if(!canLocateInline(block.kind??'paragraph',text,true))return null;
   const rendered=block.node.querySelectorAll('math');
   let rows;
-  try{rows=inlineRanges(block,text).filter(row=>row.html)}catch{return null}
+  try{rows=(projection?.math??inlineRanges(block,text)).filter(row=>row.html)}catch{return null}
   if(rows.length!==rendered.length)return null;
   const spans=[];
   let previous=0;
@@ -61,6 +87,58 @@ function inlineFormulaSpans(block,text,projection){
       from:projection?.display(open)??open,to:projection?.display(close)??close});
   }
   return spans;
+}
+// In the whitespace beside a line ending in a formula WebKit returns
+// the scroll container and child index, not a text node. Use the actual
+// occupied row. Never map the interior of the scroll box this way.
+function macMathEdge(e,root,target,offset){
+  if(!desktop||window.__rillMac!==true||!target?.matches?.('.mac-math-strip')||
+      !root.contains(target)||target.childNodes.length!==1||offset!==0&&offset!==1)return;
+  const rect=target.getBoundingClientRect();
+  if(e.clientY<rect.top||e.clientY>rect.bottom||e.clientX>=rect.left&&e.clientX<=rect.right)return;
+  const phrase=target.firstElementChild;
+  const math=phrase?.querySelector('math');
+  if(!math||phrase.querySelectorAll('math').length!==1)return;
+  const after=offset===1;
+  let punctuation='';
+  for(let child=after?phrase.lastChild:phrase.firstChild;child&&!child.contains(math);
+      child=after?child.previousSibling:child.nextSibling){
+    if(child.nodeType!==3&&!child.matches?.('.inline-caret,.mac-text-selection'))return;
+    punctuation=after?child.textContent+punctuation:punctuation+child.textContent;
+  }
+  return {math,after,punctuation};
+}
+// A phrase can be wrapped in **...** or a link. The punctuation can
+// sit on either side of its hidden closer. Cross only confirmed markers.
+function macMathEdgeOffset(edge,source,run,runs){
+  if(!run)return;
+  const {after,punctuation}=edge;
+  let at=after?run.end:run.start,pending=punctuation;
+  function consume(){
+    if(!pending)return;
+    const pos=after?at:at-pending.length;
+    if(pos<0||!source.startsWith(pending,pos))return;
+    at=after?pos+pending.length:pos;
+    pending='';
+  }
+  consume();
+  for(let i=(runs?.length??0)-1;i>=0;i--){
+    const outer=runs[i];
+    if(outer.start>=run.start||outer.end<=run.end)continue;
+    if(at!==(after?outer.tail:outer.body))break;
+    at=after?outer.end:outer.start;
+    consume();
+  }
+  if(!pending)return at;
+}
+function macReaderMathEdge(block,edge){
+  const source=state.text.slice(block.start,block.end);
+  const map=macBlocks.readerMap(block,source,true);
+  const spans=inlineFormulaSpans(block,source,map&&{math:map.math,display:i=>i});
+  const span=spans?.find(s=>s.node===edge.math);
+  if(!span)return null;
+  const offset=macMathEdgeOffset(edge,source,{start:span.from,end:span.to},map?.runs);
+  return offset==null?null:block.start+offset;
 }
 // WebKit may retarget a click to the scroll strip as a pan ends. Only
 // accept that hit inside the actual equation, never on adjacent punctuation.
@@ -109,44 +187,60 @@ function unfinishedInlineGroup(cache,row,value){
   }
   if(depth)return {start,end,issue:{tex,start:tex.length,end:tex.length,reason:'花括号尚未闭合'}};
 }
-// The first keystroke of a command can escape the closing delimiter.
-// Retain only the active, previously located pair and its unchanged
-// neighbors while the insertion point is immediately before the closer.
-function inlineCommandStart(cache,row,field){
+// Clearing a formula or typing the first slash can hide its closer
+// from the parser. Keep only the verified active pair while the caret
+// remains immediately before that closer. Never infer one on open.
+function pendingInlineEdit(cache,row,field){
   if(!desktop||window.__rillMac!==true||!row||!cache?.rows.includes(row)||
      cache.legacy!==syntaxFeatures.legacy||field.selectionStart!==field.selectionEnd)return;
   const {start,end}=row,old=cache.value,value=field.value,at=field.selectionStart;
-  if(at<=start||value[at-1]!=='\\'||at!==end+value.length-old.length||
+  if(at<start||at!==end+value.length-old.length||
      value.slice(at)!==old.slice(end))return;
   if(!(old[start-1]==='$'&&old[end]==='$')&&
      !(old.slice(start-2,start)==='\\('&&old.slice(end,end+2)==='\\)'))return;
-  // A new slash, or deleting a command name back to its slash. Do not
-  // infer a range for pasted markup or an even number of backslashes.
-  const inserted=at===end+1&&value.slice(0,at-1)===old.slice(0,end);
-  const erased=at<end&&value.slice(0,at)===old.slice(0,at)&&/^[a-zA-Z]+$/.test(old.slice(at,end));
-  if(!inserted&&!erased)return;
-  let from=at;
-  while(from>start&&value[from-1]==='\\')from--;
-  if((at-from)%2===0)return;
+  // A click selects the TeX body. Typing a slash can replace that
+  // selection (or a suffix) as well as append to the old expression.
+  // All characters before the slash and both outer slices must agree.
+  if(at===start){
+    if(start===end||value.slice(0,start)!==old.slice(0,start))return;
+  }else{
+    if(value[at-1]!=='\\')return;
+    const inserted=at-1<=end&&value.slice(0,at-1)===old.slice(0,at-1);
+    const erased=at<end&&value.slice(0,at)===old.slice(0,at)&&/^[a-zA-Z]+$/.test(old.slice(at,end));
+    if(!inserted&&!erased)return;
+    let from=at;
+    while(from>start&&value[from-1]==='\\')from--;
+    if((at-from)%2===0)return;
+  }
   const delta=at-end;
   return cache.rows.map(r=>r===row?{start,end:at,commandStart:true}:
     r.start>=end?{...r,start:r.start+delta,end:r.end+delta}:r);
 }
-function activeInlineRanges(field){
+function activeInlineRanges(field,refresh=false){
   const value=field.value,legacy=syntaxFeatures.legacy;
-  if(active.inlineCache?.value!==value||active.inlineCache.legacy!==legacy){
+  const key=JSON.stringify([state.inline,equationTags,syntaxFeatures]);
+  const prior=active.inlineCache?.key===key?active.inlineCache:null;
+  if(refresh||prior?.value!==value){
     const was=active.inlineEquation;
-    const rows=inlineCommandStart(active.inlineCache,was,field)??inlineRanges(active,value);
+    let rows=refresh?null:pendingInlineEdit(prior,was,field),source;
+    if(!rows){
+      const reuse=desktop&&window.__rillMac===true&&state.inline&&!state.raw&&
+        !state.readOnly&&!composing&&field===active.field;
+      const located=locatedMath(active,value,reuse&&!refresh?prior:null);
+      rows=located.rows??readInlineRanges(value,located);
+      if(reuse)source=located.source;
+    }
     if(was&&!rows.some(row=>row.start===was.start)){
-      const pending=unfinishedInlineGroup(active.inlineCache,was,value);
+      const pending=unfinishedInlineGroup(prior,was,value);
       if(pending){
+        source=null;
         rows.push(pending);
         // The unfinished expression can precede other intact formulas.
         // Rust validates these ranges in document order.
         rows.sort((a,b)=>a.start-b.start);
       }
     }
-    active.inlineCache={value,legacy,rows};
+    active.inlineCache={value,key,legacy,rows,source};
   }
   return active.inlineCache.rows;
 }
@@ -156,6 +250,9 @@ function currentInlineFormula(field){
 }
 function refreshInlinePreview(field){
   const row=active.inlineEquation=currentInlineFormula(field);
+  renderInlinePreview(field,row);
+}
+function renderInlinePreview(field,row,exitCell){
   let bar=active.node.querySelector('.inline-math-tools');
   if(!row){bar?.remove();macInlineFloat?.watch(null);return}
   if(!bar){
@@ -173,6 +270,7 @@ function refreshInlinePreview(field){
     done.onmousedown=e=>e.preventDefault();
     done.onclick=e=>{
       e.stopPropagation();
+      if(exitCell)return exitCell();
       if(field===active?.field&&!pageBusy&&!composing)finish(false);
     };
     if(macInlineFloat){
@@ -184,9 +282,10 @@ function refreshInlinePreview(field){
   }
   const preview=bar.querySelector('.inline-preview');
   if(row.html)preview.innerHTML=row.html;
-  else if(row.commandStart)preview.textContent='输入 TeX 命令…';
+  else if(row.commandStart)preview.textContent=row.start===row.end?'输入公式…':'输入 TeX 命令…';
   else showTexIssue(preview,field,row,row.issue);
-  macInlineFloat?.watch(bar);
+  macInlineFloat?.watch(bar,exitCell?field:null);
+  return bar;
 }
 hooks.start.push(()=>hooks.update.push(refreshInlinePreview));
 document.addEventListener('selectionchange',()=>{

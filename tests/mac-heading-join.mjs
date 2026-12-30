@@ -20,6 +20,22 @@ await test(async(p,k,f,q)=>{
     ['### 甲\n\n\n\n## 乙',5,'Delete','### 甲\n\n## 乙',5],
     ['\ufeff### 甲🌙\r\n\r\n## 乙\n\n尾\r',7,'beforeinput','\ufeff### 甲🌙乙\n\n尾\r',7],
     ['正文\n\n#标签',2,'Delete','正文#标签',2],
+    ['光\n----\n\n与影',1,'Delete','光与影\n----',1],
+    ['光\n====\n\n与影',8,'Backspace','光与影\n====',1],
+    ['### 光 ###\n\n与影',5,'Delete','### 光与影 ###',5],
+    ['### 光 ###\n\n与影',11,'Backspace','### 光与影 ###',5],
+    ['光\n\n与影\n----',1,'Delete','光与影',1],
+    ['光\n\n### 与影 ###',1,'Delete','光与影',1],
+    ['光\n---\n\n### 与影 ###',1,'beforeinput','光与影\n---',1],
+    ['### 光 ###\n\n与影\n====',5,'Delete','### 光与影 ###',5],
+    ['光\n---\n\n与影\n====',1,'Delete','光与影\n---',1],
+    ['光\n----\n\n与影\n下行',1,'Delete','光与影\n----\n下行',1],
+    ['光\n----\n\n- 与影\n- 尾',1,'Delete','光与影\n----\n\n- 尾',1],
+    ['### 光 ###\n\n> 与影\n>\n> 尾',5,'Delete','### 光与影 ###\n\n> 尾',5],
+    ['\ufeff光🌙\r\n----\n\n与影\r\n\r\n尾\r',3,'Delete','\ufeff光🌙与影\r\n----\r\n\r\n尾\r',3],
+    ['🌙\n----',2,'Backspace','',0],
+    ['### 🌙 ###',4,'Delete','',0],
+    ['e\u0301\n===',0,'beforeinput','',0],
   ]){
     await open(text,pos);
     if(key==='beforeinput')await f.evaluate(el=>el.dispatchEvent(new InputEvent('beforeinput',{
@@ -30,6 +46,16 @@ await test(async(p,k,f,q)=>{
     await k.press('Meta+Shift+z');await check(expected,to);
     await k.insertText('接');
     assert.equal(await f.evaluate(el=>active.start+el.selectionStart),to+1);
+  }
+
+  for(const [text,a,b] of [['光与影\n---',0,3],['### 光与影 ###',4,7]]){
+    await open(text,b);
+    await k.press('Delete');await check(text,b,false);
+    await f.evaluate((el,[a,b])=>el.setSelectionRange(a,b,'backward'),[a,b]);
+    await k.press('Backspace');await check('',0);
+    await k.press('Meta+z');
+    assert.deepEqual(await f.evaluate(el=>[serialized(),el.selectionStart,el.selectionEnd,el.selectionDirection]),
+      [text,a,b,'backward']);
   }
 
   const gap='\n'.repeat(8000),source='甲'+gap+'乙';

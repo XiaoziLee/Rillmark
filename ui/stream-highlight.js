@@ -10,7 +10,7 @@ const streamHighlight=(()=>{
   }
   function fragment(b,from,to){
     if(b.literal)return streamLiteral.range(b,from,to);
-    const raw=state.text.slice(b.start,b.end),projection=b.kind==='context-pending'||b.kind==='source'?null:emojiProjection(raw);
+    const raw=state.text.slice(b.start,b.end),projection=b.kind==='context-pending'||b.kind==='source'?null:emojiProjection(raw,b);
     const boundary=offset=>projection?.display(offset)??offset;
     const left=boundary(from-b.start),right=boundary(to-b.start);
     if(left>=right)return;

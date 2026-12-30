@@ -18,15 +18,31 @@ await test(async(p,k,f,q)=>{
     const math=q('#paper math[display=block]'),button=q('#paper button.mac-tex-open');
     await math.scrollIntoViewIfNeeded();
     await p.evaluate(()=>document.fonts.ready);
-    const shape=async()=>Promise.all([q('#paper h3'),math,q('#paper math>mtable>mtr>mtd:last-child mtext')].map(el=>el.boundingBox()));
+    // The pending and resolved tags can exchange nodes between protocol
+    // calls. Read all three boxes in a single layout turn and require
+    // actual, nonempty geometry both before and after hover.
+    const shape=()=>p.evaluate(()=>['h3','math[display=block]','math>mtable>mtr>mtd:last-child mtext'].map(selector=>{
+      const el=paper.querySelector(selector);
+      if(!el)throw Error('Missing formula element '+selector);
+      const {x,y,width,height}=el.getBoundingClientRect();
+      if(!(width>0&&height>0))throw Error('Empty formula element '+selector);
+      return {x,y,width,height};
+    }));
     const before=await shape();
     assert.equal(await button.count(),1);
     assert.equal(await button.evaluate(el=>getComputedStyle(el).opacity),'0');
-    await math.hover();
+    // Locator hover may auto-scroll a replacement node into view again.
+    // Move the pointer to the visible ink without altering scroll position.
+    const [,box]=before;
+    assert.ok(box.y>=0&&box.y+box.height<=620);
+    await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
     assert.equal(await button.evaluate(el=>getComputedStyle(el).opacity),'1');
     assert.equal(await button.textContent(),'','the affordance must not leak into copied text');
     assert.deepEqual(await shape(),before);
-    const area=await button.boundingBox();
+    const area=await p.evaluate(()=>{
+      const {y,height}=paper.querySelector('button.mac-tex-open').getBoundingClientRect();
+      return {y,height};
+    });
     assert.ok(area.y+area.height<=before[1].y+1&&area.y>=before[0].y+before[0].height-1,JSON.stringify({area,before}));
     if(process.env.RILLMARK_TABLE_SHOT)await p.screenshot({path:'test-results/math-hover-'+large+'.png'});
     await button.click();

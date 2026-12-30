@@ -1,6 +1,7 @@
 //! Lower indices on single-letter bases in text and display terms.
 //! Retain <msub> and the original glyphs, including the dot on i and j.
 use super::flat_script::Script;
+use super::variable::Variable;
 use std::fmt::Write;
 
 // Computer Modern metrics in 1/10000 em. TeX omits the base's italic
@@ -28,9 +29,8 @@ enum Label {
 }
 
 pub(super) struct Index {
-    base: u8,
+    base: Variable,
     index: Label,
-    base_width: u16,
     width: f32,
 }
 
@@ -44,17 +44,14 @@ pub(super) fn advance(base: u8) -> Option<u16> {
 
 impl Index {
     pub(super) fn read(tag: &str) -> Option<(Self, &str)> {
-        let head = tag.strip_prefix("<msub><mi>")?;
-        let base = *head.as_bytes().first()?;
-        let base_width = advance(base)?;
-        let sub = head[1..].strip_prefix("</mi>")?;
+        let (base, sub) = Variable::read(tag.strip_prefix("<msub>")?)?;
+        let base_width = base.lower;
         if let Some((label, tail)) = Script::compound(sub) {
             let width = f32::from(base_width) / 1000. + 10. * label.width + 0.5;
             return Some((
                 Self {
                     base,
                     index: Label::Flat(label),
-                    base_width,
                     width,
                 },
                 tail.strip_prefix("</msub>")?,
@@ -76,7 +73,6 @@ impl Index {
             Self {
                 base,
                 index: Label::Single(index),
-                base_width,
                 width: f32::from(base_width + script_width) / 1000.,
             },
             tail,
@@ -87,47 +83,30 @@ impl Index {
         self.width
     }
 
-    // In hundred-thousandths of a text em. Use cmmi10 for the dotted
-    // base even when its 7pt subscript contains a second i or j.
     pub(super) fn top(&self) -> u32 {
-        match self.base {
-            b'A'..=b'Z' => 68333,
-            b'b' | b'd' | b'f' | b'h' | b'k' | b'l' => 69444,
-            b'i' | b'j' => 65953,
-            b't' => 61508,
-            _ => 43055,
-        }
+        self.base.top
     }
 
     // A descending index crosses the bottom of a natural-sized sign
     // by .3611 pt. Preserve that depth even when a power follows.
     pub(super) fn depth(&self) -> f32 {
-        let base: f32 = if b"fgjpqyQ".contains(&self.base) {
-            1.9444
-        } else {
-            0.
-        };
+        let base = self.base.depth * 10.;
         let label = match &self.index {
             Label::Single(c) if b"fgjpqy".contains(c) => 1.3611,
             Label::Single(_) => 0.,
-            Label::Flat(label) => 10. * label.depth,
+            Label::Flat(label) => return base.max(10. * (drop_for(label) + label.depth)),
         };
         base.max(1.5 + label)
     }
 
     pub(super) fn write(&self, out: &mut String) {
-        let Self {
-            base,
-            index,
-            base_width,
-            width,
-        } = self;
+        let Self { base, index, width } = self;
         let height = self.top();
         let depth = self.depth();
         // In TeX the index drops 1.5pt even below a descending y. Mask
         // that depth only while placing the script. Restore it in the
         // outer box. Latin Modern's .247em drop needs .097em less here.
-        let base = char::from(*base);
+        let base_width = base.lower;
         match index {
             Label::Single(_) => {
                 let d = if depth > 2. {
@@ -145,7 +124,7 @@ impl Index {
         }
         write!(
             out,
-            r#"<mpadded width=".{base_width}em" depth="0"><mi>{base}</mi></mpadded>"#
+            r#"<mpadded width=".{base_width}em" depth="0">{base}</mpadded>"#
         )
         .unwrap();
         match index {
@@ -159,11 +138,10 @@ impl Index {
                 .unwrap();
             }
             Label::Flat(label) => {
-                // This label already supplies the 7pt advance of each
-                // glyph. The .097em correction is .13857em at 70%.
+                let offset = (0.247 - drop_for(label)) / 0.7;
                 write!(
                     out,
-                    r#"<mpadded height=".6em" voffset=".13857em" width="{:.5}em">{}"#,
+                    r#"<mpadded height=".6em" voffset="{offset:.5}em" width="{:.5}em">{}"#,
                     label.width / 0.7,
                     label.body
                 )
@@ -172,6 +150,12 @@ impl Index {
         }
         out.push_str("</mpadded></msub></mpadded>");
     }
+}
+
+// TeX places an unpaired lower script no higher than 0.8 x-heights
+// above the baseline. A parallel sign needs a little more than sub1.
+pub(super) fn drop_for(label: &Script) -> f32 {
+    0.15_f32.max(label.height - 0.8 * 0.430554)
 }
 
 pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
@@ -184,6 +168,47 @@ pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn operator_indices_use_script_advance_and_no_binary_spaces() {
+        for (tex, sign, width, depth) in [
+            (r"x_\pm", "±", 12.46529, 2.33333),
+            (r"x_\ast", "∗", 10.3125, 1.49998),
+            (r"y_\mp", "∓", 11.65283, 2.33333),
+            (r"x_\parallel", "∥", 10.3125, 3.55557),
+            (r"v_{i\pm1}", "±", 18.41266, 2.33333),
+            (r"q_{\pm 1}", "±", 15.20027, 2.33333),
+        ] {
+            for delim in ["$", "$$"] {
+                let h = &render(&format!("{delim}{tex}{delim}"), true)[0].html;
+                assert!(
+                    h.contains(&format!(r#"<mo lspace="0" rspace="0">{sign}</mo>"#)),
+                    "{tex} {h}"
+                );
+                for (name, pt) in [("width", width), ("depth", depth)] {
+                    let actual = h
+                        .split_once(&format!("{name}=\""))
+                        .unwrap_or_else(|| panic!("{tex} {name} {h}"))
+                        .1
+                        .split_once("em")
+                        .unwrap()
+                        .0
+                        .parse::<f32>()
+                        .unwrap();
+                    assert!((10. * actual - pt).abs() < 0.002, "{tex} {h}");
+                }
+            }
+        }
+        let h = &render(r"$x_\pm\pm y_{\mp}$", true)[0].html;
+        assert_eq!(h.matches("<mo>±</mo>").count(), 1, "{h}");
+        assert_eq!(h.matches("rm-flat-index").count(), 2, "{h}");
+        for tex in [r"$x_{+\,1}$", r"$x_{\sum}$", r"$x_{\frac{1}{2}}$"] {
+            assert!(
+                !render(tex, true)[0].html.contains("rm-flat-index"),
+                "{tex}"
+            );
+        }
+    }
 
     #[test]
     fn simple_indices_keep_mathml_and_reserve_base_and_script_descenders() {
@@ -266,7 +291,7 @@ mod tests {
         for tex in [
             r"x_{i+j+k+n}",
             r"x_{1111111}",
-            r"x_{i+\alpha}",
+            r"x_{i+\aleph}",
             r"x_{i\,j}",
             r"x_{j+2}^2",
             r"x_{j^2}",
@@ -292,7 +317,7 @@ mod tests {
         for sample in [
             r"$\sqrt[3]{x_n}+\frac{p_j}{y_i}+x_{i+1}+x_n^2$",
             r"$$\sqrt{x_i}+\frac{a_n}{2}+\sum_{k=1}^n x_k^2$$",
-            r"$$x_{i+1}+x_{10}+x_{ij}+x_I+x_\alpha+\beta_k+x_{\text{n}}$$",
+            r"$$x_{i+1}+x_{10}+x_{ij}+x_I+x_\alpha+\mathbf{b}_k+x_{\text{n}}$$",
             r"$$\mathrm{x}_i+\operatorname{lim}_i+\sum_i^n$$",
         ] {
             let html = &render(sample, true)[0].html;

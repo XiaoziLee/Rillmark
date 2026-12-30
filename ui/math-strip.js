@@ -76,9 +76,13 @@ const watchMacMathStrip=(()=>{
       if(block&&block!==active?.block)pickMacInline(e,block);
     });
   }
-  return box=>{
+  function watch(box){
     stripTap(box);
     box.addEventListener('scroll',remember,{passive:true});
     observer.observe(box);observer.observe(box.firstElementChild);
-  };
+  }
+  // Moving an inline caret between punctuation marks need not resize
+  // either observed box. Refit just its strip without adding listeners.
+  watch.reveal=fit;
+  return watch;
 })();

@@ -85,8 +85,8 @@ fn positive(value: &str, max: u16) -> Option<u16> {
     value.parse().ok().filter(|n| (1..=max).contains(n))
 }
 
-#[derive(Default)]
-struct Size {
+#[derive(Debug, Default, serde::Serialize)]
+pub(crate) struct Size {
     width: Option<String>,
     height: Option<u16>,
     zoom: Option<u16>,
@@ -131,7 +131,24 @@ impl Size {
     }
 }
 
+pub(crate) struct Parsed<'a> {
+    pub path: Cow<'a, str>,
+    pub address: std::ops::Range<usize>,
+    pub alt: Cow<'a, str>,
+    pub title: Option<Cow<'a, str>>,
+    pub label: Option<std::ops::Range<usize>>,
+    pub size: Size,
+}
+
 pub(super) fn render(raw: &str) -> Option<String> {
+    let img = parse(raw)?;
+    Some(project(&img.path, &img.alt, img.title.as_deref(), img.size))
+}
+
+// Reading and typing views accept exactly the same restricted image tag.
+// Retain the source interval before decoding entities in its caption.
+pub(crate) fn parse(raw: &str) -> Option<Parsed<'_>> {
+    let mut label = None;
     let tag = raw.trim().strip_suffix('>')?;
     if !tag.get(..4)?.eq_ignore_ascii_case("<img") {
         return None;
@@ -164,8 +181,16 @@ pub(super) fn render(raw: &str) -> Option<String> {
             return None;
         }
         match name.as_str() {
-            "src" if src.is_none() => src = Some(decode(value)),
-            "alt" if alt.is_none() => alt = Some(decode(value)),
+            "src" if src.is_none() => {
+                let start = value.as_ptr().addr() - raw.as_ptr().addr();
+                src = Some((decode(value), start..start + value.len()));
+            }
+            "alt" if alt.is_none() => {
+                // A quoted value is always a subslice of the original tag.
+                let start = value.as_ptr().addr() - raw.as_ptr().addr();
+                label = Some(start..start + value.len());
+                alt = Some(decode(value));
+            }
             "title" if title.is_none() => title = Some(decode(value)),
             "width" | "height" => size.set(&name, value)?,
             "style" if !styled => {
@@ -178,7 +203,15 @@ pub(super) fn render(raw: &str) -> Option<String> {
             _ => return None,
         }
     }
-    project(&src?, alt.as_deref().unwrap_or(""), title.as_deref(), size)
+    let (path, address) = src?;
+    raster(&path).then(|| Parsed {
+        path,
+        address,
+        alt: alt.unwrap_or_default(),
+        title,
+        label,
+        size,
+    })
 }
 
 // Render a local raster reference from one complete embed or frame with
@@ -195,20 +228,17 @@ pub(super) fn framed(
         height,
         zoom: None,
     };
-    project(path, alt, title, size)
+    raster(path).then(|| project(path, alt, title, size))
 }
 
-fn project(src: &str, alt: &str, title: Option<&str>, size: Size) -> Option<String> {
-    if !raster(src) {
-        return None;
-    }
+fn project(src: &str, alt: &str, title: Option<&str>, size: Size) -> String {
     let mut img = format!(r#"<img data-path="{}" alt="{}""#, escape(src), escape(alt));
     if let Some(title) = title {
         write!(img, r#" title="{}""#, escape(title)).unwrap();
     }
     size.append(&mut img);
     img.push('>');
-    Some(img)
+    img
 }
 
 #[cfg(test)]

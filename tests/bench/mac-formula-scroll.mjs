@@ -69,6 +69,26 @@ export async function macFormulaScroll(exercise){
     await history();await check(base,c);await disk(d);await commit(c);
     await history(true);await check(base,d);await disk(c);await commit(d);
     await open();await disk(d);await check(d,d);
-    console.log(JSON.stringify({...report(),bytes:Buffer.byteLength(d),sha256:createHash('sha256').update(d).digest('hex')}));
+
+    // Revisit an untouched portion after reopening. Hold a real page
+    // save between the lower and upper limits of a display sum.
+    await p.waitForFunction(()=>state.large&&!flow.reading&&!pageBusy&&paper.querySelector('.flow-run h3'));
+    const r=await enter(1,122);
+    const first='\\sum_{i=10}',more='^{n-1} \\frac{x_i}{i}';
+    await key.press('Meta+a');await key.insertText(first);
+    assert.equal(await p.locator('.equation-preview munder.rm-series').count(),1);
+    const one=d.replace(body(r),first),both=d.replace(body(r),first+more);
+    await check(d,one);
+    await save('liveSavePages',async()=>{
+      await key.insertText(more);await verify(first+more,3+first.length+more.length);
+      assert.equal(await p.locator('.equation-preview munderover.rm-series').count(),1);
+      await check(d,both);
+    });
+    base=one;
+    await disk(one);await check(base,both);await history();await check(base,one);
+    assert.equal(await p.locator('.equation-preview munder.rm-series').count(),1);
+    await history(true);await check(base,both);await commit(both);
+    await open();await disk(both);await check(both,both);
+    console.log(JSON.stringify({...report(),bytes:Buffer.byteLength(both),sha256:createHash('sha256').update(both).digest('hex')}));
   });
 }

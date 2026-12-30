@@ -1,8 +1,8 @@
 // Only the active table gets handles. A repeated header identifies a
 // column, never a new source row. Resolve the real table on confirmation.
-function bindStreamGridDrag(table,input){
+function bindStreamGridDrag(table){
   const scroll=table.parentElement;
-  let drag;
+  let drag,input;
   function available(){
     return input.isConnected&&active?.fragmentCell?.input===input&&
       input===document.activeElement&&!state.readOnly&&!composing&&!switching&&
@@ -67,14 +67,20 @@ function bindStreamGridDrag(table,input){
     handle.onlostpointercapture=handle.onpointercancel=cancel;
     cell.append(handle);
   }
-  input.addEventListener('blur',cancel);
-  input.addEventListener('compositionstart',cancel);
-  input.addEventListener('input',cancel);
-  input.addEventListener('keydown',e=>{
-    if(!drag)return;
-    if(e.key==='Escape'){e.stopImmediatePropagation();e.preventDefault()}
-    cancel();
-  },true);
   if(table.rows[0].cells.length>1)for(const cell of table.rows[0].cells)grip(cell);
   for(let i=1;i<table.rows.length;i++)grip(table.rows[i].cells[0],true);
+  // Handles belong to the table. A new cell must own its own input
+  // without adding another set of handles to every other row.
+  return next=>{
+    cancel();
+    input=next;
+    input.addEventListener('blur',cancel);
+    input.addEventListener('compositionstart',cancel);
+    input.addEventListener('input',cancel);
+    input.addEventListener('keydown',e=>{
+      if(!drag)return;
+      if(e.key==='Escape'){e.stopImmediatePropagation();e.preventDefault()}
+      cancel();
+    },true);
+  };
 }

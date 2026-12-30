@@ -1,7 +1,7 @@
 //! The sign in a 7pt numerator or denominator comes from cmsy7.
 //! The shortest Latin Modern radical instead scales a 10pt sign down.
 //! Preserve the script glyphs but restore the original advance and gap.
-use super::{Argument, Script, Term, atom, deep};
+use super::{Argument, Script, Term, atom};
 use std::fmt::Write;
 
 struct Operand {
@@ -15,8 +15,8 @@ fn cramped(term: &Term) -> Option<(f32, f32, f32)> {
     let (w, h, d) = term.metrics();
     match term.script {
         None => Some((w, h, d)),
-        Some(Script::Power(super::Label::Single(n))) if n.is_ascii_digit() => {
-            let (advance, rise) = deep(n);
+        Some(Script::Power(super::Label::Single(n))) if n.symbol.is_ascii_digit() => {
+            let (advance, rise) = (n.width, n.height);
             Some((w + advance + 0.5, h.max(1.99998 + rise), d))
         }
         _ => None,

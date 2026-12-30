@@ -43,13 +43,24 @@ fn units(s: &str) -> usize {
 }
 
 pub fn apply(s: &str, start: usize, end: usize, op: &str, value: &str) -> Result<Edit, String> {
+    apply_with_references(s, start, end, op, value, &Default::default())
+}
+
+pub(crate) fn apply_with_references(
+    s: &str,
+    start: usize,
+    end: usize,
+    op: &str,
+    value: &str,
+    definitions: &crate::markup::Definitions,
+) -> Result<Edit, String> {
     let a = byte(s, start).ok_or("选区起点无效")?;
     let b = byte(s, end).ok_or("选区终点无效")?;
     if op == "mac-math" {
         return mac_math::apply(s, a, b, value);
     }
     if op == "link" && value == "mac" {
-        return mac_link::apply(s, a, b);
+        return mac_link::apply(s, a, b, definitions);
     }
     if op == "reference-link" {
         return reference::insert(s, a, b, value);
@@ -73,13 +84,11 @@ pub fn apply(s: &str, start: usize, end: usize, op: &str, value: &str) -> Result
         if a > b {
             return Err("选区方向错误".into());
         }
-        let from = if matches!(value, "mac" | "mac-two") {
-            mac_list::item_start(s, a).unwrap_or(a)
-        } else {
-            a
-        };
+        let owner = matches!(value, "mac" | "mac-two")
+            .then(|| mac_list::task_owner(s, a))
+            .flatten();
         return Ok(Edit {
-            text: crate::tasks::toggle_lines(s, from, b, matches!(value, "two" | "mac-two"))?,
+            text: crate::tasks::toggle_lines(s, a, b, matches!(value, "two" | "mac-two"), owner)?,
             start,
             end,
         });
@@ -97,12 +106,16 @@ pub fn apply(s: &str, start: usize, end: usize, op: &str, value: &str) -> Result
             matches!(value, "mac" | "mac-two"),
         );
     }
-    if op == "heading" {
+    if matches!(op, "heading" | "writing-heading") {
         let level = match value {
             "promote" => Heading::Promote,
             "demote" => Heading::Demote,
             _ => Heading::Fixed(value.parse().map_err(|_| "标题级别无效")?),
         };
+        if op == "writing-heading" {
+            return mac_heading::change(s, start, end, level)
+                .ok_or_else(|| "请在标题文字内选择".into());
+        }
         return heading(s, a, b, level);
     }
     let middle = s.get(a..b).ok_or("选区方向错误")?;

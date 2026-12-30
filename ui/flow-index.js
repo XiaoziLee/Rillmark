@@ -5,6 +5,8 @@ function createFlowIndex(store){
   let version=0,pending=null;
   function cancel(){version++;pending=null}
   function invalidate(page,keepPrefix=false){
+    const math=mathIndexes.get(store);
+    if(math?.hint&&page<=math.hint.cursor.nextPage)math.hint=null;
     if(pending&&pending.page>=page){
       // Changes within a page cannot change its incoming fence, heading
       // position or line number. A native reply may still have the old
@@ -39,16 +41,41 @@ function createFlowIndex(store){
     // scanned, and at most twelve MiB remain before the target.
     return left<=192&&(done>=16||left<=done*3);
   }
+  // A long seek should not copy every intervening page into WebKit
+  // because of a few edits. Older hosts and larger edit sets still use
+  // the bounded local scan. Both paths use the same byte-level cursor.
+  function nativePrefix(page){
+    const enabled=window.__rillMac===true&&fileInfo.editedIndex===true&&page>=128;
+    const patches=[];
+    let units=0;
+    for(const [i,patch] of pageEdits){
+      if(i>page)continue;
+      if(!enabled||patches.length>=16)return;
+      const {original,text}=patch;
+      units+=original.length+text.length;
+      if(units>1048576)return;
+      patches.push({page:i,original,text});
+    }
+    return patches;
+  }
   async function scan(job,token){
     const {page}=job;
-    if(desktop&&![...pageEdits.keys()].some(i=>i<=page)){
+    const patches=desktop&&nativePrefix(page);
+    if(patches){
       job.native=true;
-      const [context]=await nativeWindow(page,1,'readIndex');
+      const index=page>=128&&window.__rillMac===true&&fileInfo.mathIndex===true&&mathIndex(store);
+      const withMath=index?.next===0||undefined;
+      const reply=await nativeWindow(page,1,'readIndex',{patches:patches.length?patches:undefined,withMath});
+      const [context]=reply.rows??reply;
       if(token!==version||context?.page!==page)return null;
       if(job.prefixOnly){
         const {breaks,...prefix}=context;
         return prefix;
       }
+      // A prefix-only result can predate a change to its lookahead.
+      // Accept hints only on an uninterrupted, current seek.
+      if(withMath&&index===mathIndexes.get(store)&&!index.next&&reply.math?.cursor?.nextPage===page)
+        index.hint=reply.math;
       remember(context);return context;
     }
     let start=0;

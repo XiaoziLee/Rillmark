@@ -1,6 +1,6 @@
 //! Inline dollar delimiters, with source offsets shared by reading and editing.
 use super::{Definitions, equations::InlineLocations, reference_links::Resolve};
-use pulldown_cmark::{Event, Options, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use std::borrow::Cow;
 use std::ops::Range;
 
@@ -70,13 +70,32 @@ impl<'a> InlineInput<'a> {
         &'b self,
         definitions: Option<&'b Definitions>,
     ) -> impl Iterator<Item = (Event<'b>, Range<usize>)> {
+        let mut collapsed = Vec::new();
         Parser::new_with_broken_link_callback(
             &self.input,
             self.options,
             definitions.and_then(Resolve::new),
         )
         .into_offset_iter()
-        .map(move |(mut event, span)| {
+        .map(move |(mut event, mut span)| {
+            // Pulldown consumes both brackets of [label][] but reports
+            // only [label]. Restore them on the exact opening and closing
+            // events, also for images nested inside a link. A shortcut or
+            // inline link followed by literal brackets stays untouched.
+            match &event {
+                Event::Start(Tag::Link { link_type, .. } | Tag::Image { link_type, .. })
+                    if matches!(link_type, LinkType::Collapsed | LinkType::CollapsedUnknown)
+                        && self.source[span.end..].starts_with("[]") =>
+                {
+                    collapsed.push(span.clone());
+                    span.end += 2;
+                }
+                Event::End(TagEnd::Link | TagEnd::Image) if collapsed.last() == Some(&span) => {
+                    collapsed.pop();
+                    span.end += 2;
+                }
+                _ => {}
+            }
             if let Cow::Owned(masked) = &self.input
                 && let Event::Text(value) = &event
                 && value.as_ref() == &masked[span.clone()]

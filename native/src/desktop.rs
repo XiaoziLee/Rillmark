@@ -268,6 +268,12 @@ impl Editor {
                 if response["large"] == true {
                     response["liveSave"] = true.into();
                     response["liveUndo"] = true.into();
+                    #[cfg(target_os = "macos")]
+                    {
+                        response["editedIndex"] = true.into();
+                        response["mathIndex"] = true.into();
+                        response["referenceIndex"] = true.into();
+                    }
                 }
                 milestone("document");
             }

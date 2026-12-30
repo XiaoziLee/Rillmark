@@ -19,18 +19,30 @@ const pageHistory=(()=>{
     return saveCost(changes)>savedBytes;
   }
   pageReset.push(()=>{undo.length=redo.length=0;units=0});
+  function typedRun(last,t){
+    const a=last.selection?.after,b=t.selection?.before;
+    return a&&b&&a.cell?.col===b.cell?.col&&
+      (a.cell||a.end.page===b.end.page&&a.end.offset===b.end.offset)&&
+      a.start.page===b.start.page&&a.start.offset===b.start.offset&&
+      last.changes.length===t.changes.length&&last.changes.every((c,i)=>{
+        const next=t.changes[i];
+        return c.page===next.page&&c.original===next.original&&c.after===next.before;
+      });
+  }
   function record(t){
     if(!t)return;
     t.selection??=editCommands.history();
     const last=undo.at(-1),now=performance.now();
     for(const change of redo)units-=cost(change);
     redo.length=0;
-    if(t.typing&&last?.typing&&now-last.time<650&&!last.removed&&!t.removed&&
+    const same=t.typing&&last?.typing===t.typing&&now-last.time<650;
+    const text=same&&t.typing===true&&!last.removed&&!t.removed&&
       last.to.page===t.from.page&&last.to.offset===t.from.offset&&
       last.changes.length===1&&t.changes.length===1&&last.changes[0].page===t.changes[0].page&&
-      last.changes[0].after===t.changes[0].before){
+      last.changes[0].after===t.changes[0].before;
+    if(text||same&&t.typing!==true&&typedRun(last,t)){
       units-=cost(last);
-      last.changes[0].after=t.changes[0].after;
+      for(const [i,c] of last.changes.entries())c.after=t.changes[i].after;
       if(last.selection)last.selection.after=t.selection?.after;
       last.to=t.to;last.time=now;last.added+=t.added;
       units+=cost(last);
@@ -63,7 +75,8 @@ const pageHistory=(()=>{
       for(const {page,before,after} of t.changes){
         group.push(forward?{page,original:before,text:after}:{page,original:after,text:before});
       }
-      if(job&&t.selection?.before&&(t.selection.before.remote||t.changes.length===1&&t.selection.after))
+      if(job&&t.selection?.before&&(t.selection.before.remote||
+          (t.changes.length===1||globalThis.__rillMac&&t.selection.before.cell)&&t.selection.after))
         job.spans[forward?'redo':'undo'][out.length]=t;
       bytes-=used;
       out.push(group);
@@ -244,12 +257,54 @@ const pageHistory=(()=>{
     }
     return result;
   }
+  // An edit made during a save sits immediately above the checkpoint.
+  // Both generations must show the same intervening bytes on every
+  // shared page before the earlier edit may use the verified row start.
+  function adjoining(older,newer){
+    let shared=false;
+    for(const part of older.changes){
+      const next=newer.changes.find(c=>c.page===part.page);
+      if(!next)continue;
+      if(part.after!==next.before)return false;
+      shared=true;
+    }
+    return shared;
+  }
+  // A cell edit never changes the position of its physical row start.
+  // That start can be on the unchanged page BEFORE the first diff, so
+  // only borrow it after the parser has found the exact saved row again.
+  function followCell(entry,action,forward=false,prior){
+    const span=action?.selection;
+    if(!globalThis.__rillMac||!span?.before?.cell||!span.after?.cell||entry.selection&&!prior)return;
+    return (saved,current,late)=>{
+      if(saved.wholeRow!=null||!current||current.source!==saved.source||
+         current.col!==saved.col||current.value!==saved.value)return;
+      if(late){
+        if(forward||undo.at(-1)!==late.entry||undo.at(-2)!==entry||
+           span.after.cell.length!==late.action.selection.before.cell.length||
+           !adjoining(action,late.action)||!adjoining(entry,late.entry))return;
+      }else if((forward?redo:undo).at(-1)!==entry||
+          span[forward?'before':'after'].cell.length!==saved.value.length)return;
+      const same=p=>p?.page===saved.point.page&&p.offset===saved.point.offset;
+      const point=current.point;
+      if(!Number.isSafeInteger(point?.page)||!Number.isSafeInteger(point.offset)||point.offset<0||
+          point.page<0||point.page>entry.from.page||
+          point.page===entry.from.page&&point.offset>entry.from.offset)return;
+      for(const part of [span.before,span.after]){
+        if(part.remote||part.cell.col!==saved.col||!same(part.start)||!same(part.end))return;
+      }
+      const atRow=part=>({...part,start:point,end:point});
+      entry.selection??={before:atRow(span.before),after:atRow(span.after)};
+      prior?.(saved,current,{entry,action});
+    };
+  }
   function restoreHistory(history,forward=false,spans,anchor){
     if(!history?.length)return;
     // Every projected state is relative to the *same* saved file. Difference
     // adjacent states before recording so that one Undo restores one action.
     let newer=new Map();
     const stack=[];
+    let follow;
     for(const [index,prior] of history.entries()){
       // Earlier edits on other pages may shift this start. Never reuse the
       // anchor across a gap, even if all the surrounding text is identical.
@@ -283,11 +338,13 @@ const pageHistory=(()=>{
       stack.push({changes,from:{page:first.page,offset:start},
         to:{page:first.page,offset:right.length-tail},typing:false,
         selection:projectedSpan(action,changes,here,forward)});
+      if(index===0)follow=followCell(stack.at(-1),action,forward);
     }
     for(const action of stack.reverse()){
       if(forward){redo.push(action);units+=cost(action)}
       else record(action);
     }
+    return follow;
   }
   // The native delta can group several keystrokes. Only reuse an action
   // when both complete source states match the entire outstanding delta.
@@ -299,7 +356,7 @@ const pageHistory=(()=>{
     const change=action.changes[0],patch=patches[0];
     if(change.page===patch.page&&change.before===patch.original&&change.after===patch.text)return action;
   }
-  function rebase(patches,page,pos,end,direction,remote,late){
+  function rebase(patches,page,pos,end,direction,remote,late,prior){
     if(!patches.length)return;
     // Edits made during copying form a separate transaction above the
     // saved checkpoint, including pages outside the current viewport.
@@ -315,7 +372,9 @@ const pageHistory=(()=>{
     // but undo needs the original caret on the other side of that glyph.
     const mapped=late&&!remote?localOverlap(late,changes):undefined;
     const selection=mapped??(remote?{after:remote}:pos==null?undefined:{after:{start:to,end:flow.store.point(end),direction}});
-    record({changes,from,to,selection,typing:false});
+    const entry={changes,from,to,selection,typing:false};
+    record(entry);
+    return followCell(entry,late,false,prior);
   }
   async function move(backwards){
     // Native menu commands and beforeinput can target the paper or body
@@ -350,7 +409,7 @@ const pageHistory=(()=>{
     }else await flow.jump(backwards?target.from:target.to,undefined,true,undefined,{replay:true});
   }
   hooks.key.push((e,key,mod)=>{
-    if(!state.large||!mod||e.altKey||e.target.closest('dialog,input')&&!e.target.matches('.table-fragment .grid-editor input')&&
+    if(!state.large||!mod||e.altKey||e.target.closest('dialog,input')&&!e.target.matches('.table-fragment .grid-editor :is(input,textarea.mac-grid-lines)')&&
        !macGridHistory.owns(e.target)||
       !['y','z'].includes(key))return false;
     e.preventDefault();move(key==='z'&&!e.shiftKey);return true;

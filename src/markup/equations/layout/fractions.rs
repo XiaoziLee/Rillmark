@@ -1,10 +1,13 @@
 //! Top-level text fractions use 7pt arguments and 5pt scripts. A
 //! denominator is cramped, so the same exponent has a different shift.
-//! Recognise only complete generated MathML terms and one optional sum.
+//! Recognise complete generated terms, short products and signed sums.
 //! Display, nested and explicitly spaced arguments keep native layout.
 use super::super::scripts;
+use super::{spacing::Spacing, variable::Variable};
 use std::fmt::Write;
 pub(super) mod delimiters;
+mod glyph;
+use glyph::Glyph;
 mod index;
 use index::Label;
 mod pair;
@@ -71,7 +74,7 @@ fn deep(c: u8) -> (f32, f32) {
 enum Script {
     Power(Label),
     Index(Label),
-    Pair(u8, u8),
+    Pair(Glyph, Glyph),
 }
 
 fn lower_advance(base: u8) -> f32 {
@@ -102,17 +105,20 @@ fn subscript(base: u8, index: Label, depth: f32) -> (f32, f32) {
     )
 }
 
-impl Term {
-    fn read(src: &str) -> Option<(Self, &str)> {
+impl Script {
+    // A closing delimiter takes the same MathML wrappers and labels as
+    // a single variable. Consume the wrapper only if both ends match.
+    fn read<'a, T>(
+        src: &'a str,
+        base: impl FnOnce(&'a str) -> Option<(T, &'a str)>,
+    ) -> Option<(T, Option<Self>, &'a str)> {
         if let Some(start) = src.strip_prefix("<msubsup>") {
-            let (base, rest) = atom(start)?;
-            let (lower, rest) = atom(rest)?;
-            let (upper, rest) = atom(rest)?;
+            let (base, rest) = base(start)?;
+            let (lower, rest) = Glyph::read(rest)?;
+            let (upper, rest) = Glyph::read(rest)?;
             return Some((
-                Self {
-                    base,
-                    script: Some(Script::Pair(lower, upper)),
-                },
+                base,
+                Some(Self::Pair(lower, upper)),
                 rest.strip_prefix("</msubsup>")?,
             ));
         }
@@ -121,23 +127,24 @@ impl Term {
         } else if let Some(s) = src.strip_prefix("<msub>") {
             (s, "</msub>", false)
         } else {
-            let (base, rest) = atom(src)?;
-            return Some((Self { base, script: None }, rest));
+            let (base, rest) = base(src)?;
+            return Some((base, None, rest));
         };
-        let (base, rest) = atom(body)?;
+        let (base, rest) = base(body)?;
         let (label, tail) = Label::read(rest)?;
         let script = if upper {
-            Script::Power(label)
+            Self::Power(label)
         } else {
-            Script::Index(label)
+            Self::Index(label)
         };
-        Some((
-            Self {
-                base,
-                script: Some(script),
-            },
-            tail.strip_prefix(close)?,
-        ))
+        Some((base, Some(script), tail.strip_prefix(close)?))
+    }
+}
+
+impl Term {
+    fn read(src: &str) -> Option<(Self, &str)> {
+        let (base, script, tail) = Script::read(src, atom)?;
+        Some((Self { base, script }, tail))
     }
 
     fn metrics(&self) -> (f32, f32, f32) {
@@ -149,47 +156,47 @@ impl Term {
         }
     }
 
-    fn write(&self, denom: bool, out: &mut String) {
-        let (base, height, depth) = self.metrics();
+    // cmmi7.tfm has four letter kern pairs after d. A script on
+    // the next letter keeps the kern, a script on d removes it.
+    fn kern(&self, next: Option<u8>) -> f32 {
+        7. * match (self.base, next) {
+            (b'd', Some(b'Y')) => 0.061508,
+            (b'd', Some(b'Z')) => -0.061508,
+            (b'd', Some(b'j')) => -0.123016,
+            (b'd', Some(b'f')) => -0.184525,
+            _ => 0.,
+        }
+    }
+
+    fn write_factor(&self, next: Option<u8>, denom: bool, out: &mut String) {
+        let (mut base, height, mut depth) = self.metrics();
         let glyph = char::from(self.base);
         let tag = if glyph.is_ascii_digit() { "mn" } else { "mi" };
-        let Some(script) = self.script else {
-            let (w, h, d) = (base / 7., height / 7., depth / 7.);
-            write!(out,r#"<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em"><{tag}>{glyph}</{tag}></mpadded>"#).unwrap();
-            return;
-        };
-        let (base, h, d, label, kind, node, vpos) = match script {
-            Script::Power(c) => {
-                // \tracingoutput=1 for \frac{x^2}{x^2} gives a 3.01779pt
-                // rise in script style and 1.99998pt in cramped style.
-                let voffset = if denom { "-.0046" } else { ".09536" };
-                (
-                    base,
-                    height.max(power_extent(c, denom)),
-                    depth,
-                    c,
-                    "power",
-                    "msup",
-                    voffset,
-                )
+        let script = match self.script {
+            None => {
+                base += self.kern(next);
+                None
             }
-            Script::Index(c) => {
-                let (base, bottom) = subscript(self.base, c, depth);
-                (base, height, bottom, c, "index", "msub", c.lowering().1)
+            Some(Script::Power(c)) => Some(Attachment::Power(c)),
+            Some(Script::Index(c)) => {
+                (base, depth) = subscript(self.base, c, depth);
+                Some(Attachment::Index(c))
             }
-            Script::Pair(low, high) => return pair::write(self.base, base, low, high, denom, out),
+            Some(Script::Pair(low, high)) => {
+                return pair::write(self.base, base, low, high, denom, out);
+            }
         };
-        let width = (base + label.width() + 0.5) / 7.;
-        let (h, d, base) = (h / 7., d / 7., base / 7.);
-        write!(out,r#"<mpadded class="rm-frac-{kind}" width="{width:.5}em" height="{h:.5}em" depth="{d:.5}em"><{node}>"#).unwrap();
-        write!(out,r#"<mpadded width="{base:.5}em" height=".43055em" depth="0"><{tag}>{glyph}</{tag}></mpadded>"#).unwrap();
-        write!(
+        write_atom(
+            (base, height, depth),
+            format_args!("<{tag}>{glyph}</{tag}>"),
+            script,
+            denom,
             out,
-            r#"<mpadded height=".6em" depth="0" voffset="{vpos}em">"#
-        )
-        .unwrap();
-        label.write(out);
-        write!(out, "</mpadded></{node}></mpadded>").unwrap();
+        );
+    }
+
+    fn write(&self, denom: bool, out: &mut String) {
+        self.write_factor(None, denom, out);
     }
 }
 
@@ -221,18 +228,36 @@ impl Argument {
                 .as_ref()
                 .is_some_and(|(_, t)| t.script.is_some())
     }
+    fn write_sign(sign: char, out: &mut String) {
+        let width = if sign == '+' { ".87699" } else { ".89286" };
+        write!(out,r#"<mpadded width="{width}em" height=".61905em" depth=".11905em"><mo lspace="0" rspace="0">{sign}</mo></mpadded>"#).unwrap();
+    }
     fn write(&self, denom: bool, out: &mut String) {
         if let Some((sign, second)) = &self.second {
-            let width = if *sign == '+' { ".87699" } else { ".89286" };
             out.push_str("<mrow>");
             self.first.write(denom, out);
-            write!(out,r#"<mpadded width="{width}em" height=".61905em" depth=".11905em"><mo lspace="0" rspace="0">{sign}</mo></mpadded>"#).unwrap();
+            Self::write_sign(*sign, out);
             second.write(denom, out);
             out.push_str("</mrow>");
         } else {
             self.first.write(denom, out)
         }
     }
+}
+
+mod factor;
+use factor::{Attachment, InlineArgument, write_atom};
+
+// A lone variable on the other side of a sign still owns its full
+// italic advance. Limit this to the formula edges. An explicit space,
+// a product or a following script has different spacing rules.
+fn write_variable(var: &Variable, out: &mut String) {
+    write!(
+        out,
+        r#"<mpadded class="rm-frac-variable" width="{:.5}em">{var}</mpadded>"#,
+        var.upper
+    )
+    .unwrap();
 }
 
 pub(super) fn mark(before: &str, body: &str, operand: bool, out: &mut String) -> Option<usize> {
@@ -244,17 +269,32 @@ pub(super) fn mark(before: &str, body: &str, operand: bool, out: &mut String) ->
     {
         return surds::mark(before, body, args, out);
     }
-    let (upper, rest) = Argument::read(args)?;
-    let (lower, rest) = Argument::read(rest)?;
+    let (upper, rest) = InlineArgument::read(args)?;
+    let (lower, rest) = InlineArgument::read(rest)?;
     let tail = rest.strip_prefix("</mfrac>")?;
+    let lhs = before
+        .strip_prefix("<math>")
+        .and_then(Variable::read)
+        .filter(|(_, op)| matches!(Spacing::fraction_sign(op), Some((_, _, ""))));
+    let rhs = Spacing::fraction_sign(tail)
+        .and_then(|(_, _, s)| Variable::read(s))
+        .filter(|(_, end)| *end == "</math>");
     if !operand
-        && !upper.scripted()
-        && !lower.scripted()
-        && !super::spacing::Spacing::follows_fraction(tail)
+        && !upper.needs_metrics()
+        && !lower.needs_metrics()
+        && lhs.is_none()
+        && rhs.is_none()
+        && !Spacing::follows_fraction(tail)
     {
         return None;
     }
-    out.push_str(before);
+    if let Some((var, op)) = lhs {
+        out.push_str("<math>");
+        write_variable(&var, out);
+        Spacing::after_fraction(op, out);
+    } else {
+        out.push_str(before);
+    }
     // The operator itself already owns a 3mu gap. Gecko otherwise
     // inserts another thin space after an mfrac before ordinary atoms.
     // A neutral mpadded preserves both the rule and explicit spacing.
@@ -265,9 +305,20 @@ pub(super) fn mark(before: &str, body: &str, operand: bool, out: &mut String) ->
     upper.write(false, out);
     lower.write(true, out);
     out.push_str("</mfrac>");
-    let tail = if operand {
+    if operand {
         out.push_str("</mpadded>");
-        super::spacing::Spacing::after_fraction(tail, out)
+    }
+    // Keep the 4mu binary or 5mu relation space in the outer style.
+    // Otherwise rounding the default gap can move the following term.
+    let tail = if let Some((var, end)) = rhs {
+        Spacing::after_fraction(tail, out);
+        write_variable(&var, out);
+        end
+    } else if operand
+        || matches!(upper, InlineArgument::Series(..))
+        || matches!(lower, InlineArgument::Series(..))
+    {
+        Spacing::after_fraction(tail, out)
     } else {
         tail
     };
@@ -277,6 +328,90 @@ pub(super) fn mark(before: &str, body: &str, operand: bool, out: &mut String) ->
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+    #[test]
+    fn variables_on_either_side_of_a_ratio_keep_their_full_advance() {
+        for src in [
+            r"$V=\frac{dx}{dt}$",
+            r"$\frac{dp}{dt}=V$",
+            r"$\frac{df}{dt}-V$",
+        ] {
+            let html = &render(src, true)[0].html;
+            assert!(
+                html.contains(r#"rm-frac-variable" width="0.80560em"><mi>V</mi>"#),
+                "{html}"
+            );
+        }
+        for src in [
+            r"$V_i=\frac{dy}{dx}$",
+            r"$\frac{dy}{dx}=V^2$",
+            r"$\frac{a}{b}=V\,x$",
+            r"$$\frac{dy}{dx}=V$$",
+        ] {
+            assert!(
+                !render(src, true)[0].html.contains("rm-frac-variable"),
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn inline_products_keep_both_factors_and_the_denominator_style() {
+        let plain = &render(r"$\frac{dy}{dx}$", true)[0].html;
+        assert_eq!(plain.matches("rm-frac-product").count(), 2);
+        let joined = &render(r"$\frac{dy}{dx}+\frac{dz}{dx}=0$", true)[0].html;
+        assert_eq!(joined.matches("rm-frac-product").count(), 4);
+        assert!(joined.contains(r#"<mo lspace=".222222em" rspace=".222222em">+</mo>"#));
+        assert!(joined.contains(r#"<mo lspace=".277778em" rspace=".277778em">=</mo>"#));
+        let html = &render(r"$\frac{d^2y}{dx^2}$", true)[0].html;
+        assert_eq!(html.matches("rm-frac-product").count(), 2);
+        assert_eq!(html.matches("rm-frac-power").count(), 2);
+        assert!(html.contains(r#"voffset=".09536em""#));
+        assert!(html.contains(r#"voffset="-.0046em""#));
+        let html = &render(r"$\frac{2x_i}{3y_j}$", true)[0].html;
+        assert_eq!(html.matches("rm-frac-index").count(), 2);
+        for src in [
+            r"$\frac{d\,y}{dx}$",
+            r"$\frac{ab\,c}{dx}$",
+            r"$\dfrac{dy}{dx}$",
+            r"$$\frac{dy}{dx}$$",
+            r"$x^{\frac{dy}{dx}}$",
+            r"$\frac{dy}{\sqrt{dx}}$",
+        ] {
+            let html = &render(src, true)[0].html;
+            assert!(
+                html.contains("<math") && !html.contains("rm-frac-product"),
+                "{src} {html}"
+            );
+        }
+    }
+
+    #[test]
+    fn differential_kerns_end_at_script_boundaries() {
+        for (rhs, expected) in [
+            ("f", 0.410175),
+            ("f^2", 0.410175),
+            ("Y", 0.65621),
+            ("Z", 0.53319),
+            ("j", 0.47168),
+            ("x", 0.59470),
+        ] {
+            let h = &render(&format!(r"$\frac{{d{rhs}}}{{1}}$"), true)[0].html;
+            let (_, tail) = h
+                .split_once(r#"rm-frac-product"><mpadded width=""#)
+                .unwrap();
+            let (em, _) = tail.split_once("em").unwrap();
+            assert!(
+                (em.parse::<f32>().unwrap() - expected).abs() < 0.00001,
+                "{h}"
+            );
+        }
+        let html = &render(r"$\frac{d^2f}{1}$", true)[0].html;
+        assert!(
+            html.contains(r#"<msup><mpadded width="0.59470em""#),
+            "{html}"
+        );
+    }
+
     #[test]
     fn a_large_operator_and_its_fraction_share_exactly_one_gap() {
         let html = &render(r"$\int_a^b\frac12+1$，$\sum_{i=1}^n\frac1x=1$", true)[0].html;
@@ -296,6 +431,7 @@ mod tests {
             r"$\int_0^1\frac12$",
             r"$\int_a^b\frac1x\,dx$",
             r"$\sum_{i=1}^n\frac1{x_i}$",
+            r"$\sum_{i=1}^n\frac1{x+y+z}$",
             r"$2\prod_{k=1}^n\frac{x_i}{x_j}x$",
         ] {
             let html = &render(src, true)[0].html;
@@ -315,7 +451,7 @@ mod tests {
             r"$\int_0^1x\frac12$",
             r"$x_i\frac12$",
             r"$$\int_0^1\frac12$$",
-            r"$\sum_{i=1}^n\frac1{x+y+z}$",
+            r"$\sum_{i=1}^n\frac1{x+y\,z}$",
         ] {
             let html = &render(src, true)[0].html;
             assert!(!html.contains("rm-operator-frac"), "{src} {html}");
@@ -346,7 +482,7 @@ mod tests {
     fn unsupported_fraction_subscripts_keep_native_layout() {
         for src in [
             r"$\frac{x_{ijk}}{y_j}$",
-            r"$\frac{x_{\alpha}}{1}$",
+            r"$\frac{x_{\aleph}}{1}$",
             r"$\frac{x_{ij}^2}{y_j}$",
             r"$\frac{x_i^{n+1}}{y_j}$",
             r"$$\frac{x_i}{x_j}$$",
@@ -412,13 +548,16 @@ mod tests {
 
     #[test]
     fn fraction_power_metrics_never_apply_to_complex_or_resized_scripts() {
+        let row = &render(r"$\frac{1}{a+b+x^2}$", true)[0].html;
+        assert!(row.contains("rm-frac-series") && row.contains("rm-frac-power"));
+        assert!(row.contains(r#"voffset="-.0046em""#));
         for src in [
             r"$\frac{1}{2}$",
             r"$$\frac{x^2}{y^2}$$",
             r"$\dfrac{x^2}{y^2}$",
             r"$x^{\frac{x^2}{y^2}}$",
-            r"$\frac{x^\alpha}{y^2}$",
-            r"$\frac{1}{a+b+x^2}$",
+            r"$\frac{x^\aleph}{y^2}$",
+            r"$\frac{1}{a+b+x^{1+2+3}}$",
             r"$\frac{x\,y}{x^2}$",
             r"$\frac{1}{x^{123}}$",
             r"$\frac{1}{x^{n+1+i}}$",

@@ -300,10 +300,17 @@ hooks.start.push(() => {
     }finally{jumping=false}
   }
   const mountedRows=new WeakMap();
+  // A local heading commit keeps the same blocks array and updates just
+  // one reader node. Cached outline captions still belong to the old text.
+  hooks.mount.push((node,block)=>{
+    if(block.kind==='heading'&&snapshot)mountedRows.delete(blocks);
+  });
   function populate(){
     // An independent paragraph edit only shifts later UTF-16 offsets. Keep
     // the folded and filtered rows, but never reuse a temporary draft title.
-    const current=!active?.field||currentProseHTML()!=null;
+    const local=active?.field&&currentProseHTML();
+    const title=local!=null&&active.block.kind==='heading'&&local!==active.block.html;
+    const current=!active?.field||local!=null&&!title;
     if(current&&snapshot&&mountedRows.get(blocks)===snapshot.rows){
       for(const row of snapshot.rows)row.offset=blocks[row.index].start;
       mark();
@@ -311,7 +318,8 @@ hooks.start.push(() => {
     }
     // A draft can add or remove several headings in one paste. Parse without
     // replacing the textarea, caret, or in-progress native undo state.
-    const headings=current?blocks:renderDocument();
+    const headings=current?blocks:title?
+      blocks.map(b=>b===active.block?{...b,html:local}:b):renderDocument();
     const mounted=new Map(blocks.map(block=>[block.start,block]));
     const parser=new DOMParser(),rows=[];
     for(const [index,block] of headings.entries()){

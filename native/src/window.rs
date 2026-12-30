@@ -38,9 +38,20 @@ pub enum Channel {
     Index,
     Headings,
     Metrics,
+    Math,
+    References,
 }
 
 pub enum Scan {
+    Index(Vec<super::document::Patch>, bool),
+    Math(
+        Option<Box<super::document::MathCursor>>,
+        Vec<super::document::Patch>,
+    ),
+    References(
+        Option<Box<super::document::ScanCursor>>,
+        Vec<super::document::Patch>,
+    ),
     Headings(
         Box<rillmark_native::headings::Scanner>,
         Vec<super::document::Patch>,
@@ -69,6 +80,8 @@ impl Query {
             Channel::Index => "indexData",
             Channel::Headings => "headingData",
             Channel::Metrics => "metricsData",
+            Channel::Math => "mathData",
+            Channel::References => "referenceData",
         }
     }
 
@@ -98,7 +111,7 @@ pub struct Done {
 #[derive(Default)]
 pub struct Queue {
     // A long index walk must never occupy a text read slot.
-    pending: [usize; 4],
+    pending: [usize; 6],
     index: Option<Arc<PageIndex>>,
 }
 
@@ -124,7 +137,7 @@ impl Queue {
         let (Some(first), Some(count)) = (query.span.first, query.span.count) else {
             return Some(query.error("读取窗口需要有效的起始页和页数"));
         };
-        if scan.is_none()
+        if (scan.is_none() || query.channel == Channel::Index)
             && let Err(error) = doc.window_range(first, count)
         {
             return Some(query.error(error));
@@ -151,6 +164,18 @@ impl Queue {
                 let json = std::panic::catch_unwind(|| {
                     if let Some(task) = scan {
                         match task {
+                            Scan::Index(patches,with_math) => {
+                                let index = index.ok_or_else(||io::Error::other("索引不可用"))?;
+                                if with_math {
+                                    query.encode(index.lookup(first, count, patches, true)?)
+                                } else {
+                                    query.encode(index.read_edited(first,count,patches)?)
+                                }
+                            }
+                            Scan::Math(cursor, patches) =>
+                                query.encode(doc.math_pages(first, count, cursor.map(|c| *c), patches)?),
+                            Scan::References(cursor, patches) =>
+                                query.encode(doc.reference_pages(first, count, cursor.map(|c| *c), patches)?),
                             Scan::Headings(mut scanner,patches) => {
                                 let (rows,next) = doc.headings(first,count,&mut scanner,patches)?;
                                 Ok(json!({"type":"headingData","id":query.span.id,"documentId":query.document_id,

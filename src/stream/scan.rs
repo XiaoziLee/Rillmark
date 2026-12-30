@@ -37,6 +37,17 @@ pub struct Scan {
     pub cursor: Checkpoint,
 }
 
+// Finish just the split physical line through the same scanner used by the
+// native index. Never extend or recompute the incoming page's byte offsets.
+pub(super) fn opening(prefix: &str, text: &str) -> Option<PageContext> {
+    let end = text.find('\n')?;
+    let mut state = Cursor::default();
+    state.feed(0, prefix.as_bytes());
+    state.feed(1, &text.as_bytes()[..=end]);
+    let row = state.context(2);
+    (!row.fence.is_empty()).then_some(row)
+}
+
 pub fn scan_context(batch: &[InputPage], cursor: Option<Checkpoint>) -> Result<Scan, String> {
     const MAX_SAFE: u64 = (1 << 53) - 1;
     let mut cursor = cursor.unwrap_or_default();
@@ -79,6 +90,56 @@ mod tests {
     fn run(pages: Value, cursor: Value) -> Value {
         let query = json!({"op":"scanContext","pages":pages,"cursor":cursor});
         serde_json::from_slice(&crate::exchange(query.to_string().as_bytes())).unwrap()
+    }
+
+    #[test]
+    fn partial_fences_protect_only_code_and_restore_prose_after_a_split_closer() {
+        use crate::stream::{Context, scan_notes, window_ranges};
+        for (start, end, kind) in [
+            ("~~~javascript", "~~~", "code"),
+            ("  \x60\x60\x60rust", " \x60\x60\x60\x60", "code"),
+            ("~~~math", "~~~", "math"),
+            ("$$", "$$", "math"),
+            (r"\[", r"\]", "math"),
+        ] {
+            let inner = format!("{start}\n# inside [^hidden]\n{end}");
+            for cut in (1..=start.len()).chain(inner.len() - end.len()..=inner.len()) {
+                let left = &inner[..cut];
+                let rest = format!("{}\n\n# Outside\n\nText [^visible]\n", &inner[cut..]);
+                let rows = run(
+                    json!([{"page":0,"text":left},{"page":1,"text":rest}]),
+                    Value::Null,
+                );
+                let meta: Context = serde_json::from_value(rows["ok"]["pages"][1].clone()).unwrap();
+                let plan = window_ranges(&rest, false, true, 4096, Some(&meta));
+                let head = &plan.ranges[0];
+                assert_eq!(head.kind, kind, "{left:?}");
+                assert!(head.carried);
+                assert_eq!(head.end, inner.len() - cut + 1, "{left:?}");
+                assert_eq!(plan.length, rest.len());
+                let notes = scan_notes(&rest, Some(&meta), true, true);
+                assert_eq!(notes.len(), 1, "{left:?}");
+                assert_eq!(notes[0].label, "visible");
+            }
+        }
+    }
+
+    #[test]
+    fn first_line_edits_recompute_open_and_close_without_changing_the_prefix() {
+        use crate::stream::{Context, window_ranges};
+        let first = |left: &str, right: &str| {
+            let rows = run(
+                json!([{"page":0,"text":left},{"page":1,"text":"\n"}]),
+                Value::Null,
+            );
+            let meta: Context = serde_json::from_value(rows["ok"]["pages"][1].clone()).unwrap();
+            let plan = window_ranges(right, false, true, 4096, Some(&meta));
+            (plan.ranges[0].kind, plan.ranges[0].end)
+        };
+        assert_eq!(first("~~", "~js\nabc\n~~~\n\nEnd"), ("code", 12));
+        assert_eq!(first("~~", "xjs\nabc\n~~~\n\nEnd"), ("paragraph", 4));
+        assert_eq!(first("~~~~\n~~", "~~\n# x\n~~~~\n"), ("code", 3));
+        assert_eq!(first("~~~~\n~~", "~x\n# x\n~~~~\n"), ("code", 12));
     }
 
     #[test]

@@ -42,7 +42,7 @@ pub(super) fn comment(raw: &str) -> Option<String> {
     Some(html)
 }
 
-pub(super) fn line_break(raw: &str) -> bool {
+pub(crate) fn line_break(raw: &str) -> bool {
     let Some(inner) = raw.strip_prefix('<').and_then(|s| s.strip_suffix('>')) else {
         return false;
     };
@@ -51,6 +51,43 @@ pub(super) fn line_break(raw: &str) -> bool {
         .unwrap_or(inner)
         .trim_ascii_end()
         .eq_ignore_ascii_case("br")
+}
+
+/// Locate only actual hard breaks in an already decoded table cell. The
+/// inline prefix keeps a lone tag out of the HTML-block grammar. The source
+/// keeps its spelling, while a native textarea uses one LF at each span.
+pub(crate) fn cell_breaks(text: &str, inline: bool) -> Vec<[usize; 2]> {
+    use pulldown_cmark::{Options, Tag, TagEnd};
+    if !text.contains('<') || text.contains(['\r', '\n']) {
+        return Vec::new();
+    }
+    let source = format!("x {text} x");
+    let mut options = Options::ENABLE_STRIKETHROUGH;
+    options.set(Options::ENABLE_MATH, inline);
+    let input = super::InlineInput::new(&source, options);
+    let mut result = Vec::new();
+    let mut image = 0usize;
+    let (mut cursor, mut units) = (2, 0);
+    for (event, span) in input.events(None) {
+        match event {
+            Event::Start(Tag::Image { .. }) => image += 1,
+            Event::End(TagEnd::Image) => image = image.saturating_sub(1),
+            Event::InlineHtml(raw)
+                if image == 0
+                    && line_break(&raw)
+                    && span.start >= cursor
+                    && span.end <= text.len() + 2
+                    && &source[span.clone()] == raw.as_ref() =>
+            {
+                let start = units + source[cursor..span.start].encode_utf16().count();
+                units = start + raw.encode_utf16().count();
+                result.push([start, units]);
+                cursor = span.end;
+            }
+            _ => {}
+        }
+    }
+    result
 }
 
 pub(super) fn paired(events: &[Event<'_>]) -> Vec<&'static str> {
@@ -108,6 +145,37 @@ pub(super) fn paired(events: &[Event<'_>]) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn table_breaks_keep_exact_utf16_boundaries_and_spelling() {
+        assert_eq!(
+            super::cell_breaks("🌙<br>甲<BR/><br />乙", true),
+            [[2, 6], [7, 12], [12, 18]]
+        );
+        assert_eq!(super::cell_breaks("<br />", true), [[0, 6]]);
+        let text = "甲<br/>乙**丙<br>丁**";
+        let row = format!("| A | B |\n| --- | --- |\n| 1 | {text} |");
+        let rendered = &render(&row, true)[0].html;
+        assert_eq!(
+            super::cell_breaks(text, true).len(),
+            rendered.matches("<br").count()
+        );
+    }
+
+    #[test]
+    fn table_breaks_leave_code_escapes_attributes_and_math_literal() {
+        for text in [
+            "`<br />`",
+            r"\<br>",
+            "![<br>](x.png)",
+            "<br title='keep'>",
+            "A &lt;br&gt; B",
+            "$a<br>b$",
+        ] {
+            assert!(super::cell_breaks(text, true).is_empty(), "{text}");
+        }
+        assert_eq!(super::cell_breaks("$a<br>b$", false), [[2, 6]]);
+    }
 
     #[test]
     fn comments_are_escaped_placeholders_and_preserve_offsets() {

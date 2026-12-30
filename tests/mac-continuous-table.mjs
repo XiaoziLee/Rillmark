@@ -44,7 +44,8 @@ for(const width of [554,1060])await test(async(p,k,f,q)=>{
     assert.equal(await q('.mac-grid-face strong').textContent(),'山新光');
     const m=await q('.mac-grid-face msup').boundingBox();
     await p.mouse.click(m.x+m.width/2,m.y+m.height/2);
-    assert.deepEqual(await cell.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
+    assert.deepEqual(await cell.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd]),['$x^2$',1,4]);
+    await k.press('ArrowRight');assert.deepEqual(await cell.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
     await k.insertText('+1');await k.press('Shift+Tab');
     assert.equal(await q('.mac-grid-face math').textContent(),'x2+1');
     await k.press('Meta+z');

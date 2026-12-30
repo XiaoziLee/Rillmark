@@ -1,25 +1,17 @@
 //! Combined scripts in a text-style fraction. All measurements here are
 //! in TeX points for a 10pt document with 7pt arguments and 5pt scripts.
-use super::{deep, lower_advance};
-use std::fmt::Write;
-
-fn depth(c: u8) -> f32 {
-    if b"fgjpqyQ".contains(&c) {
-        0.97221
-    } else {
-        0.0
-    }
-}
+use super::{Glyph, lower_advance};
+use std::fmt::{Display, Write};
 
 // Match the TeX Live 2026 script boxes checked below. Two scripts
 // need at least four rule thicknesses of clearance. When the upper script
 // would sit below .8 times the x-height, raise the whole pair. In the
 // 7pt face the rule is .33998pt and x-height is 3.01389pt.
-fn shifts(low: u8, high: u8, denom: bool) -> (f32, f32) {
+fn shifts(low: Glyph, high: Glyph, denom: bool) -> (f32, f32) {
     let mut rise = if denom { 1.99998 } else { 3.01779 };
     let mut drop = 1.99998;
-    let bottom = rise - depth(high);
-    let gap = bottom + drop - deep(low).1;
+    let bottom = rise - high.depth;
+    let gap = bottom + drop - low.height;
     let missing = 4.0 * 0.33998 - gap;
     if missing > 0.0 {
         let raise = (0.8 * 3.01389 - bottom).max(0.0);
@@ -43,32 +35,80 @@ pub(super) struct Metrics {
     drop: f32,
 }
 
-pub(super) fn metrics(base: u8, advance: f32, low: u8, high: u8, denom: bool) -> Metrics {
+pub(super) fn metrics(base: u8, advance: f32, low: Glyph, high: Glyph, denom: bool) -> Metrics {
     let (rise, drop) = shifts(low, high, denom);
     let x = lower_advance(base);
-    let (upper_width, upper_height) = deep(high);
+    let (upper_width, upper_height) = (high.width, high.height);
     // Only the exponent gets the base's italic correction. Either
     // script can determine the right edge of the argument.
-    let width = (x + deep(low).0).max(advance + upper_width) + 0.5;
+    let width = (x + low.width).max(advance + upper_width) + 0.5;
     Metrics {
         width,
         height: rise + upper_height,
-        depth: drop + depth(low),
+        depth: drop + low.depth,
         rise,
         drop,
     }
 }
 
-pub(super) fn write(base: u8, advance: f32, low: u8, high: u8, denom: bool, out: &mut String) {
+pub(super) fn write(
+    base: u8,
+    advance: f32,
+    low: Glyph,
+    high: Glyph,
+    denom: bool,
+    out: &mut String,
+) {
+    let x = lower_advance(base);
+    paint(
+        metrics(base, advance, low, high, denom),
+        (x, advance),
+        (low, high),
+        denom,
+        out,
+        |o| token(base, o),
+    );
+}
+
+// Both scripts start at the end of a fixed sign. The sign may be
+// taller or deeper than the scripts, especially below the fraction bar.
+pub(super) fn fixed(
+    (advance, h, d): (f32, f32, f32),
+    glyph: impl Display,
+    low: Glyph,
+    high: Glyph,
+    denom: bool,
+    out: &mut String,
+) {
+    let (rise, drop) = shifts(low, high, denom);
+    let m = Metrics {
+        width: advance + low.width.max(high.width) + 0.5,
+        height: h.max(rise + high.height),
+        depth: d.max(drop + low.depth),
+        rise,
+        drop,
+    };
+    paint(m, (advance, advance), (low, high), denom, out, |o| {
+        write!(o, "{glyph}").unwrap()
+    });
+}
+
+fn paint(
+    m: Metrics,
+    (x, advance): (f32, f32),
+    (low, high): (Glyph, Glyph),
+    denom: bool,
+    out: &mut String,
+    base: impl FnOnce(&mut String),
+) {
     let Metrics {
         width,
         height,
         depth,
         rise,
         drop,
-    } = metrics(base, advance, low, high, denom);
+    } = m;
     let (width, height, depth) = (width / 7., height / 7., depth / 7.);
-    let x = lower_advance(base);
     let italic = (advance - x).max(0.0) / 5.0;
     let x = x / 7.;
     let lower = (1.729 - drop) / 5.0;
@@ -79,19 +119,19 @@ pub(super) fn write(base: u8, advance: f32, low: u8, high: u8, denom: bool, out:
         r#"<mpadded width="{x:.5}em" height=".43055em" depth="0">"#
     )
     .unwrap();
-    token(base, out);
+    base(out);
     write!(
         out,
         r#"</mpadded><mpadded height=".25em" depth="0" voffset="{lower:.5}em">"#
     )
     .unwrap();
-    token(low, out);
+    low.write(out);
     write!(
         out,
         r#"</mpadded><mpadded height=".25em" depth="0" lspace="{italic:.5}em" voffset="{upper:.5}em">"#
     )
     .unwrap();
-    token(high, out);
+    high.write(out);
     out.push_str("</mpadded></msubsup></mpadded>");
 }
 
@@ -111,7 +151,7 @@ mod tests {
             (b'n', b'2', true, 1.99998, 1.99998),
             (b'i', b'j', false, 3.38332, 2.28116),
         ] {
-            let (rise, drop) = shifts(sub, sup, cramped);
+            let (rise, drop) = shifts(Glyph::latin(sub), Glyph::latin(sup), cramped);
             assert!((rise - h).abs() < 0.0001 && (drop - d).abs() < 0.0001);
         }
     }

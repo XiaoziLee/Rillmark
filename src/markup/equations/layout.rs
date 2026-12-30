@@ -19,6 +19,7 @@ mod rounds;
 mod scripted_root;
 mod series;
 mod spacing;
+mod variable;
 mod waves;
 
 // A fixed CSS height on every table cell can add several pt to a row in
@@ -232,6 +233,7 @@ fn negative_exponent(fraction: &str) -> Option<std::ops::Range<usize>> {
 fn mark_display_shapes(html: String) -> String {
     let has_power = html.contains("<msup><mi>e</mi><mrow>");
     if !html.contains("<msqrt>")
+        && !html.contains("<mfrac")
         && !html.contains("<mrow><mo>")
         && !has_power
         && !html.contains("<mroot>")
@@ -239,6 +241,7 @@ fn mark_display_shapes(html: String) -> String {
         && !html.contains("<msup><mi>")
         && !html.contains("<msup><mrow><mspace/>")
         && !html.contains(function_close::CLOSE)
+        && !html.contains(function_close::OPEN)
         && !html.contains("<munderover><mo")
         && !html.contains("<munder><mo")
         && !html.contains("<mover><mo")
@@ -252,6 +255,11 @@ fn mark_display_shapes(html: String) -> String {
     let mut from = 0;
     let mut out = String::new();
     let display = html.starts_with(r#"<math display="block">"#);
+    let style = if display {
+        flat_script::Style::Display
+    } else {
+        flat_script::Style::Text
+    };
     let mut depth = 0usize;
     let mut fraction = false;
     let mut fraction_row = false;
@@ -288,9 +296,18 @@ fn mark_display_shapes(html: String) -> String {
                 && tag.starts_with(function_close::ARGUMENT)
                 && html[..index].ends_with("&ApplyFunction;</mo>");
         }
+        let full_size = depth == 2 || depth == 3 && direct_row || depth == 4 && function_argument;
+        if index >= from
+            && full_size
+            && tag.starts_with(function_close::OPEN)
+            && let Some(n) = function_close::simple(&html[from..index], tag, &mut out)
+        {
+            from = index + n;
+            continue;
+        }
         if !display
             && index >= from
-            && (depth == 2 || depth == 3 && direct_row || depth == 4 && function_argument)
+            && full_size
             && tag.starts_with(function_close::CLOSE)
             && let Some(n) = function_close::mark(&html[from..index], tag, &mut out)
         {
@@ -304,17 +321,24 @@ fn mark_display_shapes(html: String) -> String {
             let series_tag = tag.starts_with("<munderover><mo")
                 || tag.starts_with("<munder><mo")
                 || tag.starts_with("<mover><mo");
+            let upright = tag
+                .split_once('>')
+                .is_some_and(|(_, rest)| rest.starts_with(variable::UPRIGHT));
             let consumed = if !display
-                && depth == 3
+                && !upright
                 && (tag.starts_with("<msub><mrow><mspace/>")
                     || tag.starts_with("<msubsup><mrow><mspace/>"))
             {
-                function_power::log_indices(prefix, tag, &mut out)
+                function_power::indices(prefix, tag, &mut out)
             } else if tag.starts_with("<msub>") {
                 indices::mark(prefix, tag, &mut out)
+            } else if tag.starts_with("<msup><mi>") || upright && tag.starts_with("<msup>") {
+                powers::mark(prefix, tag, &mut out, style)
+            } else if tag.starts_with("<msubsup><mi>") || upright && tag.starts_with("<msubsup>") {
+                pair::mark(prefix, tag, &mut out, style)
             } else if display {
                 None
-            } else if depth == 3 && tag.starts_with("<msup><mrow><mspace/>") {
+            } else if tag.starts_with("<msup><mrow><mspace/>") {
                 function_power::mark(prefix, tag, &mut out)
             } else if depth == 2 && tag.starts_with("<mfrac") {
                 fractions::mark(prefix, tag, operand_at == Some(index), &mut out)
@@ -325,10 +349,6 @@ fn mark_display_shapes(html: String) -> String {
                 && (tag.starts_with("<mrow><mo>") || tag.starts_with("<msup><mrow><mo>"))
             {
                 fractions::delimiters::mark(prefix, tag, &mut out)
-            } else if tag.starts_with("<msup><mi>") {
-                powers::mark(prefix, tag, &mut out)
-            } else if tag.starts_with("<msubsup><mi>") {
-                pair::mark(prefix, tag, &mut out)
             } else if series_tag {
                 series::inline(prefix, tag, &mut out)
             } else if tag.starts_with("<msubsup><mo") {

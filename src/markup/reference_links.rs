@@ -56,6 +56,37 @@ mod tests {
             .clone()
     }
     #[test]
+    fn collapsed_forms_include_both_brackets_in_source_commands() {
+        for local in [false, true] {
+            let text = "🌙 [bay][] [] ![bay][] [bay] [bay](one.md)[]";
+            let text = if local {
+                format!("{text}\n\n[bay]: #harbor")
+            } else {
+                text.into()
+            };
+            let refs = json!({"bay":["#harbor",""]});
+            let units: Vec<_> = text.encode_utf16().collect();
+            let select = |pos: usize| {
+                let range =
+                    call(json!({"op":"inlineTab","text":text,"start":pos,"references":refs}));
+                let a = range[0].as_u64().unwrap() as usize;
+                let b = range[1].as_u64().unwrap() as usize;
+                String::from_utf16(&units[a..b]).unwrap()
+            };
+            let begin = |part: &str| text[..text.find(part).unwrap()].encode_utf16().count();
+            assert_eq!(select(5), "[bay][]");
+            assert_eq!(select(9), "[bay][]");
+            assert_eq!(select(begin("![bay]") + 3), "![bay][]");
+            assert_eq!(select(begin("[bay] ") + 2), "[bay]");
+            assert_eq!(select(begin("[bay](") + 2), "[bay](one.md)");
+            let images =
+                call(json!({"op":"imageRanges","action":"display","text":text,"references":refs}));
+            let start = begin("![bay]");
+            assert_eq!(images, json!([[start, start + 8]]));
+        }
+    }
+
+    #[test]
     fn literal_brackets_are_only_hints_for_fully_protected_fragments() {
         for (text, inline, literal) in [
             ("示例 🦀 `a[1]`", false, true),

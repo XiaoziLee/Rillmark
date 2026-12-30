@@ -4,7 +4,7 @@ use super::{Edit, units};
 
 const KINDS: [&str; 5] = ["note", "tip", "important", "warning", "caution"];
 
-fn header(line: &str) -> bool {
+pub(super) fn header(line: &str) -> bool {
     line.strip_prefix('>')
         .map(str::trim)
         .and_then(|s| s.strip_prefix("[!"))

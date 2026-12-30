@@ -117,7 +117,7 @@ mod tests {
             r"$$\sum_i$$",
             r"$\sum\limits_i$",
             r"$\sum\nolimits^n$",
-            r"$\sum_\alpha$",
+            r"$\sum_\aleph$",
             r"$\lim_i$",
             r"$\bigcup_j$",
             r"$x^{\sum_i}$",
@@ -180,8 +180,8 @@ mod tests {
             r"\sum_{i=0}^{1000000}",
             r"\sum_{k=1}^{n\,m}",
             r"\sum_{k=0}^{\frac n2}",
-            r"\prod_{i\in\Omega}^n",
-            r"\sum_{i=0}^{n\pi}",
+            r"\prod_{i\in\aleph}^n",
+            r"\sum_{i=0}^{n\aleph}",
         ] {
             let html = &render(&format!("${source}$"), true)[0].html;
             assert!(

@@ -180,7 +180,7 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
     rows.select();
   }
 
-  function apply(action, value = '', r = row, c = col, input) {
+  function apply(action, value = '', r = row, c = col, input, edit) {
     try {
       const command=action==='set'?'setCell':action==='paste'?'pasteCells':action;
       const next = call({ op: 'grid', action:command, text: data.source, row:r, col:c, value });
@@ -188,8 +188,8 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
         throw new Error('表格过大，请切换到源码模式编辑');
       }
       if(next.source!==data.source){
-        const write=()=>replaceActive(next.source);
-        if(input)macGridHistory.record(input,active.start,data.source,row,data.rows[row][col],write);
+        const write=typing=>replaceActive(next.source,typing);
+        if(input)macGridHistory.record(input,active.start,data.source,row,data.rows[row][col],write,edit);
         else write();
       }
       data = next;
@@ -200,11 +200,11 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
     }
   }
 
-  function focusCell(r, c, caret) {
+  function focusCell(r, c, caret, select=false) {
     const target = table.rows[r].cells[c].firstElementChild;
     target.focus({preventScroll: true});
     const pos = caret ?? target.value.length;
-    target.setSelectionRange(pos, pos);
+    target.setSelectionRange(select?0:pos, pos);
     if(macCell)macGridAnchor(target,scroll,macCell);
     else target.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
@@ -221,9 +221,8 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
       values.forEach((text, c) => {
         const cell = document.createElement(r === 0 ? 'th' : 'td');
         if (r === 0) cell.scope = 'col';
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.value = text;
+        const input=macResize?macGridLines.create(text):document.createElement('input');
+        if(!macResize)input.value=text;
         input.dataset.row = r;
         input.dataset.col = c;
         input.autocomplete = 'off';
@@ -312,8 +311,15 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
   // Composition completion may also be followed by an identical input event.
   let composing = false;
   function sync(input) {
-    if (input.value === data.rows[row][col]) return;
-    if (!apply('set', input.value,row,col,input)) input.value = data.rows[row][col];
+    const old=data.rows[row][col];
+    if(macResize){
+      if(macGridLines.fresh(input,old))return;
+      macGridFormat.complete(input);
+      apply('set',macGridLines.change(input),row,col,input);
+      macGridLines.update(input,data.rows[row][col]);
+      return;
+    }
+    if(input.value!==old&&!apply('set',input.value,row,col,input))input.value=old;
   }
   table.addEventListener('compositionstart', () => { composing = true; });
   table.addEventListener('compositionend', event => {
@@ -406,7 +412,7 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
   },true);
 
   function showMenu(event,input){
-    if(composing||!input?.matches('input[data-row]'))return;
+    if(composing||!input?.matches(':is(input,textarea.mac-grid-lines)[data-row]'))return;
     event.preventDefault();event.stopPropagation();
     input.focus({preventScroll:true});
     const r=+input.dataset.row,c=+input.dataset.col;
@@ -436,6 +442,20 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
       const value=['none','left','center','right'][i];
       item(label,'align',0,0,false,value).setAttribute('aria-pressed',String(data.align[c]===value));
     });
+    if(macResize){
+      const range=[input.selectionStart,input.selectionEnd,input.selectionDirection],value=input.value;
+      section();
+      const button=document.createElement('button');
+      button.textContent='插入行内公式';button.type='button';
+      button.onclick=()=>{
+        dialog.close();dialog.remove();
+        if(!macGridHistory.owns(input)||!input.isConnected||input.value!==value)return;
+        input.focus({preventScroll:true});
+        input.setSelectionRange(...range);
+        executeEditorCommand('inlineMath');
+      };
+      dialog.append(button);
+    }
     dialog.onkeydown=e=>{
       if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
       e.preventDefault();
@@ -478,14 +498,38 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
       if(!event.repeat)delRow.click();
       return;
     }
+    const arrow=macResize&&macGridArrow(event,row,col,data.align.length);
+    if(arrow){
+      const input=event.target;
+      if(drag||input!==table.rows[row]?.cells[col]?.firstElementChild||
+         !macGridLines.fresh(input,data.rows[row][col])||state.text.slice(active.start,active.end)!==data.source)return;
+      const {row:r,col:c,direction,vertical}=arrow;
+      const outside=r<0||r>=data.rows.length;
+      if(outside&&!vertical)return;
+      event.preventDefault();event.stopPropagation();
+      if(outside)return macGridBoundary(direction<0,input);
+      // Enter at the near edge of the next cell, even after crossing
+      // a short row or a cell whose Markdown is hidden while reading.
+      return focusCell(r,c,direction<0?data.rows[r][c].length:0);
+    }
     if (!['Enter', 'Escape', 'Tab'].includes(key)) return;
     if (key === 'Tab' && (event.ctrlKey || event.metaKey || event.altKey)) return;
+    const macMove=macResize&&!mod&&!event.altKey&&(key==='Tab'||key==='Enter');
+    if(macMove&&(drag||!macGridCanMove(event)||
+       event.target!==table.rows[row]?.cells[col]?.firstElementChild||
+       !macGridLines.fresh(event.target,data.rows[row][col])||state.text.slice(active.start,active.end)!==data.source))return;
     if (key === 'Tab' && macInlineTab.cell(event)) return;
     // Allow Shift+Tab from the first cell to reach the toolbar.
     if (key === 'Tab' && event.shiftKey && row === 0 && col === 0) return;
     event.preventDefault();
     event.stopPropagation();
     if (key === 'Escape') return finish(false);
+    if(macMove&&key==='Enter'&&event.shiftKey){
+      const input=event.target,edit=macGridLines.insert(input);
+      macGridHistory.remember(input);
+      if(apply('set',edit.raw,row,col,input,edit))draw(edit.selection[0]);
+      return;
+    }
     if(key==='Enter'&&mod){
       if(event.shiftKey)return finish(true);
       if(!event.repeat)addRow.click();
@@ -497,7 +541,9 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
     if (index < 0) return;
     const r = Math.floor(index / width), c = index % width;
     if (r < data.rows.length) {
-      focusCell(r, c);
+      focusCell(r,c,undefined,!!macMove);
+    } else if(macMove&&key==='Enter'){
+      macGridBoundary(false,event.target);
     } else if (apply('row')) {
       row = r;
       col = c;
@@ -508,12 +554,29 @@ function openGrid(host, source, initialRow, initialCol = 0, initialOffset, macCe
   host.replaceChildren(root);
   let macResize;
   if(window.__rillMac===true&&desktop){
+    active.cellEdit=(input,edit)=>{
+      if(composing||drag||selectedRow?.isConnected||input!==table.rows[row]?.cells[col]?.firstElementChild||
+         !macGridLines.fresh(input,data.rows[row][col])||state.text.slice(active.start,active.end)!==data.source)return false;
+      macGridHistory.remember(input);
+      if(!apply('set',edit.raw,row,col,input,edit))return false;
+      if(input.localName==='input'&&edit.value!==edit.raw){
+        draw(edit.selection[0]);
+        input=table.rows[row].cells[col].firstElementChild;
+      }else macGridLines.update(input,edit.raw);
+      input.setSelectionRange(...edit.selection);
+      return true;
+    };
     macResize=compactMacGrid({root,host,bar,rows,cols,alignments,size,done,table,cellDismissal,
       currentCell:()=>table.rows[row].cells[col].firstElementChild,
       source:()=>data.source,marked:()=>composing});
   }
   const value=data.rows[row]?.[col];
   const caret=macEdge==='first'?0:gridFormulaCaret(source, initialOffset, row, col, value);
-  draw(caret??(macResize&&macCell?macGridCaret(macCell,value):undefined));
+  const point=caret!=null&&macResize?macGridLines.position(value,caret):caret;
+  const range=macResize&&macCell&&(point==null||macCell.node?.localName==='math')?
+    macGridPick(macCell,value):null;
+  draw(point??range?.[1]);
+  if(range&&range[0]<range[1]&&(point==null||point===range[1]))
+    table.rows[row].cells[col].firstElementChild.setSelectionRange(...range);
   macCell=null;
 }

@@ -14,13 +14,27 @@ function acceptWindow(data){
   else if(data.message||!data.pages)req.reject(new Error(data.message||'无法读取文件'));
   else req.resolve(data.pages);
 }
-function nativeWindow(first,count,op='readWindow'){
+function nativeWindow(first,count,op='readWindow',{patches,cursor,withMath}={}){
   return new Promise((resolve,reject)=>{
     const id=++windowSerial;
     windowPending.set(id,{documentId,resolve,reject});
-    try{send(op,{id,first,count})}
+    try{send(op,{id,first,count,patches,cursor,withMath})}
     catch(err){windowPending.delete(id);reject(err)}
   });
+}
+// Match the bounded native cursor protocol. Use the local scanner if a
+// heavily edited interval would need a large copy of unsaved text.
+function scanPatches(first,count){
+  const patches=[];
+  let units=0;
+  for(let page=first;page<first+count;page++){
+    const edit=pageEdits.get(page);
+    if(!edit)continue;
+    units+=edit.original.length+edit.text.length;
+    if(patches.length>=16||units>1048576)return;
+    patches.push({page,original:edit.original,text:edit.text});
+  }
+  return patches;
 }
 function createStreamStore(info,edits=pageEdits,reader=null){
   const cache=new Map(),file=browserFile,total=Math.ceil(info.size/PAGE);

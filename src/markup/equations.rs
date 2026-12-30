@@ -238,6 +238,7 @@ const SLOT: &str = "<!--rillmark-equation-->";
 #[derive(Default)]
 pub(super) struct Equations {
     pub(super) locate: bool,
+    pub(super) positions: Option<Vec<[usize; 2]>>,
     pub(super) physics: bool,
     pub(super) math_breaks: bool,
     snippets: Vec<(String, MathDisplay)>,
@@ -274,7 +275,12 @@ impl<'a> InlineLocations<'a> {
         }
         self.events.push((event, body));
     }
-    pub(super) fn wrap(&mut self, event: usize, slot: &str) -> Option<String> {
+    pub(super) fn wrap(
+        &mut self,
+        event: usize,
+        slot: &str,
+        positions: &mut Option<Vec<[usize; 2]>>,
+    ) -> Option<String> {
         let found = self.events.binary_search_by_key(&event, |(i, _)| *i).ok()?;
         let range = &self.events[found].1;
         let start = self.utf16
@@ -286,9 +292,59 @@ impl<'a> InlineLocations<'a> {
         let end = start + self.text.get(range.clone())?.encode_utf16().count();
         self.byte = range.end;
         self.utf16 = end;
+        if let Some(positions) = positions {
+            positions.push([start, end]);
+        }
         Some(format!(r#"<span data-tex="{start} {end}">{slot}</span>"#))
     }
 }
+
+// Only for an isolated field with the same rendering preferences. Re-run
+// Markdown in both versions, without constructing a TeX document. Comparing
+// just the edited slice misses code spans, price suffixes and hidden slots.
+pub(crate) fn rebase_inline(
+    old: &str,
+    new: &str,
+    ranges: &[[usize; 2]],
+    syntax: super::Syntax,
+) -> Option<Vec<[usize; 2]>> {
+    if ranges.is_empty() || ranges.len() > 256 || old.len().max(new.len()) > 32768 {
+        return None;
+    }
+    let parse = |text: &str| {
+        let mut equations = Equations {
+            locate: true,
+            positions: Some(Vec::with_capacity(ranges.len())),
+            ..Default::default()
+        };
+        super::parse_blocks(
+            text,
+            true,
+            &mut equations,
+            syntax,
+            &super::Definitions::default(),
+        );
+        if equations.snippets.len() != ranges.len()
+            || equations.positions.as_ref()?.len() != ranges.len()
+        {
+            return None;
+        }
+        Some(equations)
+    };
+    let before = parse(old)?;
+    if before.positions.as_deref()? != ranges {
+        return None;
+    }
+    let after = parse(new)?;
+    if before.snippets != after.snippets
+        || before.fallback != after.fallback
+        || before.bare != after.bare
+    {
+        return None;
+    }
+    after.positions
+}
+
 impl Equations {
     pub(super) fn slot(
         &mut self,
@@ -610,6 +666,60 @@ mod tests {
             assert_eq!(html, &part[0][0].html);
         }
     }
+    #[test]
+    fn rebase_inline_tracks_repeated_and_parenthesized_bodies_in_utf16() {
+        let old = r"> $x$ 🪐 \(𝑥+1\) $x$";
+        let new = r"> 🌙 $x$ **\(𝑥+1\)** 中 $x$";
+        let ranges = [[3, 4], [11, 15], [19, 20]];
+        assert_eq!(
+            rebase_inline(old, new, &ranges, Default::default()),
+            Some(vec![[6, 7], [13, 17], [25, 26]])
+        );
+        assert_eq!(
+            rebase_inline(old, new, &ranges[1..], Default::default()),
+            None
+        );
+        assert_eq!(
+            rebase_inline("a $x$", "b $x$", &[[2, 3]], Default::default()),
+            None
+        );
+    }
+
+    #[test]
+    fn rebase_inline_rejects_changed_slots_and_invalidated_syntax() {
+        for new in [
+            "a $y$",
+            "a $x$2",
+            "a \x60$x$\x60",
+            "a <!-- $x$ -->",
+            r"a \$x$",
+            r"a \(x\)",
+            "a $x$ $x$",
+            "a $x$\n\n$$z$$",
+            "a $x",
+            r"a $\newcommand{\x}{1}$ $x$",
+        ] {
+            assert_eq!(
+                rebase_inline("a $x$", new, &[[3, 4]], Default::default()),
+                None,
+                "{new}"
+            );
+        }
+        let legacy = super::super::Syntax {
+            legacy: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            rebase_inline("a $x$", "b中 $x$2", &[[3, 4]], legacy),
+            Some(vec![[4, 5]])
+        );
+        assert_eq!(
+            rebase_inline("a $x$", &"x".repeat(32769), &[[3, 4]], legacy),
+            None
+        );
+        assert_eq!(rebase_inline("a $x$", "b $x$", &[], legacy), None);
+    }
+
     #[test]
     fn inline_editor_offsets_belong_to_real_events_in_utf16() {
         let text = "🪐 \x60$x$\x60 $x$ **$x$** \\(𝑥+1\\) $x$2\n\n- $\\frac{1}$\n- \\(z\\)";

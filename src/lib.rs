@@ -87,7 +87,14 @@ fn run(q: Request) -> Result<Value, String> {
             &q.text,
             q.inline,
             q.syntax,
-            &q.inline_bodies
+            &q.inline_bodies,
+            (q.action == "macInline").then_some(&q.references)
+        ))),
+        "rebaseInline" => Ok(json!(markup::rebase_inline(
+            &q.value,
+            &q.text,
+            &q.inline_bodies,
+            q.syntax
         ))),
         "speechParts" => Ok(json!(speech::parts(&q.text)?)),
         "frontMatterPlan" => Ok(json!(edit::front_matter::plan(
@@ -183,7 +190,11 @@ fn run(q: Request) -> Result<Value, String> {
             q.last.unwrap_or(true),
             q.limit.unwrap_or(4096),
             q.meta.as_ref(),
-            q.action == "viewport"
+            match q.action.as_str() {
+                "viewport" if q.inline => stream::View::Typeset,
+                "viewport" => stream::View::Viewport,
+                _ => stream::View::Source,
+            }
         ))),
         "search" => search::search_with_endings(
             &q.text,
@@ -224,6 +235,11 @@ fn run(q: Request) -> Result<Value, String> {
         )?)),
         "definitionPaths" => Ok(json!(markup::definition_paths::paths(&q.text, q.inline)?)),
         "documentRanges" => Ok(json!(markup::document_ranges(&q.text)?)),
+        "imageRanges" if q.action == "display" => Ok(json!(markup::displayed_images(
+            &q.text,
+            q.inline,
+            &q.references
+        )?)),
         "imageRanges" => Ok(json!(markup::image_ranges(&q.text, q.inline)?)),
         "render" | "mathRuns" | "mathArchive" => {
             use math_core::TaggingStrategy;
@@ -251,9 +267,15 @@ fn run(q: Request) -> Result<Value, String> {
                 )))
             }
         }
-        "edit" => Ok(json!(edit::apply(
-            &q.text, q.start, q.end, &q.action, &q.value
+        "edit" => Ok(json!(edit::apply_with_references(
+            &q.text,
+            q.start,
+            q.end,
+            &q.action,
+            &q.value,
+            &q.references
         )?)),
+        "macHeadingLayout" => Ok(json!(edit::mac_heading::layout(&q.text))),
         "macHeadingEnter" => Ok(json!(edit::mac_heading::enter(
             &q.text,
             q.start,
@@ -284,6 +306,14 @@ fn run(q: Request) -> Result<Value, String> {
         )?)),
         "enter" => Ok(json!(edit::enter(&q.text, q.start, q.end)?)),
         "grid" => grid::grid(&q.text, &q.action, q.row, q.col, &q.value),
+        "gridBreaks" => Ok(json!(markup::inline_html::cell_breaks(&q.text, q.inline))),
+        "gridInline" => Ok(json!(inline_projection::cell(
+            &q.text,
+            q.inline,
+            q.syntax,
+            &q.inline_bodies,
+            &q.references
+        ))),
         "gridColumn" => grid::column(
             &q.text,
             &q.value,

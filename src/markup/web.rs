@@ -21,16 +21,33 @@ pub(super) fn candidate(dest: &str) -> bool {
 }
 
 pub(super) fn bare(text: &str, syntax: Syntax) -> Option<String> {
-    if !text.contains("://") {
+    let mut start = 0;
+    let mut result = String::new();
+    let prose = |s: &str| decorate(s, syntax).unwrap_or_else(|| escape(s));
+    visit_bare(text, |range| {
+        result.push_str(&prose(&text[start..range.start]));
+        start = range.end;
+        let url = escape(&text[range]);
+        result.push_str(&format!(
+            r#"<a title="{url}" data-external="{url}">{url}</a>"#
+        ));
+    });
+    if start == 0 {
         return None;
+    }
+    result.push_str(&prose(&text[start..]));
+    Some(result)
+}
+
+/// Share the reader's exact URL boundaries with in-place text editing.
+pub(crate) fn visit_bare(text: &str, mut visit: impl FnMut(std::ops::Range<usize>)) {
+    if !text.contains("://") {
+        return;
     }
     static WEB: OnceLock<Regex> = OnceLock::new();
     let web = WEB.get_or_init(|| {
         Regex::new(r#"(?i)https?://[^\s<>"\\，。；、！？“”‘’（）【】《》]+"#).unwrap()
     });
-    let mut start = 0;
-    let mut result = String::new();
-    let prose = |s: &str| decorate(s, syntax).unwrap_or_else(|| escape(s));
     for hit in web.find_iter(text) {
         if text[..hit.start()]
             .ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '/' | '@' | '-'))
@@ -51,18 +68,8 @@ pub(super) fn bare(text: &str, syntax: Syntax) -> Option<String> {
         if !candidate(address) {
             continue;
         }
-        result.push_str(&prose(&text[start..hit.start()]));
-        let url = escape(address);
-        result.push_str(&format!(
-            r#"<a title="{url}" data-external="{url}">{url}</a>"#
-        ));
-        start = hit.start() + address.len();
+        visit(hit.start()..hit.start() + address.len());
     }
-    if start == 0 {
-        return None;
-    }
-    result.push_str(&prose(&text[start..]));
-    Some(result)
 }
 
 #[cfg(test)]

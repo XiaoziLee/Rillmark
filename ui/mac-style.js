@@ -23,13 +23,12 @@ const macStyle=(()=>{
   function wrap(action,text){
     return call({op:'edit',action,text,start:0,end:text.length,value:'mac'});
   }
-  function word(source,at){
-    const block=active.block,plan=macBlocks.describe(source,block);
-    const row=plan&&macBlocks.visible(plan).find(r=>r.body<=at&&at<=r.end);
-    if(plan&&!row)return;
-    let a=row?.body??0,b=row?.end??source.length;
-    const layout=active.inlineLayout;
-    if(layout?.source===source)for(const r of layout.runs??[]){
+  function intention(action,source,at){
+    const pair=wrap(action,'x');
+    return {action,source,at,left:pair.text.slice(0,pair.start),right:pair.text.slice(pair.end)};
+  }
+  function wordRange(source,at,runs,a=0,b=source.length){
+    for(const r of runs??[]){
       if(r.end<=at)a=Math.max(a,r.end);
       else if(at<=r.start)b=Math.min(b,r.start);
       else if(r.body<=at&&at<=r.tail){a=Math.max(a,r.body);b=Math.min(b,r.tail)}
@@ -38,7 +37,16 @@ const macStyle=(()=>{
     if(b<=a||b-a>8192)return;
     const range=call({op:'formatWord',text:source.slice(a,b),start:at-a});
     if(!range)return;
-    const left=a+range[0],right=a+range[1];
+    return [a+range[0],a+range[1]];
+  }
+  function word(source,at){
+    const block=active.block,plan=macBlocks.describe(source,block);
+    const row=plan&&macBlocks.visible(plan).find(r=>r.body<=at&&at<=r.end);
+    if(plan&&!row)return;
+    const layout=active.inlineLayout;
+    const range=wordRange(source,at,layout?.source===source?layout.runs:null,row?.body,row?.end);
+    if(!range)return;
+    const [left,right]=range;
     // Do not treat a virtual cut through a word as its boundary.
     if(state.large||state.dense){
       const pieces=flow.store.pieces;
@@ -92,9 +100,8 @@ const macStyle=(()=>{
     if(['bold','italic','strike','underline','code'].includes(action)&&formatWord(action,source,at))return true;
     // Ask the Rust formatter for both delimiters, including asymmetric
     // tags. CSS supplies the hints so they cannot enter copied content.
-    const pair=wrap(action,'x');
     f.focus({preventScroll:true});
-    active.draftStyle={action,source,at,left:pair.text.slice(0,pair.start),right:pair.text.slice(pair.end)};
+    active.draftStyle=intention(action,source,at);
     redraw();
     return true;
   }
@@ -109,6 +116,9 @@ const macStyle=(()=>{
     const draft=active?.draftStyle;
     if(!draft||field!==active.field||text===draft.source)return;
     delete active.draftStyle;
+    return fill(draft,text,start,end);
+  }
+  function fill(draft,text,start,end){
     const {action,source,at}=draft;
     const until=at+text.length-source.length;
     if(until<=at||start<at||end>until||!text.startsWith(source.slice(0,at))||
@@ -149,5 +159,5 @@ const macStyle=(()=>{
   paper.addEventListener('focusout',e=>{
     if(active?.draftStyle&&active.field===e.target&&!composing)delete active.draftStyle;
   });
-  return {start,current,preview,commit};
+  return {start,current,preview,commit,wordRange,tags,intention,fill};
 })();

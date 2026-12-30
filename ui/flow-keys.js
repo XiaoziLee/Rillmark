@@ -91,7 +91,8 @@ function flowBoundary(key,field){
   if((!state.large&&!state.dense)||field.selectionStart!==field.selectionEnd)return false;
   const left=['arrowleft','arrowup','backspace'].includes(key);
   const right=['arrowright','arrowdown','delete'].includes(key);
-  if(!left&&!right||left&&field.selectionStart||right&&field.selectionEnd!==field.value.length)return false;
+  if(!left&&!right||left&&field.selectionStart||right&&field.selectionEnd!==field.value.length&&
+     !(key!=='delete'&&active.block.kind==='heading'&&active.start+field.selectionEnd===macBlocks.last(active.block)))return false;
   if((key==='backspace'||key==='delete')&&deferWindowDeletion(field,left))return true;
   const at=left?active.start:active.end;
   if(left&&at===0||right&&at===state.text.length){
@@ -108,6 +109,7 @@ function flowBoundary(key,field){
   const other=state.raw?null:flow.adjacent(active.block,left);
   const edge=other?(left?other.end:other.start):at;
   if(key!=='backspace'&&key!=='delete'){
+    if(macRule.pick(other))return true;
     const dest=other?(left?macBlocks.last(other):macBlocks.first(other)):edge;
     draw(dest,dest,{left});
     return true;

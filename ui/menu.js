@@ -19,7 +19,7 @@ function executeEditorCommand(action){
   }
   if(action==='undo'||action==='redo'){
     // Fragment cell commands change document history, not the native
-    // undo stack of their one-line, decoded input.
+    // undo stack of their decoded cell.
     if(focus?.matches('input, [contenteditable=true]')&&focus!==active?.fragmentCell?.input&&
        !macGridHistory.owns(focus))document.execCommand(action);
     else if(!document.querySelector('dialog[open]')&&!state.readOnly){
@@ -101,6 +101,7 @@ function executeEditorCommand(action){
     focus.dispatchEvent(new Event('toggle-task-and-edit'));return;
   }
   const adjacent=action==='insert-before'||action==='insert-after';
+  if(macGridFormat.handle(action))return;
   if(active?.fragmentCell?.input===focus){
     if(action==='insert-image'||action==='insert-image-link')return document.getElementById(action).click();
     if(action==='inlineMath'){
@@ -108,7 +109,7 @@ function executeEditorCommand(action){
       return;
     }
   }
-  if(focus?.matches('input')&&!(adjacent&&focus.closest('.grid-editor')))return;
+  if(focus?.matches('input,textarea.mac-grid-lines')&&!(adjacent&&focus.closest('.grid-editor')))return;
   if(action==='promote'||action==='demote')return applyHeading(action);
   if(/^h[0-6]$/.test(action))return applyHeading(+action[1]);
   // Do not fall back to the old local caret for unsupported operations.

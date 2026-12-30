@@ -1,8 +1,8 @@
-//! Plain text-style powers. TeX uses the full advance (including italic
-//! correction) before a superscript and the same 3.629 pt lift above x,
-//! b and T. Native MathML often raises a tall base's exponent further.
+//! TeX uses the full advance (including italic correction) before a
+//! superscript and a level baseline across x, b and T within one style.
 use super::super::scripts;
-use super::flat_script::Script;
+use super::flat_script::{Script, Style};
+use super::variable::Variable;
 use std::fmt::Write;
 
 // 10pt cmmi10, including italic correction, in 1/10000 em.
@@ -32,7 +32,8 @@ enum Superscript {
 }
 
 pub(super) struct Power {
-    glyph: char,
+    style: Style,
+    glyph: Variable,
     base: f32,
     upper: Superscript,
     pub(super) width: f32,
@@ -41,10 +42,11 @@ pub(super) struct Power {
 }
 impl Power {
     pub(super) fn read(tag: &str) -> Option<(Self, &str)> {
-        let head = tag.strip_prefix("<msup><mi>")?;
-        let c = *head.as_bytes().first()?;
-        let base = advance(c)?;
-        let body = head[1..].strip_prefix("</mi>")?;
+        Self::read_style(tag, Style::Text)
+    }
+    fn read_style(tag: &str, style: Style) -> Option<(Self, &str)> {
+        let (glyph, body) = Variable::read(tag.strip_prefix("<msup>")?)?;
+        let base = glyph.upper;
         let (upper, tail, width, height) = if let Some((script, rest)) = Script::compound(body) {
             (
                 Superscript::Flat(script.body),
@@ -76,12 +78,13 @@ impl Power {
             )
         };
         let tail = tail.strip_prefix("</msup>")?;
-        let (h, depth) = scripts::vertical(c);
-        let height = h.max(height + 0.36289);
+        let (h, depth) = (glyph.top as f32 / 100000., glyph.depth);
+        let height = h.max(height + style.rise());
         let width = base + width + 0.05;
         Some((
             Self {
-                glyph: char::from(c),
+                style,
+                glyph,
                 base,
                 upper,
                 width,
@@ -93,6 +96,7 @@ impl Power {
     }
     pub(super) fn write(&self, out: &mut String) {
         let Self {
+            style,
             glyph,
             base,
             upper,
@@ -107,7 +111,21 @@ impl Power {
         };
         // Hide the ascender from the browser's script-positioning algorithm
         // only. Restore the actual outer dimensions in the enclosing box.
-        write!(out,r#"<mpadded class="rm-inline-power{extra}" width="{width:.5}em" height="{height:.5}em" depth="{depth:.5}em"><msup><mpadded width="{base:.4}em" height=".43055em"><mi>{glyph}</mi></mpadded><mpadded depth="0">"#).unwrap();
+        let class = if *style == Style::Display {
+            "rm-display-power"
+        } else {
+            "rm-inline-power"
+        };
+        write!(out,r#"<mpadded class="{class}{extra}" width="{width:.5}em" height="{height:.5}em" depth="{depth:.5}em"><msup><mpadded width="{base:.4}em" height=".43055em">{glyph}</mpadded><mpadded depth="0""#).unwrap();
+        if *style == Style::Display {
+            write!(
+                out,
+                r#" voffset="{:.5}em""#,
+                (style.rise() - style.native_rise()) / 0.7
+            )
+            .unwrap();
+        }
+        out.push('>');
         match upper {
             Superscript::Single(c) => {
                 let tag = if c.is_ascii_digit() { "mn" } else { "mi" };
@@ -118,8 +136,8 @@ impl Power {
         out.push_str("</mpadded></msup></mpadded>");
     }
 }
-pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
-    let (power, tail) = Power::read(tag)?;
+pub(super) fn mark(before: &str, tag: &str, out: &mut String, style: Style) -> Option<usize> {
+    let (power, tail) = Power::read_style(tag, style)?;
     out.push_str(before);
     power.write(out);
     Some(tag.len() - tail.len())
@@ -187,9 +205,9 @@ mod tests {
             r"$x^{1234567}$",
             r"$x^{i+1+k+n}$",
             r"$x^{i\,k}$",
-            r"$x^\theta$",
-            r"$\alpha^2$",
-            r"$x^{n+\alpha}$",
+            r"$x^\aleph$",
+            r"$\mathrm{A}^2$",
+            r"$x^{n+\aleph}$",
             r"$\frac{x^{n+1}}{2}$",
             r"$$x^{n+1}$$",
             r"$\displaystyle x^2$",

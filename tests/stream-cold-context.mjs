@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from './browser.mjs';
+import {startPreedit} from './helpers/preedit.mjs';
 
 await test(async(p,k,f,q)=>{
   await p.addInitScript(()=>{
@@ -64,11 +65,11 @@ await test(async(p,k,f,q)=>{
   await jump(30,true);
   await f.waitFor();
   await p.evaluate(()=>window.oldField=active.field);
-  const client=await p.context().newCDPSession(p);
-  await client.send('Input.imeSetComposition',{text:'wen',selectionStart:3,selectionEnd:3});
+  const {compose,commit}=await startPreedit(p);
+  await compose('wen');
   await reply(29);await tick();
   assert.ok(await p.evaluate(()=>composing&&active.field===oldField&&!dirty));
-  await client.send('Input.insertText',{text:'文'});
+  await commit('文');
   await p.waitForFunction(()=>!composing&&dirty&&pageEdits.get(30)?.text.includes('文'));
   await k.press('Escape');
   await q('#paper pre code.language-rust').first().waitFor();

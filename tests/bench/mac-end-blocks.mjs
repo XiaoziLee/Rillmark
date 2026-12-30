@@ -69,4 +69,65 @@ export async function macEndBlocks(exercise){
       console.log(label,Buffer.byteLength(edited),'bytes with mixed line endings and BOM verified after open');
     });
   }
+  for(const count of [1,15501]){
+    const body=header+(row+'\r\n').repeat(count)+'\r\n'+source.slice(1);
+    const original='\ufeff'+body,leading='\ufeff起点🌙\r\n\r\n'+body;
+    await exercise(original,async({p,key,open,check,disk,save})=>{
+      const cell=p.locator('.grid-editor input:focus');
+      await key.press('Meta+Home');await cell.waitFor();
+      assert.equal(await cell.inputValue(),'日期');
+      assert.equal(await p.evaluate(()=>!!active.fragmentCell),count>1);
+      await cell.evaluate(el=>el.setSelectionRange(1,1));
+      await key.press('ArrowUp');
+      await p.waitForFunction(()=>active?.field===document.activeElement&&active.field.value==='');
+      await check(original,original);
+      await key.insertText('起点🌙');await check(original,leading);
+      await key.press('Meta+z');await cell.waitFor();
+      assert.deepEqual(await cell.evaluate(el=>[el.value,el.selectionStart]),['日期',1]);
+      await check(original,original);
+      await key.press('Meta+Shift+z');
+      await p.waitForFunction(()=>active?.field?.value==='起点🌙'&&!flow.reading);
+      await check(original,leading);
+      await save('liveSavePages');await disk(leading);
+      await open();await key.press('Meta+Home');
+      await p.waitForFunction(()=>active?.field?.value==='起点🌙'&&!flow.reading);
+      await check(leading,leading);
+      await p.locator('#paper th').first().click();await cell.waitFor();
+      assert.equal(await cell.inputValue(),'日期');
+      await key.insertText('甲');
+      const edited=await cell.inputValue();
+      assert.equal(edited.replace('甲',''),'日期');
+      const final=leading.replace('日期',edited);
+      await check(leading,final);await save('liveSavePages');await disk(final);
+      console.log('Leading text before',count,'rows retained the BOM, CRLF and editable header');
+    });
+  }
+  for(const count of [1,15501])for(const eol of ['','\r\n']){
+    const base=source+header+(row+'\r\n').repeat(count-1)+row,original=base+eol;
+    const draft=base+'\r\n\r\n方向🌙'+eol,final=base+'\r\n\r\n方向🌙末'+eol;
+    await exercise(original,async({p,key,open,check,disk,save})=>{
+      const cell=p.locator('.grid-editor input:focus');
+      const end=async()=>{
+        await key.press('Meta+End');await cell.waitFor();
+        assert.equal(await cell.inputValue(),'月🌙|光');
+        assert.equal(await p.evaluate(()=>!!active.fragmentCell),count>1);
+      };
+      await end();await key.press('ArrowDown');
+      await p.waitForFunction(()=>active?.field===document.activeElement&&active.field.value==='');
+      await check(original,original);await disk(original);
+      await key.insertText('方向🌙');await check(original,draft);
+      await key.press('Meta+z');await cell.waitFor();await check(original,original);
+      assert.deepEqual(await cell.evaluate(el=>[el.value,el.selectionStart]),['月🌙|光',5]);
+      await key.press('Meta+Shift+z');
+      await p.waitForFunction(()=>!flow.reading&&active?.field?.value==='方向🌙');
+      await check(original,draft);
+      await save('liveSavePages',async()=>key.insertText('末'));
+      await disk(draft);await check(draft,final);
+      await key.press('Meta+z');await p.waitForFunction(()=>!flow.reading&&!dirty);await check(draft,draft);
+      await key.press('Meta+Shift+z');await p.waitForFunction(()=>!flow.reading&&dirty);await check(draft,final);
+      await save('liveSavePages');await disk(final);
+      await open();await disk(final);await check(final,final);
+      console.log('After',count,'rows, verified late text with',eol?'terminal CRLF':'no terminal newline');
+    });
+  }
 }

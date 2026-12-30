@@ -6,6 +6,19 @@ const ordinaryHistory=(()=>{
   const units=entry=>entry.cut.length+entry.add.length+(entry.endings?entry.endings.cut.length+entry.endings.add.length:0);
   let cost=0,lastAction=0;
   resetHooks.push(()=>{undo.length=redo.length=0;cost=0;lastAction=0});
+  // Compose the two splices in their common, intermediate Markdown.
+  // An escaped pipe expands to two characters and repeated letters can
+  // move the minimal diff to the right of the actual caret.
+  function typedSpan(prev,at,cut,add,span){
+    const a=prev.selection?.after,b=span?.before;
+    if(!a||!b||a.start!==b.start||a.cell?.col!==b.cell?.col||!a.cell&&a.end!==b.end||
+       !state.text.startsWith(prev.add,prev.at))return;
+    const left=Math.min(prev.at,at),right=Math.max(prev.at+prev.add.length,at+cut.length);
+    if(state.text.slice(left,right).includes('\n'))return;
+    return {at:left,
+      cut:state.text.slice(left,prev.at)+prev.cut+state.text.slice(prev.at+prev.add.length,right),
+      add:state.text.slice(left,at)+add+state.text.slice(at+cut.length,right)};
+  }
   hooks.changes.push((start,end,next,typing)=>{
     if(state.large)return;
     const old=state.text.slice(start,end);
@@ -25,22 +38,37 @@ const ordinaryHistory=(()=>{
       }
     }
     const cut=old.slice(a,old.length-z), add=next.slice(a,next.length-z), at=start+a;
+    hooks.splice.forEach(fn=>fn(at,cut.length,add.length));
     const endings=lineEndings.plan(at,cut,add);
     lineEndings.apply(endings);
     const prev=undo.at(-1), now=performance.now();
-    if(typing&&prev?.typing&&now-lastAction<650&&!cut&&!prev.cut&&prev.at+prev.add.length===at){
+    const span=editCommands.history();
+    const same=typing&&prev?.typing===typing&&now-lastAction<650;
+    const joint=same&&typing!==true&&!prev.endings&&!endings&&typedSpan(prev,at,cut,add,span);
+    if(joint){
+      cost-=units(prev);
+      Object.assign(prev,joint);
+      prev.selection.after=span.after;
+      cost+=units(prev);
+    }else if(same&&typing===true&&!cut&&!prev.cut&&prev.at+prev.add.length===at){
       prev.add+=add;
+      // Typing after a table begins with a virtual separator. Undo owns
+      // the old cell, but redo must place the caret after the whole word.
+      if(prev.selection?.before?.cell&&!prev.selection.after?.cell){
+        const end=at+add.length;
+        prev.selection.after={start:end,end,direction:'none'};
+      }
       if(endings){
         if(prev.endings)prev.endings.add+=endings.add;
         else prev.endings=endings;
       }
     }else{
-      undo.push({at,cut,add,typing,endings,selection:editCommands.history(),
+      undo.push({at,cut,add,typing,endings,selection:span,
         html:active?.htmlSource&&start===active.start&&end===active.end});
     }
     lastAction=now;
     redo.length=0;
-    cost+=units({cut,add,endings});
+    if(!joint)cost+=units({cut,add,endings});
     while((cost>8*1024*1024||undo.length>350)&&undo.length>1){
       const item=undo.shift();
       cost-=units(item);
@@ -74,6 +102,7 @@ const ordinaryHistory=(()=>{
     const previous=state.text;
     lineEndings.apply(change.endings,backward);
     state.text=previous.slice(0,at)+after+previous.slice(at+before.length);
+    hooks.splice.forEach(fn=>fn(at,before.length,after.length));
     cost+=(backward?-1:1)*units(change);
     to.push(change);
     const span=change.selection?.[backward?'before':'after'];

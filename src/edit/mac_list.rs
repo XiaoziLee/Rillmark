@@ -2,16 +2,76 @@
 //! Offsets are supplied in UTF-16 and validated against the actual source.
 use super::{Edit, apply, byte, lines, list_prefix, units};
 
+// An empty unordered parent can share its physical line with the
+// first child. Following siblings use spaces in place of the parent.
+fn compact_child(line: &str) -> Option<(usize, String)> {
+    if !matches!(
+        line.as_bytes(),
+        [b'-' | b'+' | b'*', b' ', b'-' | b'+' | b'*', b' ', ..]
+    ) {
+        return None;
+    }
+    let (size, next) = list_prefix(&line[2..])?;
+    Some((2 + size, format!("  {next}")))
+}
+
+fn marker_column(line: &str) -> usize {
+    if compact_child(line).is_some() {
+        2
+    } else {
+        line.len() - line.trim_start_matches(' ').len()
+    }
+}
+
 fn indent(line: &str) -> Option<usize> {
+    if compact_child(line).is_some() {
+        return Some(4);
+    }
     let n = list_prefix(line)?.0;
     let prefix = &line[..n];
     Some(if prefix.ends_with("] ") { n - 4 } else { n })
 }
 
+// Closing a nested list can leave a paragraph at an earlier indentation.
+// Walk only its own subtree. An indented orphan, a tab, a second blank
+// line or an intervening paragraph at the margin cannot supply a parent.
+fn after_children(mut previous: &str, width: usize) -> Option<(usize, &str)> {
+    if width < 2 {
+        return None;
+    }
+    let mut child = false;
+    loop {
+        let start = previous.rfind('\n').map_or(0, |i| i + 1);
+        let line = &previous[start..];
+        let body = line.trim_start_matches(' ');
+        let pad = line.len() - body.len();
+        if body.starts_with('\t') {
+            return None;
+        }
+        if pad < width {
+            if width == 2 && compact_child(line).is_some() {
+                return Some((start, &line[..2]));
+            }
+            return (child && indent(line)? == width).then_some((start, line));
+        }
+        if pad == width && list_prefix(line).is_some() {
+            child = true;
+        }
+        previous = &previous[..start.checked_sub(1)?];
+        previous = previous.strip_suffix('\n').unwrap_or(previous);
+    }
+}
+
 // Resolve a soft line or a second paragraph to its actual marker. Do not
 // count a task checkbox as indentation or guess across unrelated prose.
 fn parent(previous: &str) -> Option<&str> {
-    parent_at(previous).map(|(_, item)| item)
+    parent_at(previous)
+        .or_else(|| {
+            let (_, line) = previous.rsplit_once('\n')?;
+            let width = line.len() - line.trim_start_matches(' ').len();
+            after_children(previous, width)
+        })
+        .map(|(_, item)| item)
 }
 
 fn parent_at(mut previous: &str) -> Option<(usize, &str)> {
@@ -32,11 +92,56 @@ fn parent_at(mut previous: &str) -> Option<(usize, &str)> {
     }
 }
 
+// An indented "2026. Report" can be ordinary text under the previous
+// item. Only a real item marker may be discarded on a forward join.
+// Consult the same block parser as the reader for this ambiguous case.
+fn literal_number_owner(s: &str, start: usize) -> Option<(usize, &str)> {
+    use pulldown_cmark::{Event, Parser, Tag};
+    if start == 0 || s.len() > 32 * 1024 || !s[start..].starts_with(' ') {
+        return None;
+    }
+    let line = s[start..].split('\n').next()?;
+    let body = line.trim_start_matches(' ');
+    let pad = line.len() - body.len();
+    let n = body.bytes().take_while(u8::is_ascii_digit).count();
+    if !(1..=9).contains(&n)
+        || body[..n].parse::<u32>().ok()? == 1
+        || !matches!(body[n..].get(..2), Some(". " | ") "))
+    {
+        return None;
+    }
+    let marker = start + pad;
+    let mut parent = None;
+    for (event, range) in Parser::new(s).into_offset_iter() {
+        if !range.contains(&marker) {
+            continue;
+        }
+        match event {
+            Event::Start(Tag::Item) => {
+                if range.start >= start {
+                    return None;
+                }
+                parent = Some(s[..range.start].rfind('\n').map_or(0, |i| i + 1));
+            }
+            Event::Text(_) => {
+                let index = parent?;
+                let item = s[index..].split('\n').next()?;
+                return (indent(item)? == pad).then_some((index, item));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 // A continuation created with Shift-Return shares its checkbox and list
 // depth with its marker line. Both source positions here are byte offsets.
 pub(super) fn item_start(s: &str, at: usize) -> Option<usize> {
     let first = s[..at].rfind('\n').map_or(0, |n| n + 1);
     let line = s[first..].split('\n').next()?;
+    if let Some((owner, _)) = literal_number_owner(s, first) {
+        return Some(owner);
+    }
     if list_prefix(line).is_some() {
         return Some(first);
     }
@@ -45,8 +150,25 @@ pub(super) fn item_start(s: &str, at: usize) -> Option<usize> {
     if padding == 0 || first - previous.len() > 2 {
         return None;
     }
+    if let Some((start, _)) = after_children(previous, padding) {
+        return Some(start);
+    }
     let (start, item) = parent_at(previous)?;
     (indent(item)? == padding).then_some(start)
+}
+
+// A compact first child shares its marker line with an empty parent.
+// Its checkbox belongs to its own continuation, never to the parent's.
+pub(super) fn task_owner(s: &str, at: usize) -> Option<usize> {
+    let owner = item_start(s, at)?;
+    let line = s[owner..].split('\n').next()?;
+    if compact_child(line).is_some() {
+        let first = s[..at].rfind('\n').map_or(0, |n| n + 1);
+        if first > owner && !s[first..].starts_with("    ") {
+            return None;
+        }
+    }
+    Some(owner)
 }
 
 fn owner(previous: &str) -> Option<usize> {
@@ -75,8 +197,9 @@ fn shift_siblings(tail: &str, item: &str, delta: i32) -> String {
     };
     let mut out = String::with_capacity(tail.len());
     let mut keep = 0;
-    // Following soft lines before the next marker now belong to the
-    // newly inserted (or preceding) item, even across a digit boundary.
+    // Shift the content column of the whole item. When 9 becomes 10,
+    // a child marker left in its old column can become a sibling.
+    // Change only the owner's padding, retaining all deeper indentation.
     let mut align = last.checked_add_signed(delta).and_then(|new| {
         let old_width = pad + last.to_string().len() + 2;
         let new_width = pad + new.to_string().len() + 2;
@@ -87,8 +210,8 @@ fn shift_siblings(tail: &str, item: &str, delta: i32) -> String {
         let spaces = row.len() - row.trim_start_matches(' ').len();
         if row.is_empty() || spaces > pad {
             if let Some((before, after)) = align
-                && spaces == before
-                && list_prefix(row).is_none()
+                && spaces >= before
+                && !row[spaces..].trim().is_empty()
             {
                 out.push_str(&tail[keep..at + 1]);
                 out.push_str(&" ".repeat(after));
@@ -129,7 +252,65 @@ pub(crate) fn line_break(s: &str, start: usize, end: usize, soft: bool) -> Optio
         return None;
     }
     let line = &s[begin..stop];
-    let (width, next, item) = if let Some((n, next)) = list_prefix(line) {
+    if line.starts_with("  ") && begin > 0 {
+        let pad = line.len() - line.trim_start_matches(' ').len();
+        let previous = s[..begin].trim_end_matches('\n');
+        let gap = begin - previous.len();
+        let blank_item =
+            !soft && a == stop && list_prefix(line).is_some_and(|(n, _)| n == line.len());
+        let note = gap == 2 && a >= begin + pad && list_prefix(line).is_none();
+        if gap <= 2
+            && (blank_item || note)
+            && let Some((_, parent)) = after_children(previous, pad)
+        {
+            if blank_item {
+                return apply(
+                    s,
+                    units(previous),
+                    end,
+                    "insert",
+                    &format!("\n\n{}", &line[..pad]),
+                )
+                .ok();
+            }
+            if !soft && line.len() == pad {
+                let next = list_prefix(parent)?.1;
+                let tail = shift_siblings(&s[stop..], parent, 1);
+                return Some(super::caret(
+                    format!("{previous}\n{next}{tail}"),
+                    units(previous) + 1 + units(&next),
+                ));
+            }
+            let gap = if soft { "\n" } else { "\n\n" };
+            return apply(s, start, end, "insert", &format!("{gap}{}", &line[..pad])).ok();
+        }
+    }
+    if let Some((n, next)) = compact_child(line) {
+        if a < begin + n {
+            return None;
+        }
+        if !soft && line.len() == n {
+            return apply(s, start - n + 2, end, "insert", "").ok();
+        }
+        // A lone bullet inside the child is text on Return. Escape just
+        // that literal to prevent a rule or a third level after reopening.
+        let escaped = a == stop && matches!(&line[n..], "*" | "-" | "+");
+        let mut value = if escaped {
+            format!("\\{}", &line[n..])
+        } else {
+            String::new()
+        };
+        value.push('\n');
+        value.push_str(if soft { "    " } else { &next });
+        return apply(s, start - usize::from(escaped), end, "insert", &value).ok();
+    }
+    let (width, next, item) = if let Some((_, item)) = literal_number_owner(s, begin) {
+        let width = indent(item)?;
+        if a < begin + width {
+            return None;
+        }
+        (width, list_prefix(item)?.1, item)
+    } else if let Some((n, next)) = list_prefix(line) {
         if a < begin + n || !soft && (ordinal(line).is_none() || line[n..].trim().is_empty()) {
             return None;
         }
@@ -142,7 +323,11 @@ pub(crate) fn line_break(s: &str, start: usize, end: usize, soft: bool) -> Optio
         {
             return None;
         }
-        (width, list_prefix(item)?.1, item)
+        (
+            width,
+            compact_child(item).or_else(|| list_prefix(item))?.1,
+            item,
+        )
     };
     if soft {
         return apply(s, start, end, "insert", &format!("\n{}", " ".repeat(width))).ok();
@@ -182,12 +367,18 @@ pub(crate) fn take_first(s: &str) -> Option<String> {
 pub(crate) fn delete_next(s: &str, at: usize) -> Option<Edit> {
     let a = byte(s, at)?;
     let left = &s[..a];
+    let begin = left.rfind('\n').map_or(0, |i| i + 1);
+    if a == begin + 2 && compact_child(s[begin..].split('\n').next()?).is_some() {
+        return apply(s, at, at + 2, "insert", "").ok();
+    }
     let owner = parent(left)?;
     let after = s[a..].strip_prefix('\n')?;
     let rest = after.strip_prefix('\n').unwrap_or(after);
     let next = rest.split('\n').next()?;
     let tail = &rest[next.len()..];
-    let (n, suffix) = if let Some((n, _)) = list_prefix(next) {
+    let (n, suffix) = if let Some((_, item)) = literal_number_owner(s, s.len() - rest.len()) {
+        (indent(item)?, tail.to_owned())
+    } else if let Some((n, _)) = list_prefix(next) {
         // Across levels the remaining sequence retains its own starting
         // number. Only same-depth neighbours close the numbering gap.
         let chain = matches!((ordinal(owner), ordinal(next)),
@@ -195,15 +386,31 @@ pub(crate) fn delete_next(s: &str, at: usize) -> Option<Edit> {
                 if left_pad == right_pad && a == b && first + 1 == second);
         let tail = if chain {
             shift_siblings(tail, next, -1)
+        } else if let Some((pad, number, _)) = tail.strip_prefix('\n').and_then(ordinal)
+            && number != 1
+            && pad == marker_column(next)
+            && indent(owner) == Some(pad)
+        {
+            // The first child was pulled into its parent. Its successor
+            // now needs a paragraph break to remain an ordered child.
+            format!("\n{tail}")
         } else {
             tail.to_owned()
         };
         (n, tail)
     } else {
-        let n = indent(owner)?;
-        if !next.starts_with(&" ".repeat(n)) {
-            return None;
-        }
+        // A loose paragraph may return from a child to its parent.
+        // Join precisely the indentation that Backspace would remove.
+        let pad = next.len() - next.trim_start_matches(' ').len();
+        let n = if after.starts_with('\n') && after_children(left, pad).is_some() {
+            pad
+        } else {
+            let width = indent(owner)?;
+            if pad < width {
+                return None;
+            }
+            width
+        };
         (n, tail.to_owned())
     };
     Some(super::caret(format!("{left}{}{suffix}", &next[n..]), at))
@@ -217,15 +424,40 @@ pub(crate) fn backspace(s: &str, at: usize) -> Option<Edit> {
     let prev = s[..start].trim_end_matches('\n');
     if !prefix.is_empty() && prefix.bytes().all(|c| c == b' ') {
         // A second Backspace joins a continuation to its preceding line.
-        if !(1..=2).contains(&(start - prev.len())) || owner(prev)? != prefix.len() {
+        let gap = start - prev.len();
+        if !(1..=2).contains(&gap)
+            || owner(prev) != Some(prefix.len())
+                && !(gap == 2 && after_children(prev, prefix.len()).is_some())
+                && literal_number_owner(s, start).is_none()
+        {
             return None;
         }
         return apply(s, units(prev), at, "insert", "").ok();
+    }
+    if compact_child(&s[start..end]).is_some_and(|(n, _)| n == prefix.len()) {
+        let parent = at - prefix.len() + 2;
+        return apply(s, parent, parent + 2, "insert", "").ok();
     }
     if list_prefix(&s[start..end])?.0 != prefix.len() {
         return None;
     }
     if prefix.starts_with(' ') {
+        // On a fresh sibling, Backspace removes only its marker. Stay
+        // with the preceding child, one paragraph deeper than Return.
+        let pad = prefix.len() - prefix.trim_start_matches(' ').len();
+        if b == end
+            && start - prev.len() <= 2
+            && let Some(item) = parent(prev)
+            && marker_column(item) == pad
+            && after_children(prev, pad).is_some()
+        {
+            let width = indent(item)?;
+            let rest = shift_siblings(&s[end..], prefix, -1);
+            return Some(super::caret(
+                format!("{prev}\n\n{}{rest}", " ".repeat(width)),
+                units(prev) + 2 + width,
+            ));
+        }
         return lines::nest(s, b, b, true).ok();
     }
     let mut replacement = String::new();
@@ -255,6 +487,175 @@ pub(crate) fn backspace(s: &str, at: usize) -> Option<Edit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_children_keep_their_marker_and_utf16_positions() {
+        for (input, next) in [
+            ("* * 甲🌙", "  * "),
+            ("- * 甲🌙", "  * "),
+            ("+ - 甲🌙", "  - "),
+            ("- - [x] 甲🌙", "  - [ ] "),
+        ] {
+            let before = format!("- 上游🌿\n{input}");
+            let at = units(&before);
+            let edit = line_break(&before, at, at, false).unwrap();
+            assert_eq!(edit.text, format!("{before}\n{next}"));
+            assert_eq!(edit.start, units(&edit.text));
+            assert_eq!(edit.start, edit.end);
+            assert!(line_break(&before, at - 1, at, false).is_none());
+            let soft = line_break(&before, at, at, true).unwrap();
+            assert_eq!(soft.text, format!("{before}\n    "));
+            assert_eq!(backspace(&soft.text, soft.start).unwrap().text, before);
+            let continued = format!("{}说明", soft.text);
+            let end = units(&continued);
+            let edit = line_break(&continued, end, end, false).unwrap();
+            assert_eq!(edit.text, format!("{continued}\n{next}"));
+        }
+        let edit = line_break("- * 甲乙丙", 5, 6, false).unwrap();
+        assert_eq!(edit, super::super::caret("- * 甲\n  * 丙".into(), 10));
+        assert_eq!(line_break("* * ", 4, 4, false).unwrap().text, "* ");
+        assert_eq!(backspace("- * ", 4).unwrap().text, "- ");
+        assert_eq!(
+            backspace("- * 文字", 4).unwrap(),
+            delete_next("- * 文字", 2).unwrap()
+        );
+        assert_eq!(backspace("- * 文字", 4).unwrap().text, "- 文字");
+        assert!(line_break("- * 文字", 3, 3, false).is_none());
+    }
+
+    #[test]
+    fn returning_from_a_child_visits_parent_prose_before_a_sibling() {
+        for (first, blank, prefix, next) in [
+            ("- 父🌙\n  - 子", "  - ", "  ", "- "),
+            ("* * 子", "  * ", "  ", "* "),
+            ("- * 甲\n  * 乙", "  * ", "  ", "- "),
+            ("9. 父\n   2. 子", "   3. ", "   ", "10. "),
+            ("10) 父\n    1) 子", "    2) ", "    ", "11) "),
+            ("- [x] 父\n\n  - [x] 子", "  - [ ] ", "  ", "- [ ] "),
+            ("- 甲\n  - 乙\n    - 丙", "    - ", "    ", "  - "),
+        ] {
+            let source = format!("{first}\n{blank}");
+            let at = units(&source);
+            let note = line_break(&source, at, at, false).unwrap();
+            assert_eq!(note.text, format!("{first}\n\n{prefix}"));
+            assert_eq!(
+                (note.start, note.end),
+                (units(&note.text), units(&note.text))
+            );
+            let sibling = line_break(&note.text, note.start, note.end, false).unwrap();
+            assert_eq!(sibling.text, format!("{first}\n{next}"));
+            assert_eq!(sibling.start, units(&sibling.text));
+            assert_eq!(
+                backspace(&note.text, note.end).unwrap(),
+                super::super::caret(first.into(), units(first))
+            );
+            let full = format!("{}说明🌱", note.text);
+            let end = units(&full);
+            assert_eq!(
+                line_break(&full, end, end, false).unwrap().text,
+                format!("{full}\n\n{prefix}")
+            );
+            assert_eq!(
+                line_break(&full, end, end, true).unwrap().text,
+                format!("{full}\n{prefix}")
+            );
+            assert!(line_break(&full, end - 1, end, false).is_none());
+        }
+    }
+
+    #[test]
+    fn backspace_on_a_new_child_opens_a_paragraph_of_the_previous_child() {
+        for (text, marker, n) in [
+            ("- 父\n  - 子🌙", "  - ", 4),
+            ("- + 子", "  + ", 4),
+            ("- [ ] 父\n  - [x] 子", "  - [ ] ", 4),
+            ("10. 父\n    9. 子", "    10. ", 7),
+            ("- 父\n  - 子\n    - 孙", "    - ", 6),
+            ("- 父\n  - 子\n    续行", "  - ", 4),
+        ] {
+            let source = format!("{text}\n{marker}");
+            let e = backspace(&source, units(&source)).unwrap();
+            assert_eq!(e.text, format!("{text}\n\n{}", " ".repeat(n)));
+            assert_eq!(e.start, units(&e.text));
+            assert_eq!(backspace(&e.text, e.end).unwrap().text, text);
+        }
+        let part = "1. 父\n   1. 子\n   2. ";
+        let input = format!("{part}\n   3. 甲\n   4. 乙\n2. 丙");
+        assert_eq!(
+            backspace(&input, units(part)).unwrap().text,
+            "1. 父\n   1. 子\n\n      \n   2. 甲\n   3. 乙\n2. 丙"
+        );
+        let item = "- 父\n  - 子\n  - ";
+        assert_eq!(
+            backspace(&format!("{item}后"), units(item)).unwrap().text,
+            "- 父\n  - 子\n- 后"
+        );
+    }
+
+    #[test]
+    fn parent_note_respects_restart_and_item_boundaries() {
+        let before = "9. 父🌙\n   1. 子\n\n   ";
+        let text = format!("{before}\n10. 续\n11. 后\n17. 另起");
+        let pos = units(before);
+        let e = line_break(&text, pos, pos, false).unwrap();
+        assert_eq!(e.text, "9. 父🌙\n   1. 子\n10. \n11. 续\n12. 后\n17. 另起");
+        assert_eq!(e.start, units("9. 父🌙\n   1. 子\n10. "));
+        for input in [
+            "正文\n  - 子\n  - ",
+            "- 父\n  - 子\n\n\n  - ",
+            "- 父\n  - 子\n备注\n  - ",
+            "- 父\n   - 子\n   - ",
+            "- 父\n  - ",
+            "- 父\n  - 子\n  - 文本",
+        ] {
+            let end = units(input);
+            assert!(line_break(input, end, end, false).is_none(), "{input}");
+        }
+    }
+
+    #[test]
+    fn tasks_in_parent_notes_skip_intervening_children() {
+        for gap in ["\n\n  说明", "\n\n  说明\n  续行🌙", "\n\n  甲\n\n  乙"] {
+            let prefix = format!("- [ ] 父\n  - [x] 子\n  - [ ] 子{gap}");
+            let text = format!("{prefix}\n- [ ] 后");
+            let at = units(&prefix);
+            let e = apply(&text, at, at, "toggleTasks", "mac").unwrap();
+            assert_eq!(e.text, text.replace("[ ] 父", "[x] 父"));
+            assert_eq!((e.start, e.end), (at, at));
+            let e = apply(&text, at, units(&text), "toggleTasks", "mac").unwrap();
+            assert_eq!(
+                e.text,
+                text.replace("[ ] 父", "[x] 父").replace("[ ] 后", "[x] 后")
+            );
+        }
+        let compact = "- * [x] 子\n    续写";
+        let end = units(compact);
+        let edit = apply(compact, end, end, "toggleTasks", "mac").unwrap();
+        assert_eq!(edit.text, "- * [ ] 子\n    续写");
+        for text in ["- 父\n  - [x] 子\n\n  说明", "- * [x] 子\n\n  说明"] {
+            let at = units(text);
+            assert!(apply(text, at, at, "toggleTasks", "mac").is_err());
+        }
+    }
+
+    #[test]
+    fn literal_child_marker_reopens_as_text_and_existing_rule_stays_a_rule() {
+        for mark in ["*", "-", "+"] {
+            let line = format!("{mark} {mark} {mark}");
+            let edit = line_break(&line, 5, 5, false).unwrap();
+            assert_eq!(edit.text, format!("{mark} {mark} \\{mark}\n  {mark} "));
+            assert_eq!(edit.start, units(&edit.text));
+            let blocks = crate::markup::render(&format!("{}After", edit.text), false);
+            assert_eq!(blocks.len(), 1);
+            assert_eq!(blocks[0].kind, "list");
+            assert_eq!(blocks[0].html.matches("<li>").count(), 3);
+            assert!(blocks[0].html.contains(&format!("<li>{mark}</li>")));
+            assert!(blocks[0].html.contains("<li>After</li>"));
+            if mark != "+" {
+                assert_eq!(crate::markup::render(&line, false)[0].kind, "rule");
+            }
+        }
+    }
 
     #[test]
     fn task_shortcut_targets_the_owner_of_a_soft_line_without_moving_the_caret() {
@@ -294,6 +695,90 @@ mod tests {
         assert_eq!(e.text, "8. 甲\n9. \n10. 乙\n    说明\n11. 丙");
         let e = line_break("1. 甲\n2. 乙\n3. 丙", 8, 8, false).unwrap();
         assert_eq!(e.text, "1. 甲\n2. \n3. 乙\n4. 丙");
+    }
+
+    #[test]
+    fn joining_literal_years_preserves_the_number_and_parent_marker() {
+        for (parent, pad, next) in [
+            ("- [ ] 雨量🌱", "  ", "- [ ] "),
+            ("10. 水位", "    ", "11. "),
+        ] {
+            let year = "2026. 检测";
+            let note = format!("{parent}\n{pad}{year}");
+            let at = units(parent);
+            assert_eq!(
+                literal_number_owner(&note, parent.len() + 1),
+                Some((0, parent))
+            );
+            let e = delete_next(&note, at).unwrap();
+            assert_eq!(e.text, format!("{parent}{year}"));
+            assert_eq!(backspace(&note, at + pad.len() + 1).unwrap(), e);
+            let end = units(&note);
+            assert_eq!(
+                line_break(&note, end, end, false).unwrap().text,
+                format!("{note}\n{next}")
+            );
+            assert_eq!(
+                line_break(&note, end, end, true).unwrap().text,
+                format!("{note}\n{pad}")
+            );
+            assert_eq!(task_owner(&note, note.len()), Some(0));
+        }
+    }
+
+    #[test]
+    fn real_ordinal_markers_still_belong_to_their_own_item() {
+        for note in [
+            "- 雨量\n  1. 测站",
+            "- 雨量\n\n  9. 测站",
+            "- 雨量\n  1. A\n  2. B",
+            "10. 甲\n11. 乙",
+        ] {
+            let start = note.rfind('\n').unwrap() + 1;
+            assert!(literal_number_owner(note, start).is_none());
+            assert_eq!(item_start(note, note.len()), Some(start));
+        }
+        let two = "- 雨量\n  2025. 早\n  2026. 晚";
+        let at = two.rfind("2026").unwrap();
+        let joined = "- 雨量\n  2025. 早2026. 晚";
+        assert_eq!(backspace(two, units(&two[..at])).unwrap().text, joined);
+        assert_eq!(
+            delete_next(two, units(&two[..at - 3])).unwrap().text,
+            joined
+        );
+    }
+
+    #[test]
+    fn renumbering_moves_whole_subtrees_across_a_digit_boundary() {
+        let a = "8. 起🌙";
+        let body = "\n9. 测量\n   - [x] 记数\n     1. 复核\n        晚间\n\n   备注\n10. 返回";
+        let shifted =
+            "\n10. 测量\n    - [x] 记数\n      1. 复核\n         晚间\n\n    备注\n11. 返回";
+        let at = units(a);
+        let input = format!("{a}{body}");
+        let edit = line_break(&input, at, at, false).unwrap();
+        assert_eq!(edit.text, format!("{a}\n9. {shifted}"));
+        assert_eq!((edit.start, edit.end), (at + 4, at + 4));
+        assert_eq!(delete_next(&edit.text, at).unwrap().text, input);
+        // Reparenting the split suffix must preserve relative indentation,
+        // including a further nested marker and extra spaces in its body.
+        let edit = line_break("9. 晨光\n   * 山\n     + 风\n       回声", 4, 4, false).unwrap();
+        assert_eq!(
+            edit.text,
+            "9. 晨\n10. 光\n    * 山\n      + 风\n        回声"
+        );
+        assert_eq!(
+            delete_next(&edit.text, 4).unwrap().text,
+            "9. 晨光\n   * 山\n     + 风\n       回声"
+        );
+    }
+
+    #[test]
+    fn renumbering_preserves_blank_separators_and_stops_at_restarts() {
+        let tail = "\n  99) 页\n      - 甲\n      \n          代码\n   旁注\n  4) 另起\n     - 乙\n3) 外层";
+        let new = "\n  100) 页\n       - 甲\n      \n           代码\n   旁注\n  4) 另起\n     - 乙\n3) 外层";
+        assert_eq!(shift_siblings(tail, "  98) 前", 1), new);
+        assert_eq!(shift_siblings(new, "  99) 前", -1), tail);
     }
 
     #[test]
@@ -367,11 +852,64 @@ mod tests {
     fn forward_delete_across_levels_retains_the_two_numbering_sequences() {
         let s = "1. 父项\n   1. 早\n   2. 晚\n2. 末项\n3. 终章";
         let e = delete_next(s, 5).unwrap();
-        assert_eq!(e.text, "1. 父项早\n   2. 晚\n2. 末项\n3. 终章");
-        let e = delete_next(&e.text, 14).unwrap();
-        assert_eq!(e.text, "1. 父项早\n   2. 晚末项\n3. 终章");
+        assert_eq!(e.text, "1. 父项早\n\n   2. 晚\n2. 末项\n3. 终章");
+        let e = delete_next(&e.text, 15).unwrap();
+        assert_eq!(e.text, "1. 父项早\n\n   2. 晚末项\n3. 终章");
+        // Without a blank line 2. and 3. are text in the first item.
+        // A blank line starts a real nested list at 2.
         let s = "1. 甲\n   2. 乙\n   3. 丙\n2. 丁";
-        assert_eq!(delete_next(s, 4).unwrap().text, "1. 甲乙\n   3. 丙\n2. 丁");
+        assert_eq!(
+            delete_next(s, 4).unwrap().text,
+            "1. 甲2. 乙\n   3. 丙\n2. 丁"
+        );
+        let s = "1. 甲\n\n   2. 乙\n   3. 丙\n2. 丁";
+        assert_eq!(
+            delete_next(s, 4).unwrap().text,
+            "1. 甲乙\n\n   3. 丙\n2. 丁"
+        );
+    }
+
+    #[test]
+    fn joining_the_first_child_keeps_a_remaining_numbered_list() {
+        for (tail, expected) in [
+            ("\n  2. 晚", "\n\n  2. 晚"),
+            ("\n  23) 晚", "\n\n  23) 晚"),
+            ("\n\n  2. 晚", "\n\n  2. 晚"),
+            ("\n  1. 晚", "\n  1. 晚"),
+            ("\n  - 晚", "\n  - 晚"),
+            ("\n- 返回", "\n- 返回"),
+        ] {
+            let src = format!("- 河\n  1. 早{tail}");
+            let e = delete_next(&src, 3).unwrap();
+            assert_eq!(e.text, format!("- 河早{expected}"));
+            assert_eq!(e.start, 3);
+        }
+    }
+
+    #[test]
+    fn deleting_into_parent_notes_joins_the_same_bytes_from_either_side() {
+        for (first, indent) in [
+            ("- 父🌙\n  - 子", "  "),
+            ("- * 子", "  "),
+            ("10. 父\n    1. 子", "    "),
+            ("- 父\n  - 子\n    - 孙", "    "),
+            ("- 甲\n  - 乙\n\n  旁注", "  "),
+        ] {
+            let before = format!("{first}\n\n{indent}");
+            let source = format!("{before}继续🌱\n- 末");
+            let at = units(first);
+            let e = delete_next(&source, at).unwrap();
+            assert_eq!(e.text, format!("{first}继续🌱\n- 末"));
+            assert_eq!(e.start, at);
+            assert_eq!(e, backspace(&source, units(&before)).unwrap());
+        }
+        let note = "9. 甲\n   1. 乙\n\n   说明";
+        let src = format!("{note}\n10. 续\n11. 末");
+        assert_eq!(
+            delete_next(&src, units(note)).unwrap().text,
+            format!("{note}续\n10. 末")
+        );
+        assert!(delete_next("- 甲\n  - 子\n\n 无关", 9).is_none());
     }
 
     #[test]

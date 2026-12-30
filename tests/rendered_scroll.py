@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
+import math
 import subprocess
 
 MIB = 1024**2
@@ -47,6 +48,20 @@ def blocks(mib, edited=()):
         yield block
 
 
+def callback_times(stats):
+    """Milliseconds to the first visible rAF callback, before display presentation."""
+    values = stats.get('frameDelays')
+    if not isinstance(values, list) or len(values) != stats['frames'] or any(
+            type(v) not in (int, float) or not math.isfinite(v) or v < 0 for v in values):
+        raise ValueError('invalid scroll callback samples')
+    if not values:
+        return None
+    samples = sorted(values)
+    size = len(samples)
+    return dict(count=size, p50=samples[math.ceil(size*.5)-1],
+                p95=samples[math.ceil(size*.95)-1], maximum=samples[-1])
+
+
 def check_result(output, controlled):
     reports = [line.removeprefix('rendered complete ') for line in output.splitlines()
                if line.startswith('rendered complete ')]
@@ -59,7 +74,7 @@ def check_result(output, controlled):
     a, b, c = stats['rows']
     if not (210 <= a < b < 1024 and b >= 407 and 0 <= c <= 140 and len(set(stats['windows'])) >= 3):
         raise ValueError('did not traverse enough distinct read windows')
-    return stats['rows']
+    return stats['rows'], callback_times(stats)
 
 
 def check_bytes(path, mib, edited):
@@ -86,7 +101,9 @@ def run_rendered(exe: Path, work: Path, env, mib, controlled):
     run = subprocess.run([exe, '--new-window', 'one.md'], cwd=work, env=env, timeout=210,
                          text=True, check=True, stdout=subprocess.PIPE)
     print(run.stdout, flush=True)
-    rows = check_result(run.stdout, controlled)
+    rows, timings = check_result(run.stdout, controlled)
+    if timings is not None:
+        print('scroll to callback ms', json.dumps(timings), flush=True)
     observed = [line.split()[2] for line in run.stdout.splitlines() if line.startswith('rendered bytes ')]
     if observed != list(STAGES):
         raise ValueError('incomplete save sequence')

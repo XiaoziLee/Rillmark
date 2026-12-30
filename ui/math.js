@@ -1,7 +1,9 @@
 let equationTags=mathPreferences.defaults().tags;
 state.inline=mathPreferences.defaults().inline;
 function renderDocument(){
-  return call({op:'render',text:state.text,inline:state.inline,tags:equationTags});
+  const syntax=desktop&&window.__rillMac===true&&state.text.includes('[^')?
+    {...syntaxFeatures,writingNotes:true}:syntaxFeatures;
+  return call({op:'render',text:state.text,inline:state.inline,tags:equationTags,syntax});
 }
 // Each section owns local UTF-16 offsets. Do not join Markdown across section
 // boundaries or hand cached blocks to the viewport, which mutates their ranges.
@@ -39,7 +41,7 @@ function renderMathRun(run,runs,store,meta){
   return visible(items);
 }
 function streamPreview(kind='math'){
-  if(!(state.large||state.dense)||!mathWindow)return;
+  if(!(state.large||state.dense)||!flow.ownsRanges(mathWindow))return;
   const {runs,store,meta}=mathWindow;
   const run=runs.find(r=>r.start<=active.start&&r.end>active.start);
   if(run)return renderMathRun(run,runs,store,meta)

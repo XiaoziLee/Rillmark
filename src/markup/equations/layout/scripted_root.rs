@@ -21,7 +21,7 @@ impl Term {
         if let Some((index, tail)) = Index::read(input) {
             return Some((Self::Lower(index), tail));
         }
-        let (pair, tail) = Pair::read_style(input, true)?;
+        let (pair, tail) = Pair::read_style(input, super::flat_script::Style::Cramped)?;
         Some((Self::Script(pair), tail))
     }
 
@@ -158,7 +158,7 @@ mod tests {
         }
         for tex in [
             r"$\sqrt{x_i+y_j+1}$",
-            r"$\sqrt{x_{\alpha}}$",
+            r"$\sqrt{x_{\aleph}}$",
             r"$\sqrt{x_i\,y_j}$",
             r"$$\sqrt{x_i}$$",
             r"$\sqrt[3]{x_i}$",
@@ -207,7 +207,7 @@ mod tests {
             r"$\sqrt{2+1}$",
             r"$\sqrt{x_i^2\times y_i^2}$",
             r"$\sqrt{\frac{x_i^2}{y}}$",
-            r"$\sqrt{x_{i+\alpha}^2}$",
+            r"$\sqrt{x_{i+\aleph}^2}$",
             r"$$\sqrt{x_i^2}$$",
             r"$\sqrt[3]{x_i^2}$",
         ] {

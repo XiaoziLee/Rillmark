@@ -78,16 +78,20 @@ const footnoteIndex=(()=>{
     // Yield between pages so that Esc, scroll and document changes can cancel.
     if (!scan.done) await new Promise(resolve=>setTimeout(resolve,0));
   }
-  async function lookup(key,point,alive,more=false) {
+  async function lookup(key,point,alive,more=false,preview=false) {
     if (!valid(job)) job=fresh();
     const scan=job;
+    // One lookahead page is read for seams. A stationary pointer over
+    // a missing note must not quietly read the rest of a multi-GiB file.
+    const limit=preview&&state.large&&desktop&&window.__rillMac===true?scan.part+16:Infinity;
     const old=scan.records.get(key)?.refs.length||0;
     while (valid(scan) && alive()) {
       const entry=scan.records.get(key);
-      if (scan.done || (more ? entry?.refs.length>old :
+      if (scan.done || preview&&entry?.definition || (more ? entry?.refs.length>old :
           entry?.definition && scan.through && before(point,scan.through))) {
         return {entry,done:scan.done};
       }
+      if(scan.part>=limit)return {entry,partial:true};
       try {
         scan.pending??=advance(scan).finally(()=>{scan.pending=null;});
         await scan.pending;

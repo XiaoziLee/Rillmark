@@ -1,6 +1,5 @@
 //! Optical widths for direct Roman text subscripts. Keep a whole label
 //! as one text run so copy, selection and speech still operate on words.
-use super::roots;
 use std::fmt::Write;
 
 // CM Roman's optical 7pt advances differ by letter from a uniformly
@@ -8,9 +7,6 @@ use std::fmt::Write;
 // from TeX Live 2026 x_{\text{a}} through x_{\text{z}} at 10pt. Group
 // short words by average advance so the text remains one selectable run.
 fn subscript_class(tag: &str) -> Option<&'static str> {
-    if roots::paired_indices(tag) {
-        return Some("rm-index-pair");
-    }
     let raw = tag.strip_prefix("<msub><mi>")?;
     if !raw.as_bytes().first()?.is_ascii_alphabetic() {
         return None;
@@ -112,11 +108,6 @@ fn roman_kern(text: &str) -> i32 {
 pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
     let class = subscript_class(tag)?;
     let start = "<msub".len();
-    if class == "rm-index-pair" {
-        out.push_str(before);
-        out.push_str(r#"<msub class="rm-index-pair""#);
-        return Some(start);
-    }
     // subscript_class accepts only one ASCII letter with one plain
     // lower-case label (1..=16). No nested subscript may end this one.
     let base = tag.strip_prefix("<msub><mi>")?.chars().next()?;

@@ -32,9 +32,16 @@ pub(crate) fn toggle_with(text: &str, index: usize, loose: bool) -> Result<Strin
     Ok(result)
 }
 
-/// Toggle only task markers on physical lines touched by this selection.
+/// Toggle the selected physical lines and the first continuation's owner.
+/// Extending the selection back to that marker would include its children.
 /// Parsing the whole editable block excludes fenced examples and metadata.
-pub(crate) fn toggle_lines(text: &str, a: usize, b: usize, loose: bool) -> Result<String, String> {
+pub(crate) fn toggle_lines(
+    text: &str,
+    a: usize,
+    b: usize,
+    loose: bool,
+    owner: Option<usize>,
+) -> Result<String, String> {
     if a > b {
         return Err("选区方向错误".into());
     }
@@ -44,6 +51,10 @@ pub(crate) fn toggle_lines(text: &str, a: usize, b: usize, loose: bool) -> Resul
     } else {
         text[b..].find('\n').map_or(text.len(), |i| b + i)
     };
+    let extra = owner.filter(|&at| at < start).and_then(|at| {
+        let line = text.get(at..)?.split('\n').next()?;
+        Some(at..at + line.len())
+    });
     let padded = format!("{text}\n");
     let (markdown, options) = crate::markup::prepare(&padded);
     let mut output = text.to_owned();
@@ -59,7 +70,11 @@ pub(crate) fn toggle_lines(text: &str, a: usize, b: usize, loose: bool) -> Resul
             continue;
         };
         let span = projection.range(span);
-        if span.end <= start || span.end > end {
+        let selected = span.end > start && span.end <= end;
+        let on_owner = extra
+            .as_ref()
+            .is_some_and(|line| line.contains(&span.start));
+        if !selected && !on_owner {
             continue;
         }
         let Some([.., b'[', _, b']']) = text.as_bytes().get(span.clone()) else {
@@ -88,7 +103,7 @@ mod tests {
         );
         let at = text.find("第一").unwrap();
         assert_eq!(
-            toggle_lines(text, at, at, true).unwrap(),
+            toggle_lines(text, at, at, true, None).unwrap(),
             text.replace("[ ]", "[x]")
         );
     }
@@ -98,14 +113,14 @@ mod tests {
         let text = "~~~\n- [ ] 示例\n~~~\n\n- [ ] 🦀\n  - [X] 嵌套\n- [ ]";
         let end = text.rfind("- [ ]").unwrap();
         assert_eq!(
-            toggle_lines(text, 0, end, false).unwrap(),
+            toggle_lines(text, 0, end, false, None).unwrap(),
             "~~~\n- [ ] 示例\n~~~\n\n- [x] 🦀\n  - [ ] 嵌套\n- [ ]"
         );
         assert_eq!(
-            toggle_lines(text, end, end, false).unwrap(),
+            toggle_lines(text, end, end, false, None).unwrap(),
             format!("{}- [x]", &text[..end])
         );
-        assert!(toggle_lines(text, 0, 1, false).is_err());
+        assert!(toggle_lines(text, 0, 1, false, None).is_err());
     }
     #[test]
     fn nested_markers_keep_unicode_crlf_and_trailing_spaces() {

@@ -1,12 +1,13 @@
 // Keep the preferred screen column while crossing editable paragraphs. Let
 // the textarea move between its own physical and wrapped lines. Only measure
 // the source and the immediate destination, never the whole manuscript.
-const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
+const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   let goal,passage;
   const reset=()=>{goal=passage=null};
   for(const event of ['pointerdown','beforeinput','input','compositionstart','resize'])window.addEventListener(event,reset,true);
   document.addEventListener('keydown',event=>{
-    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey||event.altKey||event.metaKey||event.ctrlKey)reset();
+    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey&&!active?.block?.quotePart||
+       event.altKey||event.metaKey||event.ctrlKey)reset();
   },true);
   function measure(field,value,run){
     if(value.length>16384||/[\u0590-\u08ff\u202a-\u202e\u2066-\u2069]/.test(value))return;
@@ -60,11 +61,21 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
     if(row)return {row,next:rows[index+(up?-1:1)],text:value.slice(row.body,row.end)};
   }
   hooks.key.push((event,key,mod)=>{
-    if(!['arrowup','arrowdown'].includes(key)||mod||event.altKey||event.shiftKey||pageBusy||switching||
+    if(!['arrowup','arrowdown'].includes(key)||mod||event.altKey||pageBusy||switching||
        state.raw||state.readOnly||!active?.field||active.field!==event.target||
        composing||event.isComposing||event.keyCode===229||event.target.hasAttribute('aria-controls'))return false;
-    const field=active.field,at=field.selectionStart,up=key==='arrowup';
+    const up=key==='arrowup';
+    if(event.shiftKey)return macQuotes.vertical(event,anchor=>move(event,up,anchor));
+    return move(event,up);
+  });
+  function move(event,up,fixed){
+    const field=active.field,at=field.selectionStart;
     const mac=desktop&&window.__rillMac===true&&!sourceFragment(active.block);
+    function extend(pos,x,screenX){
+      macQuotes.select(event,fixed,pos);
+      if(active?.field)goal={field:active.field,at:pos-active.start,x,screenX};
+      return true;
+    }
     // A click opens the entire TeX body selected. Only that exact range
     // can leave in one key. Respect partial selections and snippet stops.
     const picked=mac&&active.inlineEquation?.start===at&&active.inlineEquation.end===field.selectionEnd&&
@@ -88,13 +99,17 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
       const sheet=active.node.querySelector('.inline-sheet');
       const origin=box.top+box.height/2;
       const x=picked&&!up?left:ongoing?goal.screenX??box.left:box.left;
-      const rect=sheet.getBoundingClientRect();
+      // A continuing quote may include paragraph spacing below the last
+      // line. Use the real row edge so padding never traps a Down arrow.
+      const edge=active.block.quotePart&&!visual?.next&&sheet.querySelector('.inline-caret')?.closest('.mac-quote-line');
+      const rect=(edge||sheet).getBoundingClientRect();
       const outer=Math.abs(origin-(up?rect.top:rect.bottom))<=box.height*1.1;
       if(!outer||visual?.next){
         const row=visual?.next??visual?.row;
         const limit=up?row?.body??0:row?.end??field.value.length;
         const pos=pickColumn(localInline.arrowRuns(sheet,up,limit,anchor?.firstChild),up,x,origin);
         if(pos!=null&&pos!==at){
+          if(fixed!=null)return extend(active.start+pos,x-left,x);
           event.preventDefault();field.setSelectionRange(pos,pos);markCaret();styleField();showCaret();
           goal={field,at:pos,x:x-left,screenX:x};
           return true;
@@ -112,6 +127,7 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
       const row=visual.next,offset=nearest(field,field.value.slice(row.body,row.end),up,column);
       if(offset==null)return false;
       const pos=row.body+offset;
+      if(fixed!=null)return extend(active.start+pos,column,screenX);
       event.preventDefault();field.setSelectionRange(pos,pos);markCaret();styleField();showCaret();
       goal={field,at:pos,x:column,screenX};
       return true;
@@ -121,6 +137,9 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
     const index=blocks.indexOf(active.block);
     if(index<0)return false;
     const neighbor=state.large||state.dense?flow.adjacent(active.block,up):blocks[index+(up?-1:1)];
+    if(fixed!=null&&(!neighbor?.quotePart||!(up?active.block.quotePart.before:active.block.quotePart.after)))return false;
+    if(macRule.pick(neighbor)){event.preventDefault();reset();return true}
+    if(mac&&enterMacCode?.(neighbor,up)){event.preventDefault();reset();return true}
     const tex=macBlocks.equationEdge(neighbor,up);
     if(tex!=null){
       // Enter the equation at its body boundary, even if it is far
@@ -149,11 +168,12 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
       if(offset==null)return false;
       pos=neighbor.start+(dest?.row.body??0)+offset;
     }
+    if(fixed!=null)return extend(pos,column,screenX);
     event.preventDefault();
     if(!focusParagraph(neighbor,pos,false))draw(pos,pos,{left:up});
     if(active?.field)goal={field:active.field,at:active.field.selectionStart,x:column,screenX};
     return true;
-  });
+  }
   hooks.start.push(()=>resetHooks.push(reset));
   // The Mac equation editor also needs to distinguish the first or
   // last visible row from an internal soft wrap before moving focus.
@@ -165,7 +185,7 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
   // mirror would count the heading marks, checkbox and list indentation as
   // ordinary glyphs, and cannot match a mixture of font sizes or weights.
   function paintedColumn(block,text,row,up,x){
-    const projection=emojiProjection(text),raw=i=>projection?.source(i)??i;
+    const projection=emojiProjection(text,block),raw=i=>projection?.source(i)??i;
     const runs=[];
     for(const run of sourceRuns(block,text,projection,true)){
       if(runs.length===512)return;
@@ -184,7 +204,7 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
   function pickColumn(runs,up,x,origin){
     const range=document.createRange();
     let y,best,bestX,distance=Infinity,budget=1024;
-    for(const {node,from,start,end,to,body} of runs){
+    for(const {node,from,start,end,to,body,glyph} of runs){
       if(node.nodeType!==3){
         // A rendered radical or fraction has no character-by-character
         // relationship to TeX. Enter its verified body as one unit.
@@ -193,7 +213,10 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
         if(origin!=null&&(up?origin-mid:mid-origin)<=rect.height*.55)continue;
         y??=mid;
         if(Math.abs(mid-y)>rect.height*.55)return best;
-        if(x>rect.left&&x<rect.right)return body;
+        if(x>rect.left&&x<rect.right){
+          if(glyph)return x-rect.left<rect.width/2?from:to;
+          return body;
+        }
         const edge=x<=rect.left?rect.left:rect.right;
         const delta=Math.abs(edge-x);
         if(delta<distance){best=x<=rect.left?from:to;distance=delta;bestX=edge}
@@ -273,5 +296,11 @@ const {sameEditorRow,leaveFormulaAtColumn}=(()=>{
     }
     return true;
   }
-  return {sameEditorRow,leaveFormulaAtColumn};
+  // Each side of a virtual code seam uses the same font, width, tab
+  // stops and padding. Measure the target physical line, including wraps.
+  function codeColumn(field,at,line,up){
+    const x=measure(field,field.value,point=>point(at).x);
+    if(Number.isFinite(x))return nearest(field,line,up,x);
+  }
+  return {sameEditorRow,leaveFormulaAtColumn,codeColumn};
 })();

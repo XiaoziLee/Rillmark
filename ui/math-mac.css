@@ -118,3 +118,14 @@
   .tex-previous math[display=block]{margin:0;opacity:.56}
   #paper .mac-equation ~ .equation .tex-previous + .equation-preview{padding-block:4px 12px}
 }
+#paper .tex-wait,#paper .tex-retry{
+  color:inherit;font:13px/1.5 var(--text);letter-spacing:normal
+}
+#paper .tex-retry{background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
+/* A one-digit tag reserves its normal ascent and width without exposing
+   an estimated number to selection or assistive technology. */
+#paper .rm-tag-wait{opacity:0;user-select:none;-webkit-user-select:none}
+/* A generated text run must not introduce a taller normal line box
+   while the visible tag will use the MathML font's own 1em box. */
+#paper .rm-tag-wait,#paper .rm-tag-wait::before{line-height:1}
+#paper .rm-tag-wait::before{content:"(0)"}

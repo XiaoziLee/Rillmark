@@ -8,7 +8,11 @@ use super::{Edit, apply, byte, units};
 fn without_gap<'a>(before: &'a str, prefix: &str) -> &'a str {
     before
         .strip_suffix('\n')
-        .and_then(|s| s.strip_suffix(prefix.trim_end()))
+        .and_then(|s| {
+            s.strip_suffix(' ')
+                .unwrap_or(s)
+                .strip_suffix(prefix.trim_end())
+        })
         .filter(|s| s.is_empty() || s.ends_with('\n'))
         .unwrap_or(before)
 }
@@ -114,7 +118,7 @@ pub(crate) fn enter(s: &str, start: usize, end: usize, soft: bool) -> Result<Edi
 /// A forward join from prose takes the first quoted paragraph, including
 /// its soft breaks. Only a complete marker line ends that paragraph.
 pub(crate) fn take_first(s: &str) -> Option<String> {
-    if s.ends_with('\n') {
+    if s.ends_with('\n') || super::alert::header(s.lines().next()?) {
         return None;
     }
     let mut body = String::new();
@@ -217,6 +221,28 @@ mod tests {
         e.text
     }
     #[test]
+    fn typed_alerts_retain_their_spelling_through_breaks_and_joins() {
+        for header in [
+            "> [!NOTE]",
+            "> [!tip]",
+            "> [!IMPORTANT]",
+            "> [!Warning]",
+            "> [!CAUTION]",
+        ] {
+            let body = key(header, false);
+            assert_eq!(body, format!("{header}\n>\n> "));
+            assert_eq!(key(&body, false), format!("{header}\n\n"));
+            let text = format!("{body}🌱原文");
+            let merged = backspace(&text, units(&body)).unwrap();
+            assert_eq!(merged.text, format!("{header}🌱原文"));
+            assert_eq!((merged.start, merged.end), (units(header), units(header)));
+            assert!(take_first(header).is_none());
+            assert!(take_first(&text).is_none());
+        }
+        assert_eq!(take_first("> [!example]").unwrap(), "[!example]");
+    }
+
+    #[test]
     fn only_the_first_quoted_paragraph_moves_into_preceding_prose() {
         assert_eq!(
             take_first("> 🌜 2 >\n> 说明\n>\n> 后段").unwrap(),
@@ -247,7 +273,7 @@ mod tests {
 
     #[test]
     fn backspace_only_consumes_the_boundary() {
-        for boundary in ["\n>\n> ", "\n> "] {
+        for boundary in ["\n>\n> ", "\n> \n> ", "\n> "] {
             let left = format!("> 🌜原文{boundary}");
             let edit = backspace(&format!("{left}**后续**\n> 收尾"), units(&left)).unwrap();
             assert_eq!(edit.text, "> 🌜原文**后续**\n> 收尾");
@@ -257,6 +283,12 @@ mod tests {
         assert_eq!(backspace("> 甲", 2).unwrap().text, "甲");
         assert!(backspace("> 🌜", 3).is_none());
         assert!(backspace("> 甲", 3).is_none());
+        let nested = "> > 月\n> > \n> > ";
+        let edit = backspace(&format!("{nested}光"), units(nested)).unwrap();
+        assert_eq!(edit.text, "> > 月光");
+        let literal = "> 月 > \n> ";
+        let edit = backspace(&format!("{literal}光"), units(literal)).unwrap();
+        assert_eq!(edit.text, "> 月 > 光");
     }
     #[test]
     fn trailing_angle_brackets_are_not_paragraph_separators() {

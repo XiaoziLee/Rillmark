@@ -372,7 +372,28 @@ enum Request {
         offset: u64,
     },
     ReadWindow(window::Span),
-    ReadIndex(window::Span),
+    ReadIndex {
+        #[serde(flatten)]
+        span: window::Span,
+        #[serde(default)]
+        patches: Vec<document::Patch>,
+        #[serde(default, rename = "withMath")]
+        with_math: bool,
+    },
+    ReadMath {
+        #[serde(flatten)]
+        span: window::Span,
+        cursor: Option<Box<document::MathCursor>>,
+        #[serde(default)]
+        patches: Vec<document::Patch>,
+    },
+    ReadReferences {
+        #[serde(flatten)]
+        span: window::Span,
+        cursor: Option<Box<document::ScanCursor>>,
+        #[serde(default)]
+        patches: Vec<document::Patch>,
+    },
     ReadMetrics {
         #[serde(flatten)]
         span: window::Span,

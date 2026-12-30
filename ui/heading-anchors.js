@@ -205,18 +205,17 @@ const jumpHeadingFragment=(() => {
       link.onclick=e=>followEquation(e,block,index);
       link.onkeydown=e=>{if(e.key==='Enter')void followEquation(e,block,index)};
     });
-    if(!block.html?.includes('data-heading='))return;
-    node.querySelectorAll(selector).forEach((link,index)=>{
-      link.setAttribute('role','link');
-      link.tabIndex=0;
-      const editOnClick=desktop&&window.__rillMac===true;
-      if(editOnClick&&!state.readOnly)link.setAttribute('aria-description','单击编辑链接，按住 ⌘ 单击跳转');
-      link.onclick=e=>{
-        if(editOnClick&&!state.readOnly&&!e.metaKey&&!e.ctrlKey)return;
-        follow(e,block,index);
-      };
-      link.onkeydown=e=>{if (e.key==='Enter') follow(e,block,index);};
-    });
+  });
+  registerLinks('heading',(link,index,block)=>{
+    link.setAttribute('role','link');
+    link.tabIndex=0;
+    const editOnClick=desktop&&window.__rillMac===true;
+    if(editOnClick&&!state.readOnly)link.setAttribute('aria-description','单击编辑链接，按住 ⌘ 单击跳转');
+    link.onclick=e=>{
+      if(editOnClick&&!state.readOnly&&!e.metaKey&&!e.ctrlKey)return;
+      follow(e,block,index);
+    };
+    link.onkeydown=e=>{if (e.key==='Enter') follow(e,block,index);};
   });
   hooks.start.push(()=>{
     document.body.append(button);

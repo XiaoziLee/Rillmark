@@ -18,17 +18,18 @@ const PAGE=65536,LIMIT=32*PAGE;
 const browser=await browserType.launch();
 let checks=0;
 console.log('seed',seed);
-async function exercise(text,run){
+async function exercise(text,run,bands){
   const host=spawn(resolve(adapter),[],{stdio:['pipe','pipe','inherit']});
   const done=once(host,'exit');
   const lines=createInterface({input:host.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
   const p=await browser.newPage({viewport:{width:1050,height:800}});
-  p.setDefaultTimeout(10000);
+  p.setDefaultTimeout(bands?45000:10000);
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   let queue=Promise.resolve(),hold,release,generation=0;
   const key=p.keyboard;
   const disk=async expected=>{
+    if(bands){await bands.disk(send,expected);checks++;return}
     const result=await send({op:'check',text:expected});
     assert.deepEqual(result,{length:Buffer.byteLength(expected),firstDifference:null});
     checks++;
@@ -42,8 +43,8 @@ async function exercise(text,run){
       if(reply.type==='opened')generation=reply.documentId;
       // A queued context read may reach the host after the atomic rename.
       // Match the desktop session's typed error only for obsolete reads.
-      if(reply.failure==='stale document'&&req.documentId<generation&&['readIndex','readWindow'].includes(req.op))
-        return {type:req.op==='readIndex'?'indexData':'windowData',documentId:req.documentId,
+      if(reply.failure==='stale document'&&req.documentId<generation&&['readIndex','readWindow','readMath','readReferences'].includes(req.op))
+        return {type:({readIndex:'indexData',readWindow:'windowData',readMath:'mathData',readReferences:'referenceData'})[req.op],documentId:req.documentId,
           id:req.id,message:'旧版本读取已取消'};
       assert.equal(reply.failure,undefined,req.op+' '+reply.failure);
       return reply;
@@ -51,11 +52,17 @@ async function exercise(text,run){
     queue=result.catch(err=>errors.push(err.message));
     return result;
   }
-  const open=async (req={op:'open'})=>p.evaluate(msg=>rillNative(msg),await send(req));
+  const open=async (req={op:'open'})=>p.evaluate(msg=>{
+    window.measureOpen?.(msg);
+    rillNative(msg);
+  },await send(req));
   // Return source-only changes to an independent byte splicer. Do not use
   // the web download helper nor the Rust copy algorithm as its own oracle.
   async function check(base,expected){
     const data=await p.evaluate(()=>state.large?{dirty,patches:sortedPatches()}:{dirty,raw:serialized()});
+    if(bands){
+      bands.check(base,expected,data);assert.deepEqual(errors,[]);checks++;return;
+    }
     if(data.patches){
       const bytes=Buffer.from(base),parts=[];
       let cursor=0;
@@ -109,7 +116,7 @@ async function exercise(text,run){
     let timeout;
     try{
       await Promise.race([held,new Promise((_,reject)=>{
-        timeout=setTimeout(()=>reject(Error('missing '+op+' reply, '+errors.join(', '))),8000);
+        timeout=setTimeout(()=>reject(Error('missing '+op+' reply, '+errors.join(', '))),bands?60000:8000);
       })]);
       if(late)await late();
     }finally{
@@ -138,25 +145,30 @@ async function exercise(text,run){
     }
   }
   try{
-    if(process.env.RILLMARK_MAC_HTML_ONLY==='1'||process.env.RILLMARK_MAC_QUOTE_ONLY==='1'||process.env.RILLMARK_MAC_INLINE_ONLY==='1'||process.env.RILLMARK_MAC_REPEAT_ONLY==='1'||process.env.RILLMARK_MAC_END_BLOCKS_ONLY==='1'||process.env.RILLMARK_MAC_COMMIT_ONLY==='1'||process.env.RILLMARK_MAC_VISUAL_ONLY==='1'||process.env.RILLMARK_MAC_WORD_ONLY==='1'||process.env.RILLMARK_MAC_TAIL_ONLY==='1'||process.env.RILLMARK_MAC_PARAGRAPHS_ONLY==='1'||process.env.RILLMARK_MAC_FORMULA_ONLY==='1'||
+    if(bands||process.env.RILLMARK_MAC_REFERENCE_SEAMS_ONLY==='1'||process.env.RILLMARK_MAC_MATH_FALLBACK_ONLY==='1'||process.env.RILLMARK_MAC_MIXED_ONLY==='1'||process.env.RILLMARK_MAC_INDEX_ONLY==='1'||process.env.RILLMARK_MAC_CHILD_ONLY==='1'||process.env.RILLMARK_MAC_COMPACT_ONLY==='1'||
+       process.env.RILLMARK_MAC_ALERT_ONLY==='1'||process.env.RILLMARK_MAC_HTML_ONLY==='1'||process.env.RILLMARK_MAC_QUOTE_ONLY==='1'||process.env.RILLMARK_MAC_INLINE_ONLY==='1'||process.env.RILLMARK_MAC_REPEAT_ONLY==='1'||process.env.RILLMARK_MAC_END_BLOCKS_ONLY==='1'||process.env.RILLMARK_MAC_COMMIT_ONLY==='1'||process.env.RILLMARK_MAC_VISUAL_ONLY==='1'||process.env.RILLMARK_MAC_WORD_ONLY==='1'||process.env.RILLMARK_MAC_TAIL_ONLY==='1'||process.env.RILLMARK_MAC_PARAGRAPHS_ONLY==='1'||process.env.RILLMARK_MAC_FORMULA_ONLY==='1'||
        process.env.RILLMARK_MAC_KEYS_ONLY==='1'||process.env.RILLMARK_MAC_TASKS_ONLY==='1'||
-       process.env.RILLMARK_MAC_STYLE_ONLY==='1')
+       process.env.RILLMARK_MAC_STYLE_ONLY==='1'||process.env.RILLMARK_MAC_TAGS_ONLY==='1'||
+       process.env.RILLMARK_MAC_TOKENS_ONLY==='1'||process.env.RILLMARK_MAC_GRID_ONLY==='1'||
+       process.env.RILLMARK_MAC_GRID_SEAMS_ONLY==='1')
       await p.addInitScript(()=>{window.__rillMac=true});
     await p.exposeFunction('io',async m=>{
       const reply=await send(m);
       if(m.op===hold?.op&&(hold.first===undefined||hold.first===m.first)){hold.resolve();await hold.gate}
       return reply;
     });
+    if(bands?.measureOpen)await p.addInitScript(bands.measureOpen);
     await p.addInitScript(()=>{
       window.ipc={postMessage:raw=>{
         const m=JSON.parse(raw);
-        if((window.checkBatches&&m.op==='checkDisk')||['readWindow','readIndex','save','savePages','liveSavePages','finishLiveSave','abortLiveSave'].includes(m.op))
+        window.measureRead?.(m);
+        if((window.checkBatches&&m.op==='checkDisk')||['readWindow','readIndex','readMath','readReferences','save','savePages','liveSavePages','finishLiveSave','abortLiveSave'].includes(m.op))
           io(m).then(reply=>rillNative(reply)).catch(err=>{throw err});
       }};
     });
     await p.goto(pathToFileURL(resolve(html)).href);
     await p.waitForSelector('body[data-ready]');
-    await open({op:'init',text});
+    await open(bands?bands.init:{op:'init',text});
     await run({p,open,key,edit,save,disk,check,history,delayRead});
     assert.deepEqual(errors,[]);
   }finally{
@@ -223,7 +235,109 @@ async function slowSelection(){
   });
 }
 try{
-  if(process.env.RILLMARK_MAC_HTML_ONLY==='1'){
+  if(process.env.RILLMARK_MAC_REFERENCE_SEAMS_ONLY==='1'){
+    const {macReferenceSeams}=await import('./mac-reference-seams.mjs');
+    await macReferenceSeams(exercise);
+    console.log(checks,'Mac references across Rust checkpoints retained edits, history and saved bytes');
+  }else if(process.env.RILLMARK_MAC_REFERENCES_ONLY==='1'){
+    const {macDistantReferences}=await import('./mac-distant-references.mjs');
+    await macDistantReferences(exercise);
+    console.log(checks,'Mac distant links, glyphs, scroll edits, history, delayed save and disk comparisons passed');
+  }else if(process.env.RILLMARK_MAC_MATH_FALLBACK_ONLY==='1'){
+    const {macMathFallback}=await import('./mac-math-fallback.mjs');
+    await macMathFallback(exercise);
+    console.log(checks,'Mac dense and sparse formulas, forward and backward references, history and disk checks passed');
+  }else if(process.env.RILLMARK_MAC_CODE_SEAMS_ONLY==='1'){
+    const {macCodeSeams}=await import('./mac-code-seams.mjs');
+    await macCodeSeams(exercise);
+    console.log(checks,'Mac code edits at seven 64 KiB boundaries survived undo, save and reopen');
+  }else if(process.env.RILLMARK_MAC_TITLE_SEAMS_ONLY==='1'){
+    const {macTitleSeams}=await import('./mac-title-seams.mjs');
+    await macTitleSeams(exercise);
+    console.log(checks,'Mac title edits, joins and level changes at seven 64 KiB boundaries survived undo and reopen');
+  }else if(process.env.RILLMARK_MAC_NOTE_SEAMS_ONLY==='1'){
+    const {macNoteSeams}=await import('./mac-note-seams.mjs');
+    await macNoteSeams(exercise);
+    console.log(checks,'Mac citations and definitions spanning seven file boundaries kept their text and exact Unicode offsets');
+  }else if(process.env.RILLMARK_MAC_PICTURE_SEAMS_ONLY==='1'){
+    const {macPictureSeams}=await import('./mac-picture-seams.mjs');
+    await macPictureSeams(exercise);
+    console.log(checks,'Mac captions across seven read boundaries retained their exact image and paragraph bytes');
+  }else if(process.env.RILLMARK_MAC_PICTURES_ONLY==='1'){
+    const {macImageScroll}=await import('./mac-image-scroll.mjs');
+    await macImageScroll(exercise);
+    console.log(checks,'Mac repeated pictures, caption edits, wheel movement, history and complete disk comparisons passed');
+  }else if(process.env.RILLMARK_MAC_EQUATION_LINE_ONLY==='1'){
+    const {macEquationLine}=await import('./mac-equation-line.mjs');
+    await macEquationLine(exercise);
+    console.log(checks,process.env.RILLMARK_EQUATION_SEAMS==='1'?
+      'Mac cross-page formula clicks, deletions, undo, disk saves and rereading passed':
+      'Mac repeated inline equations, wheel edits, history, pending save and full disk checks passed');
+  }else if(process.env.RILLMARK_MAC_LATE_TEXT_ONLY==='1'){
+    const {macLateText}=await import('./mac-late-text.mjs');
+    await macLateText(exercise);
+    console.log(checks,'Mac early typing, delayed context, pending save, history and full disk checks passed');
+  }else if(process.env.RILLMARK_MAC_EQUATIONS_ONLY==='1'){
+    const {macEquationSeek}=await import('./mac-equation-seek.mjs');
+    await macEquationSeek(exercise);
+    console.log(checks,'Mac formula numbers, macros, seam ownership, live selection and disk checks passed');
+  }else if(process.env.RILLMARK_MAC_INDEX_ONLY==='1'){
+    const {macIndexSeek}=await import('./mac-index-seek.mjs');
+    await macIndexSeek(exercise);
+    console.log(checks,'Mac unsaved fences, undo, redo and reopened Markdown agree at the far end');
+  }else if(process.env.RILLMARK_MAC_GIB_QUOTES_ONLY==='1'){
+    const {macGiBQuotes}=await import('./mac-gib-lists.mjs');
+    await macGiBQuotes(exercise);
+    console.log(checks,'Mac GiB quote scroll, deletion, history, delayed save and full disk comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_LISTS_ONLY==='1'){
+    const {macGiBLists}=await import('./mac-gib-lists.mjs');
+    await macGiBLists(exercise);
+    console.log(checks,'Mac GiB list ordinals, edits after scrolling, undo, delayed saves and full disk comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_PROGRAM_ONLY==='1'){
+    const {macGiBProgram}=await import('./mac-gib-program.mjs');
+    await macGiBProgram(exercise);
+    console.log(checks,'Mac long code checks across virtual sections, late input, save and byte-exact reopen passed');
+  }else if(process.env.RILLMARK_MAC_GIB_CODE_ONLY==='1'){
+    const {macGiBCode}=await import('./mac-gib-code.mjs');
+    await macGiBCode(exercise);
+    console.log(checks,'Mac code wheel edits, delayed saves, undo and full-file comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_TITLES_ONLY==='1'){
+    const {macGiBTitles}=await import('./mac-gib-titles.mjs');
+    await macGiBTitles(exercise);
+    console.log(checks,'Mac GiB title edits, join, delete, undo, overlapping saves and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_NOTES_ONLY==='1'){
+    const {macGiBNotes}=await import('./mac-gib-notes.mjs');
+    await macGiBNotes(exercise);
+    console.log(checks,'Mac GiB note edits, delete, history, concurrent formula input and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_PICTURES_ONLY==='1'){
+    const {macGiBPictures}=await import('./mac-gib-pictures.mjs');
+    await macGiBPictures(exercise);
+    console.log(checks,'Mac GiB picture edits, tag deletion, formula replacement, late path input, undo and disk checks passed');
+  }else if(process.env.RILLMARK_MAC_GIB_GRID_ONLY==='1'){
+    const {macGiBGrid}=await import('./mac-gib-grid.mjs');
+    await macGiBGrid(exercise);
+    console.log(checks,'Mac GiB grid edits, equations, late input, history and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_ONLY==='1'){
+    const {macGiBScroll}=await import('./mac-gib-scroll.mjs');
+    await macGiBScroll(exercise);
+    console.log(checks,'Mac GiB wheel edits, history, delayed save and full byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_MIXED_ONLY==='1'){
+    const {macMixedScroll}=await import('./mac-mixed-scroll.mjs');
+    await macMixedScroll(exercise);
+    console.log(checks,'Mac mixed lists, years, late deletion, saved bytes and child numbering on reopen passed');
+  }else if(process.env.RILLMARK_MAC_CHILD_ONLY==='1'){
+    const {macChildScroll}=await import('./mac-child-scroll.mjs');
+    await macChildScroll(exercise);
+    console.log(checks,'Mac nested task and numbered list returns, late deletion, history, save and reopen passed after scrolling');
+  }else if(process.env.RILLMARK_MAC_COMPACT_ONLY==='1'){
+    const {macCompactScroll}=await import('./mac-compact-scroll.mjs');
+    await macCompactScroll(exercise);
+    console.log(checks,'Mac compact list edits, literal marker, undo, delayed save and reopen passed after scrolling');
+  }else if(process.env.RILLMARK_MAC_ALERT_ONLY==='1'){
+    const {macAlertScroll}=await import('./mac-alert-scroll.mjs');
+    await macAlertScroll(exercise);
+    console.log(checks,'Mac alert input, edits, late deletion, undo, save and reopen passed after scrolling');
+  }else if(process.env.RILLMARK_MAC_HTML_ONLY==='1'){
     const {macHTMLScroll}=await import('./mac-html-scroll.mjs');
     await macHTMLScroll(exercise);
     console.log(checks,'Mac HTML blocks, pictures, math, delete, undo, redo, save and reopen passed after scrolling');
@@ -231,6 +345,18 @@ try{
     const {macQuoteScroll}=await import('./mac-quote-scroll.mjs');
     await macQuoteScroll(exercise);
     console.log(checks,'Mac quote headings, tasks, joins, undo, redo, save and reopen passed after scrolling');
+  }else if(process.env.RILLMARK_MAC_GRID_SEAMS_ONLY==='1'){
+    const {macGridSeams}=await import('./mac-grid-seams.mjs');
+    await macGridSeams(exercise);
+    console.log(checks,'Mac table seam checks with native page reads, history, live saves and reopen passed');
+  }else if(process.env.RILLMARK_MAC_GRID_ONLY==='1'){
+    const {macGridScroll}=await import('./mac-grid-scroll.mjs');
+    await macGridScroll(exercise);
+    console.log(checks,'Mac grid wheel, arrows, edit, delete, history and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_TOKENS_ONLY==='1'){
+    const {macTokenScroll}=await import('./mac-token-scroll.mjs');
+    await macTokenScroll(exercise);
+    console.log(checks,'Mac repeated derivatives, literal backticks, emoji completion and late save passed');
   }else if(process.env.RILLMARK_MAC_INLINE_ONLY==='1'){
     const {macInlineScroll}=await import('./mac-inline-scroll.mjs');
     await macInlineScroll(exercise);
@@ -315,6 +441,10 @@ try{
     const {headingSave}=await import('./stream-heading.mjs');
     await headingSave(exercise);
     console.log(checks,'heading history, save, reopen and exact disk comparisons passed');
+  }else if(process.env.RILLMARK_MAC_TAGS_ONLY==='1'){
+    const {inlineSave}=await import('./stream-inline.mjs');
+    await inlineSave(exercise,true);
+    console.log(checks,'Mac cross-page tags, history, saved selections and disk comparisons passed');
   }else if(process.env.RILLMARK_INLINE_ONLY==='1'){
     const {inlineSave}=await import('./stream-inline.mjs');
     await inlineSave(exercise);

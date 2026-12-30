@@ -2,6 +2,14 @@
   color:var(--accent); cursor:pointer; border-radius:3px; text-decoration:none;
 }
 .footnote-ref:hover,.footnote-back:hover {text-decoration:underline}
+#paper .footnote-ref:has(.mac-note){cursor:text;text-decoration:none}
+#paper sup.mac-note {
+  font-size:.78em;vertical-align:.4em;line-height:0;
+  color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent);
+  padding:.1em .25em;margin:0 .08em;border-radius:.24em;
+}
+#paper sup.mac-note:hover{background:color-mix(in srgb,var(--accent) 13%,transparent)}
+#paper sup.mac-note .inline-mark{opacity:.75}
 .footnote-ref:focus-visible,.footnote-back:focus-visible,aside.footnote:focus {
   outline:2px solid var(--accent); outline-offset:3px;
 }
@@ -12,6 +20,16 @@ aside.footnote {
 aside.footnote > sup {font-weight:600; color:var(--ink)}
 aside.footnote > p:first-of-type {display:inline; margin-left:.45em}
 aside.footnote > p:last-child {margin-bottom:0}
+#paper aside.mac-definition {
+  border:0;padding:0;margin:0;font-size:.9em;line-height:1.75;color:var(--muted);
+}
+#paper aside.mac-definition > p:first-of-type{margin:0}
+#paper .mac-definition .mac-note-head {
+  color:color-mix(in srgb,var(--muted) 65%,transparent);
+  vertical-align:baseline;font-size:inherit;font-weight:400;white-space:pre-wrap
+}
+#paper .mac-note-key{color:var(--muted);font-weight:650}
+#paper .mac-definition .footnote-back{padding:0 .23em;min-height:0;text-decoration:underline;user-select:none}
 .footnote-back {display:inline-block; font-size:.85em; padding:0 .24em}
 #footnote-preview {
   position:fixed; z-index:90; pointer-events:none; max-width:min(340px,calc(100vw - 16px));

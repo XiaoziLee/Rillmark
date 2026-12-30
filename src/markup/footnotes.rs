@@ -1,7 +1,68 @@
 //! Number only actual GFM references, in reading order. Definitions can
 //! precede their references, so defer the definition header until the end.
 use super::{Block, escape};
-use std::{collections::HashMap, fmt::Write};
+use pulldown_cmark::{Event, Options, Parser};
+use std::ops::Range;
+use std::{
+    collections::{HashMap, VecDeque},
+    fmt::Write,
+};
+
+// Keep the GFM block parser in charge of continuation paragraphs. The
+// legacy parser recognizes references before their definitions exist,
+// but also changes the meaning of indented lines. Ask it only about
+// literal opening brackets at the exact same byte in the GFM stream.
+pub(crate) fn include_drafts<'a>(
+    text: &'a str,
+    options: Options,
+    mut events: impl Iterator<Item = (Event<'a>, Range<usize>)>,
+    enabled: bool,
+) -> impl Iterator<Item = (Event<'a>, Range<usize>)> {
+    let mut pending = None;
+    let mut buffered = VecDeque::new();
+    std::iter::from_fn(move || {
+        if let Some(original) = buffered.pop_front() {
+            return Some(original);
+        }
+        let (event, range) = events.next()?;
+        if enabled
+            && matches!(&event, Event::Text(value) if value.as_ref()=="[")
+            && text[range.start..].starts_with("[^")
+        {
+            let notes = pending.get_or_insert_with(|| {
+                Parser::new_ext(text, options | Options::ENABLE_OLD_FOOTNOTES)
+                    .into_offset_iter()
+                    .filter(|(e, _)| matches!(e, Event::FootnoteReference(_)))
+                    .peekable()
+            });
+            while notes.peek().is_some_and(|(_, r)| r.start < range.start) {
+                notes.next();
+            }
+            if let Some((_, token)) = notes.peek()
+                && token.start == range.start
+            {
+                let end = token.end;
+                // Require the whole closing bracket. A formatting span
+                // may cross the candidate in the GFM tree. Replay every
+                // event unchanged in that case, including the opener.
+                for (next, span) in events.by_ref() {
+                    let outside = span.start <= range.start || span.end > end;
+                    let closed =
+                        span.end == end && matches!(&next, Event::Text(s) if s.as_ref()=="]");
+                    buffered.push_back((next, span));
+                    if outside {
+                        break;
+                    }
+                    if closed {
+                        buffered.clear();
+                        return notes.next();
+                    }
+                }
+            }
+        }
+        Some((event, range))
+    })
+}
 
 // Literal comments in user Markdown are escaped by safe_html. Like equation
 // slots, this internal marker cannot be supplied by a document.

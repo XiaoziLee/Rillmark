@@ -1,6 +1,13 @@
 // Keep the anchor outside the projected DOM. A disappearing textarea is
 // allowed to relinquish its nodes, but not the user's Shift-click origin.
 const streamSelection=(()=>{
+  const mac=desktop&&window.__rillMac===true;
+  const formats=new Map([['bold','粗体'],['italic','斜体'],['code','行内代码'],['strike','删除线']]);
+  if(mac)formats.set('underline','下划线').set('mark','高亮')
+    .set('sup','上标').set('sub','下标').set('kbd','键盘按键');
+  const inputFormats=new Map([['formatBold','bold'],['formatItalic','italic'],['formatStrikeThrough','strike'],
+    ['formatUnderline','underline'],['formatSuperscript','sup'],['formatSubscript','sub']]);
+  const acceptsShortcut=id=>formats.has(id)&&(mac||id!=='strike');
   let chosen,remembered,painted,field,resetInput;
   const enabled=()=>state.large&&flow.store&&!switching&&!composing&&!pageBusy;
   function remember(){
@@ -42,8 +49,7 @@ const streamSelection=(()=>{
   }
   function handleCommand(action){
     if(!chosen)return false;
-    const label=action==='bold'?'粗体':action==='italic'?'斜体':action==='code'?'行内代码':
-      action==='strike'?'删除线':null;
+    const label=formats.get(action);
     if(!label)return rejectCommand();
     streamFormat({op:'streamFormat',action},'切换'+label);
     return true;
@@ -142,7 +148,8 @@ const streamSelection=(()=>{
     if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.defaultPrevented&&
        !shortcutTextInput(e)){
       const key=shortcutEditor.editorKey(e);
-      const action=e.shiftKey?(key==='x'?'strike':null):key==='b'?'bold':key==='i'?'italic':null;
+      const action=e.shiftKey?(key==='x'?'strike':mac&&e.metaKey&&key==='h'?'mark':null):
+        key==='b'?'bold':key==='i'?'italic':mac&&e.metaKey&&key==='u'?'underline':null;
       if(!action)return;
       e.preventDefault();
       if(!e.repeat&&!state.readOnly)handleCommand(action);
@@ -175,9 +182,8 @@ const streamSelection=(()=>{
     field.spellcheck=false;
     field.addEventListener('keydown',key);
     field.addEventListener('beforeinput',event=>{
-      const action=event.inputType==='formatBold'?'bold':event.inputType==='formatItalic'?'italic':
-        event.inputType==='formatStrikeThrough'?'strike':null;
-      if(!action||event.defaultPrevented||event.isComposing)return;
+      const action=inputFormats.get(event.inputType);
+      if(!formats.has(action)||event.defaultPrevented||event.isComposing)return;
       event.preventDefault();
       if(enabled()&&!state.readOnly)handleCommand(action);
     });
@@ -198,5 +204,5 @@ const streamSelection=(()=>{
     pageReset.push(clear);
     pageChanged.push(clear);
   });
-  return {remember,reveal,rejectCommand,handleCommand,clear,paint,point,select,restore,pending,resolved,get current(){return chosen}};
+  return {remember,reveal,rejectCommand,handleCommand,acceptsShortcut,clear,paint,point,select,restore,pending,resolved,get current(){return chosen}};
 })();

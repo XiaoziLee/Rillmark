@@ -246,9 +246,13 @@ function completeFence(text){
   }
   function refreshLines(){
     for(const row of blocks){
-      if(row.kind!=='code'||!row.node?.querySelector('.fence-tools'))continue;
-      const text=state.text.slice(row.start,row.end);
-      showLines(row.node,text,completeFence(text));
+      if(row.kind!=='code'||!row.node)continue;
+      if(row.literal)streamLiteral.syncWrap(row.node);
+      else{
+        if(!row.node.querySelector('.fence-tools'))continue;
+        const text=state.text.slice(row.start,row.end);
+        showLines(row.node,text,completeFence(text));
+      }
       if(row===active?.block&&active.field){
         active.macFence?.();
         resize(active.field);
@@ -315,11 +319,13 @@ function completeFence(text){
     bar.append(copy,lines,select,rename,settings);
     node.append(bar);
     showLines(node,text,info);
-    let form;
+    let form,route;
     function close(){
       form?.remove();form=null;
       select.hidden=rename.hidden=false;
-      select.focus({preventScroll:true});
+      const target=route&&active?.block===b&&active.field;
+      route=null;
+      (target||select).focus({preventScroll:true});
     }
     function commit(value){
       if(state.raw||state.readOnly||pageBusy||composing||!bar.isConnected||node!==b.node){
@@ -330,11 +336,12 @@ function completeFence(text){
       const {start,end}=b;
       const source=state.text.slice(start,end);
       if(completeFence(source)?.language!==language)return;
+      if(route&&value===language){close();return true}
       try{
         const edit=call({op:'fenceEdit',action:'language',text:source,value,
           start:field?field.selectionStart:0,end:field?field.selectionEnd:0});
         codePreferences.remember(value);
-        if(edit.text===source){close();return}
+        if(edit.text===source){close();return true}
         if(field){
           if(desktop&&window.__rillMac===true){
             const direction=field.selectionDirection;
@@ -342,7 +349,7 @@ function completeFence(text){
               [start+edit.start,start+edit.end,direction],()=>replaceActive(edit.text));
             draw(start+edit.start,start+edit.end,{still:true});
             active?.field?.setSelectionRange(edit.start,edit.end,direction);
-            return;
+            return true;
           }
           replaceActive(edit.text);
           draw(start+edit.start,start+edit.end,{still:true});
@@ -358,8 +365,12 @@ function completeFence(text){
       }
     }
     select.onchange=()=>commit(select.value);
-    rename.onclick=()=>{
-      if(state.readOnly||pageBusy||form)return;
+    rename.onclick=()=>editLanguage();
+    bar.editLanguage=editLanguage;
+    function editLanguage(navigate,fromBelow){
+      if(state.readOnly||pageBusy)return;
+      if(form)close();
+      route=navigate;
       select.hidden=rename.hidden=true;
       form=document.createElement('div');
       form.className='fence-custom';
@@ -376,14 +387,24 @@ function completeFence(text){
       form.onkeydown=e=>{
         e.stopPropagation();
         if(e.isComposing||e.keyCode===229)return;
+        if(route&&e.target===name&&!e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&
+           (e.key==='ArrowUp'||e.key==='ArrowDown')){
+          e.preventDefault();
+          const move=route;
+          if(commit(name.value.trim()))move(e.key==='ArrowUp');
+          return;
+        }
         if(e.key==='Enter'&&e.target===name){e.preventDefault();done.click()}
         if(e.key==='Escape'){e.preventDefault();close()}
       };
       form.onbeforeinput=e=>e.stopPropagation();
       form.append(name,done,cancel);
       bar.append(form);
-      name.focus({preventScroll:true});name.select();
-    };
+      name.focus({preventScroll:true});
+      if(fromBelow)name.setSelectionRange(0,0);
+      else name.select();
+      if(route)name.scrollIntoView({block:'nearest'});
+    }
   }
   hooks.mount.push((node,b)=>{
     if(b.kind==='code')toolbar(node,b,state.text.slice(b.start,b.end));

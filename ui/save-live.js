@@ -194,8 +194,9 @@ const livePageSave=(()=>{
       const position=!live.patches.length&&live.positions.find(p=>p.page===page&&p.from===job.start.page);
       const anchor=position&&{...position,text};
       pageHistory.restoreWide(job,live);
-      pageHistory.restoreHistory(live.history,false,job.spans?.undo,anchor);
-      if(!job.branched&&!live.patches.length)pageHistory.restoreHistory(live.redo,true,job.spans?.redo,anchor);
+      const back=pageHistory.restoreHistory(live.history,false,job.spans?.undo,anchor);
+      const ahead=!job.branched&&!live.patches.length?
+        pageHistory.restoreHistory(live.redo,true,job.spans?.redo,anchor):null;
       if(job.checkpoint||job.input){
         const prior=fileInfo.liveUndo&&(job.checkpoint||job.input?.requested)?pageHistory.pendingHistory().history:[];
         if(job.checkpoint)again=()=>repeat(live.checkpoint,prior);
@@ -206,7 +207,7 @@ const livePageSave=(()=>{
       }
       if(job.cell){
         draw();
-        pageHistory.rebase(live.patches,page,null,null,null,null,job.late);
+        const late=pageHistory.rebase(live.patches,page,null,null,null,null,job.late,back);
         if(job.input?.marked){
           lockPage(true);
           await new Promise(resolve=>job.input.settle(resolve));
@@ -214,6 +215,11 @@ const livePageSave=(()=>{
         }
         const found=a!=null&&await streamGridPath.saved({...job.cell,pendingInput:job.input},
           {from:job.start.page,page,offset:a-job.start.offset});
+        const restoreCells=live.patches.length?[late]:[back,ahead];
+        if(found&&restoreCells.some(Boolean)){
+          const cell=streamGridPath.capture();
+          for(const restore of restoreCells)restore?.(job.cell,cell);
+        }
         apply(found?a:null);
         return;
       }

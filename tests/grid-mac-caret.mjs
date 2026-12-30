@@ -35,7 +35,8 @@ await test(async(p,k,f,q)=>{
   await click(2,1,1,'**重点** 和 *重'.length,'em');await k.press('Escape');
   await click(3,0,'👩🏽‍💻'.length,'👩🏽‍💻'.length);await k.press('Escape');
   await q('td msup').click();
-  assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
+  assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd]),['$x^2$',1,4]);
+  await k.press('ArrowRight');assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
   await k.press('Escape');assert.equal(await read(),source);
   await p.evaluate(()=>paper.style.setProperty('--document-scale','1.3'));
   await click(1,1,2,2);

@@ -1,11 +1,63 @@
 //! Superscripts attached directly to a fixed closing parenthesis.
 //! The box for \left(...\right)^n is measured by fractions::delimiters.
-use super::{flat_script::Script, function_power, spacing::Spacing};
+use super::{flat_script::Script, function_power, spacing::Spacing, variable::Variable};
 use std::fmt::Write;
 
 pub(super) const CLOSE: &str = r#"<msup><mo stretchy="false">)</mo>"#;
 pub(super) const ARGUMENT: &str = r#"<mrow><mo stretchy="false">(</mo>"#;
-const OPEN: &str = r#"<mo stretchy="false">(</mo>"#;
+pub(super) const OPEN: &str = r#"<mo stretchy="false">(</mo>"#;
+
+// Both the function and the argument can overhang the advance reported
+// by the browser. Use the full 10pt advance before a fixed parenthesis,
+// including after a scripted function. Keep the original semantic mi.
+fn slanted(v: &Variable) -> bool {
+    v.upper > f32::from(v.lower) / 10000. + 0.0001
+}
+
+fn preceding(before: &str) -> Option<(&str, Variable)> {
+    let stem = before.strip_suffix("</mi>")?;
+    let (at, c) = stem.char_indices().next_back()?;
+    // The dedicated f correction also covers nested ApplyFunction rows.
+    if c == 'f' {
+        return None;
+    }
+    let left = stem[..at].strip_suffix("<mi>")?;
+    let (v, _) = Variable::read(&before[left.len()..])?;
+    slanted(&v).then_some((left, v))
+}
+
+pub(super) fn simple(before: &str, tag: &str, out: &mut String) -> Option<usize> {
+    const END: &str = r#"<mo stretchy="false">)</mo>"#;
+    let (arg, rest) = Variable::read(tag.strip_prefix(OPEN)?)?;
+    let tail = rest.strip_prefix(END)?;
+    let head = preceding(before);
+    if head.is_none() && !slanted(&arg) {
+        return None;
+    }
+    if let Some((left, v)) = head {
+        write!(
+            out,
+            r#"{left}<mpadded class="rm-call" width="{:.5}em">{v}</mpadded>"#,
+            v.upper
+        )
+        .unwrap();
+    } else {
+        out.push_str(before);
+    }
+    out.push_str(OPEN);
+    if slanted(&arg) {
+        write!(
+            out,
+            r#"<mpadded class="rm-argument" width="{:.5}em">{arg}</mpadded>"#,
+            arg.upper
+        )
+        .unwrap();
+    } else {
+        write!(out, "{arg}").unwrap();
+    }
+    out.push_str(END);
+    Some(tag.len() - tail.len())
+}
 
 // An ordinary variable before the parenthesis retains its italic
 // correction. For example F and g both need this space in F(g)^2.
@@ -79,6 +131,38 @@ pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+    #[test]
+    fn plain_function_arguments_include_both_italic_corrections() {
+        for text in ["$F(g)$", "$$F(g)$$"] {
+            let html = &render(text, true)[0].html;
+            assert!(
+                html.contains(r#"class="rm-call" width="0.78190em"><mi>F</mi>"#),
+                "{html}"
+            );
+            assert!(
+                html.contains(r#"class="rm-argument" width="0.51280em"><mi>g</mi>"#),
+                "{html}"
+            );
+        }
+        for text in [r"$f'''(y)$", r"$\sin(\nu)$", r"$F_i'(T)$"] {
+            let html = &render(text, true)[0].html;
+            assert_eq!(html.matches("rm-argument").count(), 1, "{html}");
+            assert!(!html.contains("rm-call"), "{html}");
+        }
+        for text in [
+            r"$f(y+1)$",
+            r"$x^{F(g)}$",
+            r"$f(\mathrm{g})$",
+            r"$f\left(y\right)$",
+            r"$\frac{f(y)}{x}$",
+        ] {
+            let html = &render(text, true)[0].html;
+            assert!(
+                !html.contains("rm-argument") && !html.contains("rm-call"),
+                "{html}"
+            );
+        }
+    }
     #[test]
     fn upright_log_name_keeps_its_kern_before_a_closing_power() {
         let html = &render(r"$\log(x)^2$", true)[0].html;

@@ -33,7 +33,8 @@ await test(async(p,k,f,q)=>{
   assert.ok(await q('.mac-grid-face msup').isVisible());
   const math=await q('.mac-grid-face msup').boundingBox();
   await p.mouse.click(math.x+math.width/2,math.y+math.height/2);
-  assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
+  assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd]),['$x^2$',1,4]);
+  await k.press('ArrowRight');assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart]),['$x^2$',4]);
   await k.insertText('+1');await k.press('Tab');
   assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart]),['$x^2+1$',7]);
   await k.press('Tab');

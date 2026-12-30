@@ -28,6 +28,23 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.check_editor(data)
 
+    def test_credentials_are_rejected_without_printing_the_value(self):
+        for codec in ("utf-8", "utf-16le"):
+            release.reject_local("demo", "disk-documentdiskActionfindResult".encode(codec))
+            for stub in ("sk-" + "x" * 23, "ghp_" + "x" * 36, "github_pat_" + "y" * 43,
+                         "AKIA" + "X" * 16, "-----BEGIN OPENSSH " + "PRIVATE KEY-----"):
+                data = b"\xff" + ("test=" + stub).encode(codec) + b"\xff"
+                with self.assertRaises(ValueError) as caught:
+                    release.reject_local("demo", data)
+                self.assertEqual(str(caught.exception), "Possible credential in demo")
+
+    def test_compressed_editor_is_checked_independently(self):
+        decoder = base64.b64encode(b"\0asm")
+        core = base64.b64encode(zlib.compress(b"\0asm\0sk-" + b"x" * 28))
+        page = b"readModule('" + decoder + b"');readModule('" + core + b"')"
+        with self.assertRaisesRegex(ValueError, "^Possible credential in WebAssembly$"):
+            release.check_editor(page)
+
     def test_only_allowlisted_regular_members_and_portable_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

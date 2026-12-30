@@ -28,12 +28,13 @@ paper.addEventListener('beforeinput',event=>{
   const backwards=event.inputType==='deleteContentBackward';
   if(!backwards&&event.inputType!=='deleteContentForward')return;
   const field=event.target;
-  if(field!==active?.field&&!field.matches('.grid-editor td input,.grid-editor th input'))return;
+  if(field!==active?.field&&!field.matches('.grid-editor :is(td,th) :is(input,textarea.mac-grid-lines)'))return;
   const caret=field.selectionStart;
   if(caret!==field.selectionEnd)return;
   if(deferWindowDeletion(field,backwards)){event.preventDefault();return}
   const range=graphemeAt(field.value,backwards?caret-1:caret);
   if(!range||range[1]-range[0]<2)return;
+  if(field===active?.field&&macBlocks.clearTitle(event,backwards))return;
   event.preventDefault();
   const remove=()=>{
     field.setRangeText('',range[0],range[1],'start');

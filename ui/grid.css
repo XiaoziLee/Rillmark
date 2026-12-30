@@ -69,7 +69,7 @@
   background: var(--paper);
 }
 .grid-editor .grid-scroll th { background: var(--tint); font-weight: 600; }
-.grid-editor .grid-scroll input {
+.grid-editor .grid-scroll :is(input,textarea.mac-grid-lines) {
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -81,7 +81,7 @@
   border-radius: 0;
   background: transparent;
 }
-.grid-editor .grid-scroll input:focus {
+.grid-editor .grid-scroll :is(input,textarea.mac-grid-lines):focus {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }

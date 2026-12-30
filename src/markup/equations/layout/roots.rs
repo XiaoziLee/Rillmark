@@ -51,23 +51,6 @@ fn script_token(rest: &str) -> Option<(char, &str)> {
     Some((c, start[1..].strip_prefix(close)?))
 }
 
-// A paired index such as x_{1,2} uses the 7pt text face for both digits
-// and punctuation. Never stretch commas in tuples or decimal literals.
-pub(super) fn paired_indices(tag: &str) -> bool {
-    let Some((letter, tail)) = tag.strip_prefix("<msub>").and_then(script_token) else {
-        return false;
-    };
-    if !letter.is_ascii_lowercase() {
-        return false;
-    }
-    tail.strip_prefix("<mrow>")
-        .and_then(script_token)
-        .filter(|(first, _)| first.is_ascii_digit())
-        .and_then(|(_, row)| row.strip_prefix(r#"<mo rspace="0">,</mo>"#))
-        .and_then(script_token)
-        .is_some_and(|(second, end)| second.is_ascii_digit() && end.starts_with("</mrow></msub>"))
-}
-
 // In a display fraction the square in b²−4ac uses cramped text style.
 // Correct a high base only when the rest of the radicand is one short
 // monomial. Descenders, additional scripts and nested roots can require
@@ -478,7 +461,13 @@ mod tests {
         ] {
             let html = &render(&format!("$${body}$$"), false)[0].html;
             assert!(html.contains("rm-cramped-root"), "{html}");
-            assert_eq!(html.contains("rm-index-pair"), body.contains("1,2"));
+            assert_eq!(html.contains("rm-flat-index"), body.contains("1,2"));
+            if body.contains("1,2") {
+                assert!(
+                    html.contains(r#"class="rm-flat-index" width="1.65623em""#),
+                    "{html}"
+                );
+            }
         }
         for text in [
             r"$\frac{\sqrt{b^2-4ac}}2$",
@@ -493,8 +482,11 @@ mod tests {
             r"$$\frac{\sqrt{b^2-4ac+1}}2$$",
         ] {
             let html = &render(text, true)[0].html;
-            assert!(
-                !html.contains("rm-cramped-root") && !html.contains("rm-index-pair"),
+            assert!(!html.contains("rm-cramped-root"), "{html}");
+            // These independent, full-size indices now use exact advances.
+            assert_eq!(
+                html.contains("rm-flat-index"),
+                text.starts_with("$$x_{"),
                 "{html}"
             );
         }

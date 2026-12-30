@@ -5,6 +5,7 @@ use pulldown_cmark::{Event, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::GraphemeCursor;
 
+mod equations;
 mod inline;
 mod viewport;
 pub(crate) use inline::format as format_selection;
@@ -18,6 +19,7 @@ pub struct Context {
     pub fence: String,
     pub fence_length: u64,
     pub continued: bool,
+    pub fence_prefix: String,
     pub block_kind: String,
     pub language: String,
 }
@@ -58,6 +60,30 @@ fn continuation<'a>(text: &'a str, meta: &Context) -> Option<Block<'a>> {
     if text.is_empty() {
         return None;
     }
+    let prefix = meta.fence_prefix.as_str();
+    let split = meta.continued
+        && !prefix.is_empty()
+        && prefix.len() <= 2048
+        && !prefix.contains(['\r', '\n']);
+    // The index describes the state before the incoming page, so a
+    // partial opener has not taken effect yet. Re-evaluate the first
+    // physical line from the live text, including unsaved replacements.
+    let incoming;
+    let meta = if split
+        && meta.fence.is_empty()
+        && let Some(row) = super::scan::opening(prefix, text)
+    {
+        incoming = Context {
+            fence: row.fence,
+            fence_length: row.fence_length,
+            language: row.language,
+            continued: true,
+            ..Context::default()
+        };
+        &incoming
+    } else {
+        meta
+    };
     let mut end = 0;
     if meta.fence.is_empty() {
         if meta.block_kind != "table" {
@@ -101,9 +127,18 @@ fn continuation<'a>(text: &'a str, meta: &Context) -> Option<Block<'a>> {
     for line in text.split_inclusive('\n') {
         let incomplete = end == 0 && meta.continued;
         end += line.len();
-        if incomplete {
+        if incomplete && (!split || meta.fence_prefix.is_empty()) {
             continue;
         }
+        // A closer may start in the previous page. Its suffix alone
+        // cannot prove either its indentation or its delimiter width.
+        let joined;
+        let line = if incomplete {
+            joined = [prefix, line].concat();
+            joined.as_str()
+        } else {
+            line
+        };
         let closes = if let Some(close) = delimiter {
             line.trim_ascii() == close
         } else {
@@ -124,8 +159,9 @@ fn continuation<'a>(text: &'a str, meta: &Context) -> Option<Block<'a>> {
 }
 
 pub(super) fn carried_fence_bytes(text: &str, meta: Option<&Context>) -> usize {
-    meta.filter(|m| !m.fence.is_empty())
+    meta.filter(|m| !m.fence.is_empty() || !m.fence_prefix.is_empty())
         .and_then(|m| continuation(text, m))
+        .filter(|b| matches!(b.kind, "code" | "math"))
         .map_or(0, |prior| prior.text.len())
 }
 
@@ -297,9 +333,16 @@ fn inline_boundary(text: &str, at: usize, units: usize) -> (usize, usize) {
         if span.start >= seam {
             break;
         }
-        if span.end <= seam
-            || span.start <= 1
-            || !matches!(
+        // A width adjustment turns Markdown into a restricted <img>.
+        // Preserve its complete attribute list just like a short ![]().
+        // Validate only the tag crossing this cut, never the other tags.
+        if span.end <= seam || span.start <= 1 {
+            continue;
+        }
+        let picture =
+            matches!(&event,Event::InlineHtml(tag) if markup::images::parse(tag).is_some());
+        if !picture
+            && !matches!(
                 event,
                 Event::Start(
                     Tag::Emphasis
@@ -368,7 +411,14 @@ pub fn window_ranges(
     limit: usize,
     meta: Option<&Context>,
 ) -> Ranges {
-    planned_ranges(text, first, last, limit, meta, false)
+    planned_ranges(text, first, last, limit, meta, View::Source)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    Source,
+    Viewport,
+    Typeset,
 }
 
 pub(crate) fn planned_ranges(
@@ -377,7 +427,7 @@ pub(crate) fn planned_ranges(
     last: bool,
     limit: usize,
     meta: Option<&Context>,
-    viewport: bool,
+    view: View,
 ) -> Ranges {
     let limit = limit.max(2);
     let prior = meta.and_then(|context| continuation(text, context));
@@ -417,11 +467,18 @@ pub(crate) fn planned_ranges(
         let block_start = length;
         let block_end = length + size;
         let mut rest = block.text;
+        let math = if view == View::Typeset && size > limit && block.kind == "paragraph" {
+            equations::spans(block.text)
+        } else {
+            Vec::new()
+        };
         while !rest.is_empty() {
+            let base = block.text.len() - rest.len();
             let (bytes, units) = if block_end - length <= limit {
                 (rest.len(), block_end - length)
             } else {
-                prefix(rest, limit, block.kind == "paragraph")
+                let cut = prefix(rest, limit, block.kind == "paragraph");
+                equations::protect(&math, base, rest, cut)
             };
             group_byte = byte;
             byte += bytes;
@@ -436,8 +493,8 @@ pub(crate) fn planned_ranges(
                 block_end: partial.then_some(block_end),
                 carried: carried && index == 0,
             };
-            if viewport && size > limit && group.kind == "paragraph" && units >= 2048 {
-                viewport::append(&mut ranges, group, &rest[..bytes]);
+            if view != View::Source && size > limit && group.kind == "paragraph" && units >= 2048 {
+                viewport::append(&mut ranges, group, &rest[..bytes], &math, base);
             } else {
                 ranges.push(group);
             }
@@ -630,6 +687,8 @@ mod tests {
             "\x60x < y\x60",
             "[正文](https://example.org/a/b)",
             "![插图](local.png)",
+            r#"<img src="./tide.png" width="40" alt="潮水🌕">"#,
+            r#"<IMG alt='潮汐 &amp; 日落' src='a.jpg' style='zoom:50%;' />"#,
             "$x^2+y$",
             "**外层 *内层* 后文**",
         ] {

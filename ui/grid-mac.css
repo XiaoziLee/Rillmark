@@ -1,18 +1,24 @@
 /* Keep the toolbar in the writing pane. Horizontal overflow is owned by
    .grid-scroll, so the actions remain available when editing far columns. */
 #paper .table.editing.mac-table-edit{overflow:visible;z-index:3}
+/* A floating formula or command list follows the table in the DOM.
+   Keep the same bottom margin as when the grid was the last child. */
+#paper .mac-table-edit>.grid-editor.mac-grid{margin-bottom:0}
 #paper .block.table.mac-ordinary-table:not(:first-child),
 #paper .flow-run>.block.table.mac-ordinary-table{margin-top:31px}
 body.mac-writing #paper .mac-ordinary-table th{background:var(--tint)}
 .grid-editor.mac-grid{container-type:inline-size}
 .grid-editor.mac-grid .grid-scroll :is(th,td){padding:6px 12px}
 .mac-grid .grid-scroll :where(tr:not([aria-selected]))>td:not(.grid-drop){background:transparent}
-.grid-editor.mac-grid .grid-scroll input{
+.grid-editor.mac-grid .grid-scroll :is(input,textarea.mac-grid-lines){
   position:absolute;inset:0;width:100%;height:100%;min-width:0;padding:6px 12px;
   opacity:0;caret-color:var(--accent);scroll-margin-top:28px
 }
-.grid-editor.mac-grid .grid-scroll input:focus{opacity:1;outline:none}
-.mac-grid input:focus+.mac-grid-face{visibility:hidden}
+.grid-editor.mac-grid .grid-scroll :is(input,textarea.mac-grid-lines):focus{opacity:1;outline:none}
+.mac-grid :is(input,textarea.mac-grid-lines):focus+.mac-grid-face{visibility:hidden}
+.grid-editor textarea.mac-grid-lines{overflow:auto;min-height:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mac-grid .mac-grid-lines+.mac-grid-face:not(:has(br)){white-space:pre-wrap}
+.mac-grid .mac-grid-lines:focus+.mac-grid-face{display:block;height:calc(var(--cell-lines) * 1lh);overflow:hidden}
 #paper .mac-ordinary-table :is(td,th,.mac-grid-face):empty::after{content:"\200b"}
 .mac-grid .grid-grip:not(:hover)::after{opacity:0}
 .mac-grid .grid-scroll :is(th,td):hover .grid-grip::after{opacity:.45}

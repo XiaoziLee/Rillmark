@@ -27,14 +27,6 @@ const macInlineTab=(()=>{
     }
     host.append(row);
   }
-  function references(text){
-    if(!text.includes('['))return;
-    if(state.large||state.dense)return referenceIndex.select(text);
-    if(state.text.length>180000||!state.text.includes(']:'))return;
-    const catalog=referenceDefinitions();
-    catalog.collect(state.text);
-    return catalog.select(text);
-  }
   function equations(field,text){
     if(!state.inline||text.length>32000)return [];
     if(field===active?.field&&canLocateInline(active.block.kind,text))return activeInlineRanges(field);
@@ -56,7 +48,7 @@ const macInlineTab=(()=>{
       const width=text[start-1]==='$'?1:2;
       if(start-width<at&&at<end+width)return [start-width,end+width];
     }
-    return call({op:'inlineTab',text,start:at,inline:state.inline,syntax:syntaxFeatures,references:references(text)});
+    return call({op:'inlineTab',text,start:at,inline:state.inline,syntax:syntaxFeatures,references:inlineReferences(text)});
   }
   function closer(text,at){
     if(!/^[)\]}"'）］｝】〕〉》」』〗〙〛”’»›]$/u.test(text[at]??''))return false;
@@ -69,7 +61,27 @@ const macInlineTab=(()=>{
   function move(e,field){
     if(!mac||e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey||
         e.isComposing||e.keyCode===229||e.defaultPrevented||composing||state.readOnly||
-        pageBusy||switching||!field||field!==e.target||field.selectionStart!==field.selectionEnd)return false;
+        pageBusy||switching||!field||field!==e.target)return false;
+    if(field.selectionStart!==field.selectionEnd){
+      const layout=field===active?.field&&active.inlineLayout;
+      if(options.formats&&layout?.source===field.value&&active.node.querySelector('.inline-sheet .mac-picture-source')){
+        const image=layout.runs.find(r=>r.image&&r.start<=field.selectionStart&&r.end>=field.selectionEnd);
+        if(image){
+          const at=e.shiftKey?image.start:image.end;
+          e.preventDefault();
+          field.setSelectionRange(at,at);
+          markCaret();styleField();showCaret();
+          return true;
+        }
+      }
+      const math=options.formats&&macGridLive?.selectedMath(field);
+      if(!math)return false;
+      const exit=e.shiftKey?math.start:math.end;
+      e.preventDefault();
+      field.setSelectionRange(exit,exit);
+      macGridLive.refresh();
+      return true;
+    }
     const at=field.selectionStart;
     const skip=options.closers&&!e.shiftKey&&closer(field.value,at);
     if(!skip&&(!options.formats||!at||at===field.value.length||!/[~*_^\x60$\[<!=\\]/.test(field.value)))return false;
@@ -90,13 +102,14 @@ const macInlineTab=(()=>{
   // Register after emoji completion and fence editing, before list indentation.
   hooks.key.push((e,key)=>{
     if(key!=='tab'||!mac||!active?.field||active.block.literal||active.block.rawLiteral||
-       !state.raw&&!['paragraph','heading','quote','list'].includes(active.block.kind))return false;
+       !state.raw&&!['paragraph','heading','quote','list'].includes(active.block.kind)&&
+       !active.node.querySelector('.inline-sheet .mac-picture-source'))return false;
     return move(e,active.field);
   });
   // The input value has already decoded escaped pipes. Use that coordinate
   // system throughout and leave the Markdown row and its padding untouched.
   function cell(e){
-    if(!e.target.matches('input[data-row][data-col]')||!move(e,e.target))return false;
+    if(!e.target.matches(':is(input,textarea.mac-grid-lines)[data-row][data-col]')||!move(e,e.target))return false;
     e.stopPropagation();
     return true;
   }

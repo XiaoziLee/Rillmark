@@ -63,29 +63,72 @@ pub(super) fn variable(c: char) -> Option<(f32, f32, f32)> {
 const THIN: &str = r#"<mo lspace="0.1667em">&ApplyFunction;</mo>"#;
 const TIGHT: &str = "<mo>&ApplyFunction;</mo>";
 
+// An operator written on its own has no ApplyFunction or argument row.
+// Leave explicit spacing and surrounding unrecognized terms untouched.
+fn ends_operator(tail: &str) -> bool {
+    tail.starts_with(THIN) || tail.starts_with(TIGHT) || tail == "</math>"
+}
+
 fn argument_size(tail: &str, out: &mut String) -> usize {
-    let mut used = 0;
-    if let Some((raw, w, h, d)) = tail.strip_prefix(THIN).and_then(argument) {
+    let Some(body) = tail.strip_prefix(THIN) else {
+        return 0;
+    };
+    // The application row puts this fraction one level deeper than a
+    // bare \sum followed by a fraction. Preserve the one existing 3mu gap.
+    if body.starts_with("<mfrac")
+        && let Some(n) = super::fractions::mark(THIN, body, true, out)
+    {
+        return THIN.len() + n;
+    }
+    if let Some((raw, w, h, d)) = argument(body) {
+        if raw == "<mi>f</mi>"
+            && body[raw.len()..]
+                .strip_prefix("</mrow>")
+                .is_some_and(|after| after.starts_with(super::function_close::OPEN))
+        {
+            return 0; // Use the same italic correction as an ordinary f(x).
+        }
         write!(
             out,
             r#"{THIN}<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em">{raw}</mpadded>"#
         )
         .unwrap();
-        used += THIN.len() + raw.len();
+        return THIN.len() + raw.len();
     }
-    used
+    0
 }
 
-// For log the descender of g pushes the lower index down by .19444em
-// plus cmsy7's sub_drop of .05em. If both scripts are present, use
-// TeX's larger sub2 and the usual four-rule clearance test.
-pub(super) fn log_indices(before: &str, tag: &str, out: &mut String) -> Option<usize> {
+// TeX Live 2026, amsmath in a 10pt article. A text-style operator
+// takes its limit on the right. Keep display and forced limits native.
+fn side_limit(name: &str) -> Option<(f32, f32, f32)> {
+    Some(match name {
+        "lim" => (1.388893, 0.694444, 0.),
+        "lim\u{2009}inf" => (2.772227, 0.694444, 0.),
+        "lim\u{2009}sup" => (3.061115, 0.694444, 0.194444),
+        "min" => (1.666672, 0.667859, 0.),
+        "max" => (1.861118, 0.430554, 0.),
+        "inf" => (1.216672, 0.694444, 0.),
+        "sup" => (1.505559, 0.430554, 0.194444),
+        _ => return None,
+    })
+}
+
+pub(super) fn indices(before: &str, tag: &str, out: &mut String) -> Option<usize> {
     let (head, name) = if let Some(head) = tag.strip_prefix("<msub>") {
         (head, "msub")
     } else {
         (tag.strip_prefix("<msubsup>")?, "msubsup")
     };
-    let head = head.strip_prefix("<mrow><mspace/><mi>log</mi></mrow>")?;
+    let (op, head) = head
+        .strip_prefix("<mrow><mspace/><mi>")?
+        .split_once("</mi></mrow>")?;
+    let (class, (base, h, d)) = if op == "log" {
+        ("rm-log-index", operator(op)?)
+    } else if name == "msub" {
+        ("rm-inline-limit", side_limit(op)?)
+    } else {
+        return None;
+    };
     let mut lower = Script::default();
     let mut upper = Script::default();
     let tail = lower.read(head)?;
@@ -94,12 +137,14 @@ pub(super) fn log_indices(before: &str, tag: &str, out: &mut String) -> Option<u
     } else {
         upper.read(tail)?.strip_prefix("</msubsup>")?
     };
-    if !tail.starts_with(THIN) && !tail.starts_with(TIGHT) {
+    if !ends_operator(tail) {
         return None;
     }
-    let (base, h, d) = operator("log")?;
+    // Short names like lim need only sub1. The descenders of log and
+    // sup require sub_drop plus the full depth of the operator. A tall
+    // lower script must also fit below 0.8 times the math x-height.
     let (rise, drop) = if name == "msub" {
-        (0., d + 0.05)
+        (0., (d + 0.05).max(super::indices::drop_for(&lower)))
     } else {
         super::pair::clearance(&lower, &upper, h - 0.24722)
     };
@@ -108,7 +153,7 @@ pub(super) fn log_indices(before: &str, tag: &str, out: &mut String) -> Option<u
     let depth = drop + lower.depth;
     let low = (0.247 - drop) / 0.7;
     out.push_str(before);
-    write!(out,r#"<mpadded class="rm-log-index" width="{w:.5}em" height="{height:.5}em" depth="{depth:.5}em"><{name}><mpadded width="{base:.5}em" height=".43055em" depth="0"><mrow><mspace/><mi>log</mi></mrow></mpadded><mpadded height=".25em" depth="0" voffset="{low:.5}em">{}</mpadded>"#,lower.body).unwrap();
+    write!(out,r#"<mpadded class="{class}" width="{w:.5}em" height="{height:.5}em" depth="{depth:.5}em"><{name}><mpadded width="{base:.5}em" height=".43055em" depth="0"><mrow><mspace/><mi>{op}</mi></mrow></mpadded><mpadded height=".25em" depth="0" voffset="{low:.5}em">{}</mpadded>"#,lower.body).unwrap();
     if name == "msubsup" {
         let lift = (rise - 0.363) / 0.7;
         write!(
@@ -129,7 +174,7 @@ pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
     let (base, h, depth) = operator(name)?;
     let mut power = Script::default();
     let tail = power.read(label)?.strip_prefix("</msup>")?;
-    if !tail.starts_with(THIN) && !tail.starts_with(TIGHT) {
+    if !ends_operator(tail) {
         return None;
     }
 
@@ -147,6 +192,81 @@ pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn text_limits_clear_descenders_without_an_extra_gap_after_the_arrow() {
+        let h = &render(r"$\lim_{n\to\infty}\frac1n$", true)[0].html;
+        assert_eq!(h.matches("&ApplyFunction;").count(), 1, "{h}");
+        assert!(
+            h.contains(r#"&ApplyFunction;</mo><mpadded class="rm-operator-frac"><mfrac>"#),
+            "{h}"
+        );
+        for (tex, width, height, depth) in [
+            (r"\lim_{x\to0}", 30.88203, 6.94444, 1.49998),
+            (r"\lim_{n\to-\infty}", 41.52676, 6.94444, 2.33333),
+            (r"\liminf_{n\to0}", 45.12398, 6.94444, 1.49998),
+            (r"\max_{i\in I}", 31.41757, 4.30554, 2.02971),
+            (r"\min_{i,j}", 26.08456, 6.67859, 2.86108),
+        ] {
+            let h = &render(&format!("${tex}$"), true)[0].html;
+            let shape = h
+                .split_once("rm-inline-limit")
+                .unwrap_or_else(|| panic!("{h}"))
+                .1;
+            for (key, want) in [("width", width), ("height", height), ("depth", depth)] {
+                let got = shape
+                    .split_once(&format!("{key}=\""))
+                    .unwrap()
+                    .1
+                    .split_once("em")
+                    .unwrap()
+                    .0
+                    .parse::<f32>()
+                    .unwrap();
+                assert!((10. * got - want).abs() < 0.002, "{tex} {key} {got} {h}");
+            }
+            assert!(!h.contains("&ApplyFunction;"), "{h}");
+        }
+        for tex in [
+            r"$$\lim_{x\to0} x$$",
+            r"$\lim\limits_{x\to0} x$",
+            r"$\lim_{x\,\to\,0}$",
+            r"$\lim_{i_\alpha}$",
+            r"$\lim_{x\to\aleph}$",
+            r"$\frac{\lim_{x\to0}x}{2}$",
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(!h.contains("rm-inline-limit"), "{tex} {h}");
+        }
+    }
+
+    #[test]
+    fn standalone_names_have_measured_scripts_and_no_phantom_argument() {
+        for (source, class, width) in [
+            (r"$\sin^\alpha$", "rm-function-power", "1.79766"),
+            (r"$\log_{\beta}$", "rm-log-index", "1.83108"),
+            (r"$\log_2^3$", "rm-log-index", "1.74028"),
+            (r"$\cos^2$", "rm-function-power", "1.78750"),
+        ] {
+            let h = &render(source, true)[0].html;
+            assert!(
+                h.contains(class) && h.contains(width) && !h.contains("&ApplyFunction;"),
+                "{source} {h}"
+            );
+        }
+        for src in [
+            r"$\sin^2+x$",
+            r"$\frac{\sin^2}{x}$",
+            r"$\sqrt{\log_2}$",
+            r"$$\cos^2$$",
+        ] {
+            let h = &render(src, true)[0].html;
+            assert!(
+                !h.contains("rm-function-power") && !h.contains("rm-log-index"),
+                "{src} {h}"
+            );
+        }
+    }
 
     #[test]
     fn logarithm_uses_its_descender_and_one_pair_of_mathematical_scripts() {
@@ -179,7 +299,7 @@ mod tests {
             r"$\log_{2^n}x$",
             r"$$\log_2^2 x$$",
             r"$\ln_2 x$",
-            r"$\log_{\beta}x$",
+            r"$\log_{\aleph}x$",
             r"$\sqrt{\log_2 x}$",
         ] {
             let html = &render(source, true)[0].html;
@@ -233,7 +353,7 @@ mod tests {
         for source in [
             r"$$\sin^2 x$$",
             r"$\displaystyle\cos^2 x$",
-            r"$\sin^{\alpha} x$",
+            r"$\sin^{\aleph} x$",
             r"$\sin^{i\,j}x$",
             r"$\sin^{2^x} x$",
             r"$\sqrt{\sin^2 x}$",

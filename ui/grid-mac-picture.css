@@ -1,0 +1,59 @@
+@media screen {
+  #paper .block.editing:has(>.mac-cell-picture){overflow:visible}
+  #paper .mac-cell-picture:not([hidden]){
+    display:grid;position:absolute;z-index:2;grid-template-columns:auto minmax(0,1fr);
+    grid-template-rows:auto auto;column-gap:8px;align-items:center;
+    box-sizing:border-box;width:max-content;min-width:min(162px,100%);max-width:min(350px,100%);
+    padding:8px 10px 8px 8px;background:#171819;border-radius:7px;
+    box-shadow:0 3px 12px #0003;color:#f8f9fa;font:13px/1.35 var(--text);
+    text-align:start;user-select:none;-webkit-user-select:none
+  }
+  #paper .mac-picture-thumb{
+    display:grid;place-items:center;grid-row:span 2;overflow:hidden;
+    width:54px;height:44px;border-radius:4px;background:#ffffff12
+  }
+  #paper .mac-picture-thumb img{max-width:100%;max-height:44px;object-fit:contain}
+  #paper .mac-picture-thumb .image-missing{font-size:0;color:#ddd;background:transparent;border:none}
+  #paper .mac-picture-thumb .image-missing::after{content:"未加载";font:11px var(--text)}
+  #paper .mac-cell-picture button{
+    display:block;min-width:0;background:none;padding:2px 5px;text-align:start;border-radius:4px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:inherit;
+    color:inherit;border:none;margin:0;cursor:text
+  }
+  #paper .mac-cell-picture .mac-picture-caption{font-weight:600}
+  #paper .mac-cell-picture .mac-picture-address{
+    color:#c0cbd2;font:12px/1.4 var(--mono);direction:ltr;white-space:normal;
+    overflow-wrap:anywhere;overflow:auto;max-height:4.6em;overscroll-behavior:contain
+  }
+  #paper .mac-cell-picture button:disabled{opacity:.82;cursor:default}
+  #paper .mac-cell-picture button.picked{background:#395380;color:#fff}
+  #paper .mac-cell-picture button:not(:disabled):hover{background:#36534e;color:#fff}
+  /* The inactive face still determines column width. The open source
+     occupies one line above the image, with its own horizontal scroll. */
+  #paper .grid-editor :is(td,th):has(>.mac-picture-inline){vertical-align:top}
+  #paper .grid-editor .mac-grid-face:has(~.mac-picture-inline){display:block;height:0;overflow:hidden}
+  #paper .mac-cell-viewport:has(~.mac-picture-inline){bottom:auto;height:calc(1lh + 12px)}
+  #paper .mac-cell-picture.mac-picture-inline{
+    display:grid;position:relative;z-index:1;contain:inline-size;
+    width:100%;min-width:0;max-width:none;grid-template-columns:minmax(0,auto) minmax(0,1fr);
+    grid-template-rows:auto auto;column-gap:6px;row-gap:5px;padding:0;
+    margin:calc(1lh + 4px) 0 0;background:none;box-shadow:none;border-radius:0;
+    font:inherit;line-height:inherit;color:var(--muted)
+  }
+  #paper .table-fragment .mac-cell-picture.mac-picture-inline{margin:0;padding:0 12px 6px}
+  #paper .mac-picture-inline .mac-picture-thumb{
+    display:block;grid-column:1/-1;grid-row:1;width:100%;height:auto;min-height:1lh;
+    border-radius:0;background:none;cursor:text;text-align:initial
+  }
+  #paper .mac-picture-inline .mac-picture-thumb img{
+    display:block;max-height:min(55vh,480px);margin-inline:auto
+  }
+  #paper .mac-picture-inline .mac-picture-thumb .image-missing{
+    display:block;text-align:center;background:var(--tint);line-height:1.7
+  }
+  #paper .mac-picture-inline .mac-picture-thumb .image-missing::after{color:var(--muted)}
+  #paper .mac-picture-inline button{color:inherit;font:12px/1.5 var(--text);padding:2px 5px}
+  #paper .mac-picture-inline .mac-picture-address{font-family:var(--mono);white-space:nowrap;overflow:hidden}
+  #paper .mac-picture-inline button.picked{color:var(--accent);background:var(--wash)}
+  #paper .mac-picture-inline button:not(:disabled):hover{color:var(--accent);background:var(--tint)}
+}

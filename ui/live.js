@@ -17,7 +17,7 @@ const paintLiveField=(()=>{
        s.includes('\n')||field.getAttribute('aria-controls')==='emoji-list'||
        field.selectionStart!==s.length||field.selectionEnd!==s.length||
        active?.field!==field||s.includes('![')||s.startsWith('$$'))return;
-    const alias=syntaxFeatures.emoji&&/:[a-z0-9_+-]{1,48}:/.test(s);
+    const alias=mayHaveEmoji(s);
     if(!alias&&!/[#*_~^=>$)`\]]/.test(s))return;
     const runs=call({op:'render',text:s,inline:state.inline});
     if(runs.length!==1||!['heading','paragraph'].includes(runs[0].kind))return;

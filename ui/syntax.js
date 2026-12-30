@@ -1,5 +1,9 @@
 // Options live in the renderer. Toggling them never rewrites a source token.
 const syntaxFeatures={};
+if(globalThis.__rillMac===true&&globalThis.ipc?.postMessage)syntaxFeatures.writingTitles=true;
+function hasSmartPunctuation(text){
+  return syntaxFeatures.smart&&/["']|--|\.\.\./.test(text);
+}
 function syntaxPanel(panel){
   const sync=syntaxSync(panel);
   const row=document.createElement('section');

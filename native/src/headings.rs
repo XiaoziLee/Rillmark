@@ -7,6 +7,8 @@ const MAX_TITLE: usize = 2048;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Scanner {
+    #[serde(default, rename = "writingTitles")]
+    writing_titles: bool,
     fence: Option<Fence>,
     partial: Option<Line>,
     #[serde(default)]
@@ -255,6 +257,11 @@ impl Scanner {
         {
             return;
         }
+        // Match the writing surface even if the underline arrives in
+        // another batch. Keep the title's own page and UTF-16 offset.
+        if self.writing_titles {
+            previous = None;
+        }
         let title = previous.get_or_insert_with(|| Line::new(page, offset));
         if !title.text.is_empty() {
             title.push(" ");
@@ -268,6 +275,32 @@ impl Scanner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writing_outline_carries_only_the_last_line_across_batches() {
+        let mut scanner: Scanner = serde_json::from_str(r#"{"writingTitles":true}"#).unwrap();
+        let mut rows = Vec::new();
+        scanner.feed(0, 0, "\u{feff}Early\r\nNext", false, &mut rows);
+        scanner.feed(1, 0, "🌙\r\n**晚", false, &mut rows);
+        let wire = serde_json::to_string(&scanner).unwrap();
+        let mut resumed: Scanner = serde_json::from_str(&wire).unwrap();
+        resumed.feed(2, 0, "霞**\r\n--", false, &mut rows);
+        resumed.feed(3, 0, "-\n\n### Day ###\n", true, &mut rows);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0],
+            Heading {
+                page: 1,
+                offset: 3,
+                level: 2,
+                source: "**晚霞**".into()
+            }
+        );
+        assert_eq!(rows[1].source, "Day");
+        let mut ordinary = Vec::new();
+        Scanner::default().feed(0, 0, "Early\nNext\n---", true, &mut ordinary);
+        assert_eq!(ordinary[0].source, "Early Next");
+    }
 
     #[test]
     fn incremental_titles_ignore_nested_examples_and_track_normalized_coordinates() {

@@ -95,7 +95,7 @@ hooks.start.push(() => {
       markCaret();
       // A table edit may have shortened the block since it was activated.
       // Resume at its stable start, using the original cell coordinates.
-      const cell = active?.node.querySelector('.grid-editor input:focus');
+      const cell = active?.node.querySelector('.grid-editor :is(input,textarea.mac-grid-lines):focus');
       const fragment=streamGridPath.capture();
       if(fragment)state.caret=flow.store.local(fragment.point);
       else if (active && !active.field) state.caret = active.start;

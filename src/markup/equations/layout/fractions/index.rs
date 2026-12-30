@@ -1,29 +1,33 @@
 //! Short 5pt lower and upper scripts on a 7pt variable in a text fraction.
 //! Keep mn groups intact and distinguish i+j, i-j and juxtaposed ij.
-use super::{atom, deep};
+use super::super::variable::UPRIGHT;
+use super::Glyph;
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
 pub(super) enum Label {
-    Single(u8),
-    Pair(u8, u8),
-    Offset(u8, char, u8),
+    Single(Glyph),
+    Pair(Glyph, Glyph),
+    Offset(Glyph, char, Glyph),
 }
 
 impl Label {
     pub(super) fn read(input: &str) -> Option<(Self, &str)> {
-        if let Some(row) = input.strip_prefix("<mrow>") {
-            let (first, row) = atom(row)?;
+        if !input.starts_with(UPRIGHT)
+            && let Some(row) = input.strip_prefix("<mrow>")
+        {
+            let (first, row) = Glyph::read(row)?;
             let (index, rest) =
                 if let Some(sign) = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
                     let sign_char = sign.chars().next()?;
                     if !matches!(sign_char, '+' | '−') {
                         return None;
                     }
-                    let (last, rest) = atom(sign[sign_char.len_utf8()..].strip_prefix("</mo>")?)?;
+                    let (last, rest) =
+                        Glyph::read(sign[sign_char.len_utf8()..].strip_prefix("</mo>")?)?;
                     (Self::Offset(first, sign_char, last), rest)
                 } else {
-                    let (last, rest) = atom(row)?;
+                    let (last, rest) = Glyph::read(row)?;
                     (Self::Pair(first, last), rest)
                 };
             return Some((index, rest.strip_prefix("</mrow>")?));
@@ -33,9 +37,12 @@ impl Label {
             && first.is_ascii_digit()
             && last.is_ascii_digit()
         {
-            return Some((Self::Pair(*first, *last), input[2..].strip_prefix("</mn>")?));
+            return Some((
+                Self::Pair(Glyph::latin(*first), Glyph::latin(*last)),
+                input[2..].strip_prefix("</mn>")?,
+            ));
         }
-        atom(input).map(|(c, rest)| (Self::Single(c), rest))
+        Glyph::read(input).map(|(c, rest)| (Self::Single(c), rest))
     }
 
     // \setbox0=\hbox{$\scriptscriptstyle i+1$}. No implicit binary
@@ -46,9 +53,9 @@ impl Label {
 
     pub(super) fn width(self) -> f32 {
         match self {
-            Self::Single(c) => deep(c).0,
-            Self::Pair(a, b) => deep(a).0 + deep(b).0,
-            Self::Offset(a, sign, b) => deep(a).0 + Self::sign_advance(sign) + deep(b).0,
+            Self::Single(c) => c.width,
+            Self::Pair(a, b) => a.width + b.width,
+            Self::Offset(a, sign, b) => a.width + Self::sign_advance(sign) + b.width,
         }
     }
 
@@ -57,9 +64,9 @@ impl Label {
     // as n+1 in the numerator and the depth of its denominator.
     pub(super) fn height(self) -> f32 {
         match self {
-            Self::Single(c) => deep(c).1,
-            Self::Pair(a, b) => deep(a).1.max(deep(b).1),
-            Self::Offset(a, _, b) => deep(a).1.max(deep(b).1).max(3.33336),
+            Self::Single(c) => c.height,
+            Self::Pair(a, b) => a.height.max(b.height),
+            Self::Offset(a, _, b) => a.height.max(b.height).max(3.33336),
         }
     }
 
@@ -79,36 +86,29 @@ impl Label {
     }
 
     pub(super) fn depth(self) -> f32 {
-        let descends = |letter| b"fgjpqyQ".contains(&letter);
         match self {
-            Self::Single(c) if descends(c) => 0.97221,
-            Self::Pair(a, b) | Self::Offset(a, _, b) if descends(a) || descends(b) => 0.97221,
-            Self::Offset(..) => 0.83336,
-            _ => 0.,
+            Self::Single(c) => c.depth,
+            Self::Pair(a, b) => a.depth.max(b.depth),
+            Self::Offset(a, _, b) => a.depth.max(b.depth).max(0.83336),
         }
     }
 
-    fn glyph(code: u8, out: &mut String) {
-        let tag = if code.is_ascii_digit() { "mn" } else { "mi" };
-        write!(out, "<{tag}>{}</{tag}>", char::from(code)).unwrap();
-    }
-
-    fn measured_glyph(code: u8, out: &mut String) {
-        write!(out, r#"<mpadded width="{:.5}em">"#, deep(code).0 / 5.).unwrap();
-        Self::glyph(code, out);
+    fn measured_glyph(glyph: Glyph, out: &mut String) {
+        write!(out, r#"<mpadded width="{:.5}em">"#, glyph.width / 5.).unwrap();
+        glyph.write(out);
         out.push_str("</mpadded>");
     }
 
     pub(super) fn write(self, out: &mut String) {
         match self {
-            Self::Single(c) => Self::glyph(c, out),
-            Self::Pair(a, b) if a.is_ascii_digit() && b.is_ascii_digit() => {
+            Self::Single(c) => c.write(out),
+            Self::Pair(a, b) if a.symbol.is_ascii_digit() && b.symbol.is_ascii_digit() => {
                 write!(
                     out,
                     r#"<mpadded width="{:.5}em"><mn>{}{}</mn></mpadded>"#,
                     self.width() / 5.,
-                    char::from(a),
-                    char::from(b)
+                    a.symbol,
+                    b.symbol
                 )
                 .unwrap();
             }

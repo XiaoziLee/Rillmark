@@ -38,6 +38,24 @@ await test(async page => {
   });
   assert.equal(malicious[0].code,'<img onerror=alert(1)>\n');
   assert.equal(malicious[0].language,'');
+  const opener='~~~javascript';
+  for(let at=1;at<=opener.length;at++){
+    const meta={fencePrefix:opener.slice(0,at),continued:true};
+    const source=opener.slice(at)+'\n'+literal.replace('\n~~~\n','\n~~\n')+'~~~\n# Back\n';
+    const runs=await render(source,meta);
+    const snippets=runs.filter(r=>r.kind==='code');
+    assert.ok(snippets.length>2&&snippets.every(r=>r.language==='language-javascript'));
+    assert.equal(snippets.map(r=>r.code).join(''),literal.replace('\n~~~\n','\n~~\n'));
+    assert.equal(runs.at(-1).heading,'Back');
+    assert.equal(await page.evaluate(({source,meta})=>{
+      const {ranges}=call({op:'streamRanges',text:source,first:false,last:true,limit:40,meta});
+      return ranges.filter(r=>r.carried).every(r=>{
+        const {literal,html}=streamContext(source,r,meta);
+        const node=document.createElement('section');node.innerHTML=html;
+        return !literal.codeOrigin&&literal.prefix+node.textContent+literal.suffix===source.slice(r.start,r.end);
+      });
+    },{source,meta}),true);
+  }
   for (const [head,end] of [['$$','$$'],['\\[','\\]']]) {
     const body = 'x^{2} + y\n\n# 仍在公式\n'.repeat(16);
     const runs = await render(body+end+'\n# 后文',{fence:head},40);

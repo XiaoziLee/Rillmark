@@ -1,0 +1,2 @@
+7cac000c36e9f8dff4f018693942f207de6ad49b02fa5c8ac19c81b60e6cd59f  Rillmark-0.33.24-macOS-arm64.zip
+4426ea6d2c01cf84fa401d974aedcc20824aa61c3ab3c1c32c0350529ccd4d77  Rillmark-0.33.24-macOS-x86_64.zip

@@ -7,7 +7,7 @@ const macSaveInput=(()=>{
   function begin(cell,remote){
     const original=cell||remote?document.activeElement:active?.field;
     if(window.__rillMac!==true||state.readOnly||!original||original!==document.activeElement||
-       !original.matches(cell?'.grid-editor input':'textarea')||original.readOnly||original.disabled)return;
+       !original.matches(cell?'.grid-editor :is(input,textarea.mac-grid-lines)':'textarea')||original.readOnly||original.disabled)return;
     // The selection control contains a sentinel, never the selected source.
     // Start with an empty replacement. An unconfirmed IME cancellation must
     // not be interpreted as a request to delete a multi-page selection.
@@ -17,7 +17,7 @@ const macSaveInput=(()=>{
     const direction=original.selectionDirection,at=remote?0:active.start+start;
     const literal=remote||state.raw||['code','metadata'].includes(active.block.kind);
     let deleteSelection=false;
-    const f=document.createElement(cell?'input':'textarea');
+    const f=document.createElement(original.localName);
     f.autocomplete='off';
     f.id='mac-save-input';f.spellcheck=false;f.autocapitalize='off';
     f.setAttribute('aria-label','保存期间继续编辑');
@@ -186,7 +186,7 @@ const macSaveInput=(()=>{
         // Always pass decoded values back through the normal Rust cell
         // writer. Markdown escapes, padding and adjacent pipes belong to it.
         const target=document.activeElement,restored=pos!=null&&!pageBusy&&!state.readOnly&&
-          !switching&&active?.node.contains(target)&&target.matches('.grid-editor input')&&
+          !switching&&active?.node.contains(target)&&target.matches('.grid-editor :is(input,textarea.mac-grid-lines)')&&
           target.value===value&&Number(target.dataset.col)===cell.col&&
           (cell.wholeRow==null?active.fragmentCell?.input===target:Number(target.dataset.row)===cell.wholeRow);
         if(restored&&changed){

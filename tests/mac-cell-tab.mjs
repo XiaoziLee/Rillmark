@@ -34,7 +34,9 @@ await test(async(p,k,f,q)=>{
     await k.press('Shift+Tab');await check('左|🌙**亮**',4);
     await focus.evaluate(el=>el.setSelectionRange(7,7));
     await k.press('Tab');await check('左|🌙**亮**',9);
-    await k.press('Tab');await check('$y_1$',5);
+    await k.press('Tab');
+    assert.deepEqual(await focus.evaluate(el=>[el.value,el.selectionStart,el.selectionEnd]),['$y_1$',0,5]);
+    await k.press('ArrowRight');await check('$y_1$',5);
     await k.press('ArrowLeft');await k.press('Tab');await check('$y_1$',5);
     await k.insertText('图');
     const exact=()=>p.evaluate(async expected=>{

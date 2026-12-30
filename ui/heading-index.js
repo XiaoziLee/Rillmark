@@ -8,7 +8,8 @@ const headingIndex = (() => {
 
   function create(filter = '') {
     return {
-      rows: [], count:sectionNumbers.counter(), units: 0, next: 0, filter, scanner: undefined,
+      rows: [], count:sectionNumbers.counter(), units: 0, next: 0, filter,
+      scanner:syntaxFeatures.writingTitles?{writingTitles:true}:undefined,
       total: state.large ? Math.ceil(fileInfo.size / PAGE) : state.text.length,
       snapshot: state.large ? null : state.text,
       limited: false, done: false, running: false, error: ''

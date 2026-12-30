@@ -36,7 +36,9 @@ await test(async(p,key,field,q)=>{
   assert.ok(await layer.isHidden());
   await field.dispatchEvent('compositionend');
   assert.ok(await layer.isVisible());
-  await q('.fence-lines').click();assert.equal(await layer.count(),0);
+  await q('.fence-lines').click();assert.ok(await layer.isVisible());
+  assert.equal(await layer.locator('.syntax-keyword').count(),2);
+  assert.equal(await q('.fence-gutter').innerText().then(s=>s.trim()),'1\n2');
   await q('.fence-lines').click();assert.ok(await layer.isVisible());
   await field.evaluate(el=>el.setSelectionRange(1,2));
   await layer.waitFor({state:'detached'});

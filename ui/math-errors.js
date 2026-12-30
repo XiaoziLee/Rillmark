@@ -22,7 +22,7 @@ function texIssue(root){
     'already defined':'命令已定义',
     'unsupported math symbol':'暂不支持该符号'
   }[node.dataset.texReason]??'请检查此处的公式';
-  return {start,end,reason,tex:node.textContent};
+  return {start,end,reason,tex:node.textContent,code:node.dataset.texReason};
 }
 function displayIssue(field){
   if(field.value.length>32000)return;
@@ -33,7 +33,55 @@ function displayIssue(field){
   view.innerHTML=block.html;
   return texIssue(view.content);
 }
+function waitForMacCommand(preview,field,cache){
+  const label=document.createElement(cache.readFailed?'button':'span');
+  if(cache.readFailed){
+    label.type='button';
+    label.className='tex-retry';
+    label.textContent='前文公式未读完，点按重试';
+    label.onmousedown=e=>e.preventDefault();
+    label.onclick=e=>{
+      e.stopPropagation();
+      if(!label.isConnected||(field!==active?.field&&!macGridHistory.owns(field))||
+         !liveMathWindow(cache)||composing||pageBusy||switching)return;
+      cache.readFailed=false;
+      waitForMacCommand(preview,field,cache);
+      scheduleMathScan(cache,mathIndex(cache.store));
+    };
+  }else{
+    label.className='tex-wait';
+    label.setAttribute('aria-busy','true');
+    label.textContent='正在读取前文公式…';
+  }
+  preview.replaceChildren(label);
+}
+// A partially typed control word can invalidate the entire MathML tree.
+// Retry only this short inline expression in isolation, with one inert text
+// atom at the parser's precise location. Never serialize a repaired version.
+function macDraftMath(body,from,to){
+  const marker='RillmarkUnknownTeX';
+  const token=body.slice(from,to);
+  if(body.length>2048||!/^\\[A-Za-z]{1,64}$/.test(token)||body.includes(marker)||
+     /[$\n]|\\(?:newcommand|renewcommand|providecommand|def|label|tag|ref|eqref|href|url)\b/.test(body))return;
+  const value='$'+body.slice(0,from)+'\\text{'+marker+'}'+body.slice(to)+'$';
+  const [group]=call({op:'mathRuns',inline:true,tags:'none',math:{runs:[value],locate:true}});
+  const rows=readInlineRanges(value,{group,base:0});
+  if(rows.length!==1||rows[0].start!==1||rows[0].end!==value.length-1||!rows[0].html)return;
+  const view=document.createElement('template');
+  view.innerHTML=rows[0].html;
+  const math=view.content.querySelector('math');
+  if(!math||math.querySelector('[id],[href],[data-equation]'))return;
+  const matches=Array.from(math.querySelectorAll('mtext')).filter(el=>el.textContent===marker);
+  if(matches.length!==1||math.textContent.split(marker).length!==2)return;
+  matches[0].textContent=token;
+  matches[0].classList.add('mac-tex-unknown');
+  return math;
+}
 function showTexIssue(preview,field,range,issue){
+  if(issue?.code==='unknown command'){
+    const cache=earlierMacMath();
+    if(cache)return waitForMacCommand(preview,field,cache);
+  }
   const source=field.value;
   const body=source.slice(range.start,range.end);
   preview.textContent='请检查公式，源码已保留';
@@ -51,10 +99,19 @@ function showTexIssue(preview,field,range,issue){
   label.textContent='第 '+before.length+' 行第 '+column+' 列 · '+issue.reason+
     (token&&token.length<40&&!token.includes('\n')?' '+token:'');
   label.title='在公式源码中定位';
+  if(macInlineFloat&&issue.code==='unknown command'&&preview.classList.contains('inline-preview')){
+    if(!('draft' in range))range.draft=macDraftMath(body,from,to);
+    if(range.draft){
+      label.title=label.textContent+' · '+label.title;
+      label.setAttribute('aria-label',label.title);
+      label.classList.add('mac-tex-draft');
+      label.replaceChildren(range.draft.cloneNode(true));
+    }
+  }
   label.onmousedown=e=>e.preventDefault();
   label.onclick=e=>{
     e.stopPropagation();
-    if(active?.field!==field||!label.isConnected||field.value!==source||state.raw||state.readOnly||
+    if((active?.field!==field&&!macGridHistory.owns(field))||!label.isConnected||field.value!==source||state.raw||state.readOnly||
        composing||switching||pageBusy)return;
     field.focus({preventScroll:true});
     field.setSelectionRange(range.start+from,range.start+to);

@@ -41,6 +41,17 @@ const streamTable=(()=>{
     },{passive:true});
   }
   hooks.mount.push(mount);
+  function shiftOrigin(block,start){
+    block.gridPart.blockStart=start;
+    if(block.gridPart.blockPage!=null)return;
+    const key=block.node?.querySelector(':scope>.table')?.streamOrigin;
+    if(!key)return;
+    // The scroll listener holds this same key. Keep a horizontal pan
+    // associated with the shifted table when its next fragment mounts.
+    const store=flow.store,saved=last.get(store),point=store.point(start);
+    if(same(saved,key))Object.assign(saved,point);
+    Object.assign(key,point);
+  }
   // Source rows do not include synthetic headings or literal half rows.
   // All offsets into the projection are relative to the owning fragment.
   function rows(b){
@@ -75,17 +86,28 @@ const streamTable=(()=>{
     const node=hit.offsetNode??hit.startContainer;
     return sourceOffset({start,end,node:cell},node,hit.offset??hit.startOffset)??end;
   }
-  function open(b,cell){
+  function open(b,cell,{direction=0,event,select=false}={}){
     if(composing||pageBusy||state.readOnly||switching||!cell.isConnected||cell.contains(document.activeElement))return;
     const line=lineAt(b,cell);
     if(!line)return notify('重复表头仅供对照，请在原表头修改');
     try{
       const part=call({op:'grid',action:'fragmentCell',text:line.text,col:line.col});
       const at=line.start+part.start;
-      draw(at,at,{still:true,fragmentRow:line.start,col:line.col});
+      const mac=desktop&&window.__rillMac===true;
+      let selection=select?[0,part.value.length]:direction>0?[0,0]:undefined,anchor;
+      if(mac&&event&&event.button===0&&!event.shiftKey&&!event.metaKey&&!event.altKey&&!event.ctrlKey){
+        const point=macGridPoint(event,cell,b);
+        selection=point&&macGridPick(point,part.value)||selection;
+        anchor={top:cell.getBoundingClientRect().top,scrollLeft:cell.closest('.table').scrollLeft};
+      }
+      if(!(mac&&active?.block===b&&active.fragmentCell?.move(cell,part,selection)))
+        draw(at,at,{still:true,fragmentRow:line.start,col:line.col,selection});
+      const input=active?.fragmentCell?.input;
+      if(anchor&&input===document.activeElement)macGridAnchor(input,input.closest('.table'),anchor);
     }catch(error){
       // A ragged row may have generated empty cells. Never write them
       // into the original Markdown without an explicit source edit.
+      if(direction||select)return notify(error.message);
       draw(line.start,line.end,{keepRange:true});
       notify(error.message);
     }
@@ -94,8 +116,11 @@ const streamTable=(()=>{
     if(!b.gridPart||opt.keepRange||opt.fragmentRow==null&&!opt.macEdge)return false;
     const lines=rows(b),last=opt.macEdge==='last',first=opt.macEdge==='first';
     const row=last?lines.length-1:first?0:lines.findIndex(r=>r&&r.start+b.start===opt.fragmentRow);
-    // Repeated headers and truncated rows have no editable address here.
-    if(!lines[row]||last&&lines[row].end!==text.length||first&&lines[row].start!==0)return false;
+    // A split table owns its last line break. It terminates the physical
+    // row only at the verified document end, never at a window boundary.
+    const terminal=last&&b.end===state.text.length&&flow.store.pieces.at(-1).page===flow.store.total-1&&
+      b.gridPart.rowsEnd===text.length&&text.endsWith('\n');
+    if(!lines[row]||last&&lines[row].end!==text.length-Number(terminal)||first&&lines[row].start!==0)return false;
     const {start,end}=lines[row],col=last?streamColumns(b.gridPart.header)-1:first?0:opt.col;
     const source=text.slice(start,end);
     let data;
@@ -109,31 +134,72 @@ const streamTable=(()=>{
     }
     const scroll=table.parentElement;
     scroll.classList.add('grid-editor');
-    const input=document.createElement('input');
-    input.type='text';
+    editCell({node,b,text,table,lines,bind:bindStreamGridDrag(table)},cell,data,opt.selection??(first?[0,0]:null));
+    return true;
+  });
+  function editCell(context,cell,data,selection){
+    const {node,b,text,table,lines,bind}=context;
+    const row=cell.parentElement.rowIndex,col=cell.cellIndex;
+    const {start,end}=lines[row],source=text.slice(start,end);
+    const reading=[...cell.childNodes],grip=cell.querySelector(':scope>.grid-grip');
+    const mac=desktop&&window.__rillMac===true;
+    const input=mac?macGridLines.create(data.value):document.createElement('input');
+    if(!mac)input.value=data.value;
+    const fresh=()=>mac?macGridLines.fresh(input,data.value):input.value===data.value;
+    function refresh(){
+      if(mac)macGridLines.update(input,data.value);
+      else input.value=data.value;
+    }
     input.autocomplete='off';
     input.spellcheck=false;
     input.dataset.row=row;
     input.dataset.col=col;
     input.setAttribute('aria-label',(row===0?'表头':'表格片段第 '+row+' 行')+'，第 '+(col+1)+' 列');
-    input.value=data.value;
     cell.replaceChildren(input);
-    active.fragmentCell={input,command,capture:()=>({
-      point:flow.store.point(b.start+start),source:data.source,col,value:data.value,
+    if(grip)cell.append(grip);
+    active.fragmentCell={input,command,move,capture:()=>({
+      point:flow.store.point(b.start+start),source:data.source,col,
+      value:mac?macGridLines.previous(input,data.value):data.value,
       selection:[input.selectionStart,input.selectionEnd,input.selectionDirection]
     })};
-    function commit(value,typing,command=false){
+    if(mac)active.cellEdit=(target,edit)=>{
+      if(target!==input||input!==active?.fragmentCell?.input||!input.isConnected||!fresh()||
+         state.text.slice(b.start,b.end)!==text.slice(0,start)+data.source+text.slice(end))return false;
+      macGridHistory.remember(input);
+      commit(edit.raw,false,false,edit);
+      if(input.localName==='input'&&edit.value!==edit.raw){
+        const pos=b.start+start;
+        draw(pos+data.start,pos+data.start,{still:true,fragmentRow:pos,col,selection:edit.selection});
+      }else{
+        refresh();
+        input.setSelectionRange(...edit.selection);
+      }
+      return true;
+    };
+    function move(next,part,range){
+      // Restore the actual reader nodes, including formulas. A changed
+      // row needs a new projection first. Give each visit a fresh input
+      // so a late paste or window read cannot target another equal cell.
+      if(next===cell||next.closest('table')!==table||!input.isConnected||!fresh()||
+         data.source!==source||state.text.slice(b.start,b.end)!==text||flow.reading||
+         streamSelection.current||streamGridSelection.current)return false;
+      cell.replaceChildren(...reading);
+      editCell(context,next,part,range);
+      active.fragmentCell.input.scrollIntoView({block:'nearest',inline:'nearest'});
+      return true;
+    }
+    function commit(value,typing,command=false,edit){
       // Always start with the unmodified physical line. Returning to the
       // original value restores its precise padding and escapes.
       const next=call({op:'grid',action:'setFragmentCell',text:source,col,value});
-      if(command){
+      if(command||edit){
         if(next.source.length>4096)throw Error('插入后表格行超过 4096 个字符，请使用更短的内容或图片地址');
         if(!streamCellPaste.fits(data.source,next.source))throw Error('插入后文稿将超过 2 MiB');
       }
       const delta=next.source.length-data.source.length;
-      const write=()=>replaceActive(text.slice(0,start)+next.source+text.slice(end),typing);
+      const write=run=>replaceActive(text.slice(0,start)+next.source+text.slice(end),mac?run:typing);
       if(command)write();
-      else macGridHistory.record(input,b.start+start,data.source,0,data.value,write);
+      else macGridHistory.record(input,b.start+start,data.source,0,data.value,write,edit);
       if(!row)b.gridPart.rowsAt+=delta;
       b.gridPart.rowsEnd+=delta;
       data=next;
@@ -141,30 +207,36 @@ const streamTable=(()=>{
     }
     function command(action,value=''){
       if(composing||pageBusy||state.readOnly||switching)return false;
-      if(active?.fragmentCell?.input!==input||!input.isConnected||input.value!==data.value||
+      if(active?.fragmentCell?.input!==input||!input.isConnected||!fresh()||
          state.text.slice(b.start,b.end)!==text.slice(0,start)+data.source+text.slice(end)){
         notify('表格位置或原文已变化，请重新选择单元格');return false;
       }
       try{
         if(value.length>4096)throw Error('插入后表格行超过 4096 个字符，请使用图片地址');
-        const edit=call({op:'edit',action,text:data.value,start:input.selectionStart,end:input.selectionEnd,value});
+        const source=pos=>mac?macGridLines.source(input,pos):pos;
+        const edit=call({op:'edit',action,text:data.value,start:source(input.selectionStart),end:source(input.selectionEnd),value});
         commit(edit.text,false,true);
-        input.value=data.value;
+        refresh();
         input.focus({preventScroll:true});
-        input.setSelectionRange(edit.start,edit.end);
+        const field=pos=>mac?macGridLines.field(input,pos):pos;
+        input.setSelectionRange(field(edit.start),field(edit.end));
         return true;
       }catch(error){notify(error.message);return false}
     }
     function sync(event){
-      if(composing||event.isComposing||!node.isConnected||active?.node!==node||input.value===data.value)return;
-      if(pageBusy||state.readOnly||switching){input.value=data.value;return}
-      try{commit(input.value,event.type==='input')}
-      catch(error){input.value=data.value;notify(error.message)}
+      if(composing||event.isComposing||!input.isConnected||active?.fragmentCell?.input!==input||fresh())return;
+      if(pageBusy||state.readOnly||switching)return refresh();
+      try{
+        if(mac)macGridFormat.complete(input);
+        commit(mac?macGridLines.change(input):input.value,event.type==='input');
+      }
+      catch(error){refresh();notify(error.message);return}
+      if(mac)refresh();
     }
     input.addEventListener('compositionend',sync);
     input.addEventListener('input',sync);
     streamCellPaste.bind(input);
-    bindStreamGridDrag(table,input);
+    bind(input);
     function rawRow(){
       const from=b.start+start;
       draw(from,from+data.source.length,{keepRange:true});
@@ -190,26 +262,66 @@ const streamTable=(()=>{
         if(!e.repeat)streamGridRows.move(input,key==='arrowup'?-1:1);
         return;
       }
+      const arrow=mac&&key.startsWith('arrow')&&
+        macGridArrow(e,row,col,table.rows[0].cells.length);
+      const select=mac&&!mod&&!e.altKey&&(key==='tab'||key==='enter');
+      if(arrow||select){
+        if(select&&!macGridCanMove(e))return;
+        if(input!==active?.fragmentCell?.input||streamGridSelection.current||
+           !fresh()||state.text.slice(b.start,b.end)!==text.slice(0,start)+data.source+text.slice(end))return;
+      }
+      if(arrow){
+        const {direction,vertical}=arrow;
+        // A typed edit may already have changed the final row's length.
+        // Leave an outward key at a known document edge in the input.
+        if(!vertical&&(arrow.row<0||arrow.row===lines.length&&b.end===state.text.length&&
+           flow.store.pieces.at(-1).page===flow.store.total-1&&b.gridPart.rowsEnd===b.end-b.start))return;
+        e.preventDefault();e.stopPropagation();
+        const next=table.rows[arrow.row]?.cells[arrow.col];
+        if(next&&lineAt(b,next))return open(b,next,{direction});
+        if(vertical){
+          const line=lineAt(b,cell);
+          if(line&&macGridBoundary(direction<0,input,line))return;
+        }
+        // The first visual row may be a repeated heading. Navigate
+        // from the real source row, without the Tab append behavior.
+        return streamGridPath.step(input,direction,arrow.col,{selection:direction>0?[0,0]:undefined,quiet:!vertical});
+      }
       if(!['tab','enter','escape'].includes(key)||mod||e.altKey)return;
       if(key==='tab'&&macInlineTab.cell(e))return;
       if(key==='escape'){
         e.preventDefault();e.stopPropagation();
         draw();return;
       }
+      if(select&&key==='enter'&&e.shiftKey){
+        e.preventDefault();e.stopPropagation();
+        const edit=macGridLines.insert(input);
+        macGridHistory.remember(input);
+        try{commit(edit.raw,false,false,edit)}
+        catch(error){notify(error.message);return}
+        const pos=b.start+start;
+        draw(pos+data.start,pos+data.start,{still:true,fragmentRow:pos,col,selection:edit.selection});
+        return;
+      }
       const width=table.rows[0].cells.length;
       const index=row*width+col+(key==='enter'?width:1)*(e.shiftKey?-1:1);
       e.preventDefault();e.stopPropagation();
       const target=(index%width+width)%width;
       const next=table.rows[Math.floor(index/width)]?.cells[target];
-      if(next&&lineAt(b,next))return open(b,next);
-      streamGridPath.step(input,e.shiftKey?-1:1,target,!e.repeat&&!e.shiftKey);
+      if(next&&lineAt(b,next))return open(b,next,{select});
+      if(select&&key==='enter'){
+        const line=lineAt(b,cell);
+        if(line&&macGridBoundary(false,input,line))return;
+        // A window edge alone does not justify creating a row. Look for
+        // the physical successor, with the current input kept alive.
+        return streamGridPath.step(input,1,col,{select});
+      }
+      streamGridPath.step(input,e.shiftKey?-1:1,target,{extend:!e.repeat&&!e.shiftKey,select});
     };
     input.focus({preventScroll:true});
-    if(opt.selection)input.setSelectionRange(...opt.selection);
-    else if(first)input.setSelectionRange(0,0);
+    if(selection)input.setSelectionRange(...selection);
     else input.setSelectionRange(input.value.length,input.value.length);
-    state.caret=b.start+start+(first?data.start:data.end);
-    return true;
-  });
-  return {open,point,rows,lineAt};
+    state.caret=b.start+start+(selection?.[1]===0?data.start:data.end);
+  }
+  return {open,point,rows,lineAt,shiftOrigin};
 })();

@@ -16,9 +16,9 @@ const source='\ufeff'+Array.from({length:1100},(_,i)=>{
 export function wheelTargets(p){
   const windows=new Set(),targets=[];
   let steps=0;
-  const pick=async(direction,limit,selector,prefix,hit)=>{
+  const pick=async(direction,limit,selector,prefix,hit,maxSteps=320)=>{
     await p.locator('#scroll').hover();
-    for(let j=0;j<320;j++){
+    for(let j=0;j<maxSteps;j++){
       await p.mouse.wheel(0,direction*620);steps++;
       const {first,candidate}=await p.evaluate(async({direction,limit,selector,prefix,hit})=>{
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -37,15 +37,25 @@ export function wheelTargets(p){
         return {first};
       },{direction,limit,selector,prefix,hit});
       windows.add(first);
+      if(process.env.RILLMARK_SCROLL_TRACE&&!(j%60))console.log('wheel',prefix,j,first,await p.evaluate(({prefix,selector})=>{
+        const top=scrollPane.getBoundingClientRect().top;
+        const row=[...paper.querySelectorAll('.flow-run '+selector)].find(el=>
+          el.textContent.startsWith(prefix)&&el.getBoundingClientRect().bottom>=top);
+        return [row?parseInt(row.textContent.slice(prefix.length),10):null,Math.round(scrollPane.scrollTop),flow.reading];
+      },{prefix,selector}));
       if(!candidate)continue;
       const {n,x,y}=candidate;
       await p.mouse.click(x,y);
-      const focused=await p.evaluate(()=>document.activeElement===active?.field?active.field.value:null);
+      const focused=await p.evaluate(()=>{
+        const input=document.activeElement;
+        if(input===active?.fragmentCell?.input)return input.closest('tr').cells[0].textContent;
+        return input===active?.field?input.value:null;
+      });
       assert.ok(focused?.includes(prefix+n),'click did not select '+prefix+n+' at wheel step '+steps);
       targets.push(n);
       return n;
     }
-    throw Error('did not reach '+prefix+limit+' after '+steps+' steps');
+    throw Error('did not reach '+prefix+limit+' after '+maxSteps+' attempts, '+steps+' total steps');
   };
   return {pick,windows,report:()=>({steps,targets,windows:[...windows]})};
 }

@@ -8,20 +8,24 @@ pub(crate) use dollars::InlineInput;
 mod emoji;
 mod web;
 pub(crate) use emoji::{locations as emoji_locations, suggestions as emoji_suggestions};
+pub(crate) use web::visit_bare;
 mod equations;
 mod footnotes;
+pub(crate) use footnotes::include_drafts;
 mod image_ranges;
-mod images;
-pub(crate) use image_ranges::image_ranges;
+pub(crate) mod images;
+pub(crate) use image_ranges::{displayed as displayed_images, image_ranges};
 pub(crate) mod inline_html;
 pub(crate) mod lists;
 mod media;
+pub(crate) mod parentheses;
+use parentheses::{Delimiter, Parens};
 mod reference_links;
 pub(crate) use reference_links::Definitions;
 mod static_html;
 mod text_runs;
 use equations::Equations;
-pub(crate) use equations::MathWindow;
+pub(crate) use equations::{MathWindow, rebase_inline};
 use math_core::{MathDisplay, TaggingStrategy};
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
@@ -77,7 +81,7 @@ fn escape(text: &str) -> String {
 
 // Keep paths inert until the host resolves them using the active document's
 // folder and resource policy. Nested formatting only contributes plain alt text.
-fn image<'a>(path: &str, title: &str, events: &mut impl Iterator<Item = Event<'a>>) -> Event<'a> {
+pub(crate) fn image_alt<'a>(events: &mut impl Iterator<Item = Event<'a>>) -> String {
     let mut alt = String::new();
     let mut depth = 1;
     for event in events {
@@ -99,6 +103,11 @@ fn image<'a>(path: &str, title: &str, events: &mut impl Iterator<Item = Event<'a
             _ => {}
         }
     }
+    alt
+}
+
+fn image<'a>(path: &str, title: &str, events: &mut impl Iterator<Item = Event<'a>>) -> Event<'a> {
+    let alt = image_alt(events);
     let mut img = format!(
         r#"<img data-path="{}" alt="{}""#,
         escape(path),
@@ -197,6 +206,12 @@ pub struct Syntax {
     pub loose_lists: bool,
     /// A lazily rendered slice may not contain the definition of a reference.
     pub fragment: bool,
+    /// During writing a reference can precede the first draft of its note.
+    #[serde(rename = "writingNotes")]
+    pub writing_notes: bool,
+    /// A Mac Setext underline belongs to the physical line above it.
+    #[serde(rename = "writingTitles")]
+    pub writing_titles: bool,
 }
 
 // The reader and the active paragraph must agree on which delimiters
@@ -344,7 +359,7 @@ fn document_link(dest: &str) -> bool {
 }
 
 /// Both Markdown and block HTML links use editor actions, never a live href.
-fn link_open(dest: &str, title: &str) -> Option<String> {
+pub(crate) fn link_target(dest: &str) -> Option<(&'static str, &str)> {
     let (kind, value) = if let Some(fragment) = dest.strip_prefix('#')
         && !fragment.is_empty()
         && fragment.len() <= 4096
@@ -358,6 +373,10 @@ fn link_open(dest: &str, title: &str) -> Option<String> {
     } else {
         return None;
     };
+    Some((kind, value))
+}
+fn link_open(dest: &str, title: &str) -> Option<String> {
+    let (kind, value) = link_target(dest)?;
     let tip = if title.is_empty() { dest } else { title };
     Some(format!(
         r#"<a title="{}" data-{kind}="{}">"#,
@@ -416,7 +435,9 @@ fn safe_html(
                 } else {
                     eq.inline(&s, MathDisplay::Inline)
                 };
-                let wrapper = locations.as_mut().and_then(|map| map.wrap(index, slot));
+                let wrapper = locations
+                    .as_mut()
+                    .and_then(|map| map.wrap(index, slot, &mut eq.positions));
                 Event::InlineHtml(wrapper.map_or_else(|| slot.into(), Into::into))
             }
             Event::DisplayMath(s) => Event::InlineHtml(eq.inline(&s, MathDisplay::Block).into()),
@@ -595,9 +616,6 @@ fn parse_blocks(
     if syntax.alerts == Some(false) {
         options.remove(Options::ENABLE_GFM);
     }
-    if syntax.fragment && text.contains("[^") {
-        options.insert(Options::ENABLE_OLD_FOOTNOTES);
-    }
     options.set(Options::ENABLE_MATH, inline);
     options.set(Options::ENABLE_SMART_PUNCTUATION, syntax.smart);
     // Reserve a single tilde for optional subscript. With the GFM option
@@ -614,79 +632,86 @@ fn parse_blocks(
     } else {
         lists::Projection::default()
     };
-    let input = InlineInput::new(projection.markdown(&markdown), options);
-    let parser = input
-        .events(Some(definitions))
-        .map(|(event, range)| (event, projection.range(range)));
+    let projected = projection.markdown(&markdown);
+    let input = InlineInput::new(projected, options);
+    let parser = include_drafts(
+        projected,
+        options,
+        input.events(Some(definitions)),
+        syntax.fragment || syntax.writing_notes,
+    )
+    .map(|(event, range)| (event, projection.range(range)));
     let mut parser = text_runs(text, parser, syntax);
-    while let Some((event, range)) = parser.next() {
+    let mut pending_heading = None;
+    while let Some((event, mut range)) = pending_heading.take().or_else(|| parser.next()) {
         if let Some(map) = &mut locations {
             map.next_block();
         }
         let mut block_kind = kind(&event);
+        let title_line = if syntax.writing_titles && block_kind == "heading" {
+            let raw = text[range.clone()].trim_end_matches(['\r', '\n', ' ', '\t']);
+            raw.rsplit_once('\n')
+                .and_then(|(lines, _)| lines.rfind('\n'))
+                .map(|line| range.start + line + 1)
+        } else {
+            None
+        };
         let mut depth = usize::from(matches!(event, Event::Start(_)));
         events.push(event);
-        let mut opening: Option<(usize, usize, usize)> = None;
+        let mut opening = Parens::default();
         let mut brackets = Vec::new();
         let mut legacy = dollars::Legacy::default();
         let parens = inline && !matches!(block_kind, "code" | "math" | "metadata" | "html");
+        let mut item_end = None;
         while depth > 0 {
             let Some((next, span)) = parser.next() else {
                 break;
             };
+            // Preserve the original byte offsets and parser events on
+            // both sides. A break inside emphasis, a link, or an open
+            // equation cannot be separated into independent blocks.
+            if let Some(at) = title_line
+                && depth == 1
+                && !opening.pending()
+                && matches!(next, Event::SoftBreak | Event::HardBreak)
+                && span.start < at
+                && at <= span.end
+            {
+                let title = std::mem::replace(&mut events[0], Event::Start(Tag::Paragraph));
+                pending_heading = Some((title, at..range.end));
+                range.end = at;
+                block_kind = "paragraph";
+                events.push(Event::End(TagEnd::Paragraph));
+                break;
+            }
+            // With consecutive link definitions below a list, pulldown
+            // extends the outer list past the final item. That hidden text
+            // must stay in the reference block, outside list edits.
+            if depth == 2 && block_kind == "list" && matches!(next, Event::End(TagEnd::Item)) {
+                item_end = Some(span.end);
+            }
             match next {
                 Event::Start(_) => depth += 1,
                 Event::End(_) => depth -= 1,
                 _ => {}
             }
             if parens {
-                if opening.is_some_and(|(_, _, level)| depth < level)
-                    || matches!(
-                        next,
-                        Event::HardBreak
-                            | Event::SoftBreak
-                            | Event::Code(_)
-                            | Event::InlineHtml(_)
-                            | Event::Start(Tag::CodeBlock(_) | Tag::Image { .. })
-                    )
-                {
-                    opening = None;
-                }
-                // Escaped punctuation starts a text run after its backslash.
-                // Never swallow a cell boundary, code or an unmatched tag.
-                if let Event::Text(value) = &next
-                    && span.start > 0
-                    && text.as_bytes()[span.start - 1] == b'\\'
-                    && value.as_ref() == &text[span.clone()]
-                    && text[..span.start]
-                        .bytes()
-                        .rev()
-                        .take_while(|b| *b == b'\\')
-                        .count()
-                        % 2
-                        == 1
-                {
-                    if value.starts_with('(') {
-                        legacy = dollars::Legacy::default();
-                        opening = Some((events.len(), span.start + 1, depth));
-                    } else if let Some((at, start, level)) = opening
-                        && level == depth
-                        && value.starts_with(')')
-                        && span.start > start + 1
-                    {
-                        let tex = &text[start..span.start - 1];
+                match opening.observe(text, &next, &span, depth, events.len()) {
+                    Some(Delimiter::Open) => legacy = dollars::Legacy::default(),
+                    Some(Delimiter::Close { at, body }) => {
+                        let tex = &text[body.clone()];
                         events.truncate(at);
                         if let Some(map) = &mut locations {
-                            map.record(at, start..span.start - 1);
+                            map.record(at, body);
                         }
                         brackets.push(at);
                         events.push(Event::InlineMath(tex.into()));
-                        if value.len() > 1 {
-                            events.push(Event::Text(text[span.start + 1..span.end].into()))
+                        if span.end > span.start + 1 {
+                            events.push(Event::Text(text[span.start + 1..span.end].into()));
                         }
-                        opening = None;
                         continue;
                     }
+                    None => {}
                 }
             }
             if let Event::Text(value) = &next
@@ -722,7 +747,7 @@ fn parse_blocks(
             }
             if parens
                 && syntax.legacy
-                && opening.is_none()
+                && !opening.pending()
                 && legacy.consume(text, &span, &next, depth, &mut events, &mut locations)
             {
                 continue;
@@ -744,6 +769,12 @@ fn parse_blocks(
                 }
                 events.push(next);
             }
+        }
+        if let Some(end) = item_end
+            && end < range.end
+            && text[end..range.end].contains("]:")
+        {
+            range.end = end;
         }
         let gap = &text[output.byte..range.start];
         let indent = gap.rsplit(['\r', '\n']).next().unwrap_or_default();
@@ -833,6 +864,85 @@ fn parse_blocks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_stop_before_adjacent_reference_definitions() {
+        for list in [
+            "- [x] [🌙][bay]  \n  - 乙",
+            "3. 晨\n4. [🌙][bay]",
+            "- [🌙][bay]  ",
+        ] {
+            for ending in ["\n", "\r\n"] {
+                let list = list.replace('\n', ending);
+                let defs = [
+                    "[bay]: #海湾",
+                    "[port]: ./port.md \"港口\"",
+                    "[sun]: dawn.png",
+                ]
+                .join(ending);
+                let text = [&list[..], &defs, "## 海湾"].join(&ending.repeat(2));
+                let blocks = render(&text, true);
+                let units: Vec<_> = text.encode_utf16().collect();
+                let slice =
+                    |i: usize| String::from_utf16(&units[blocks[i].start..blocks[i].end]).unwrap();
+                assert_eq!(blocks.len(), 3);
+                assert_eq!(blocks[0].kind, "list");
+                assert!(blocks[0].html.contains("data-heading=\"海湾\""));
+                assert_eq!(slice(0), list);
+                assert_eq!(blocks[1].kind, "reference");
+                assert_eq!(slice(1), defs);
+                assert_eq!(slice(2), "## 海湾");
+            }
+        }
+        let inside = "- [读][a]\n\n  [a]: one.md\n  [b]: two.md\n- 下一项";
+        let list = render(inside, false);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].end, inside.encode_utf16().count());
+    }
+
+    #[test]
+    fn mac_underlines_keep_preceding_prose_separate_with_original_offsets() {
+        let syntax = Syntax {
+            writing_titles: true,
+            ..Syntax::default()
+        };
+        let parse = |s: &str| render_with(s, true, TaggingStrategy::None, syntax);
+        for eol in ["\n", "\r\n"] {
+            let before = ["🌙 evening", "First *path*"].join(eol);
+            let title = ["**星空** $x^2$", "  -----  "].join(eol);
+            let text = [&before[..], &title[..], "", "End"].join(eol);
+            let blocks = parse(&text);
+            assert_eq!(blocks.len(), 3, "{blocks:?}");
+            assert_eq!(blocks[0].kind, "paragraph");
+            assert_eq!(blocks[0].end, before.encode_utf16().count());
+            assert!(blocks[0].html.contains("<em>path</em>"));
+            assert_eq!(blocks[1].kind, "heading");
+            assert_eq!(blocks[1].start, blocks[0].end + eol.len());
+            assert_eq!(
+                blocks[1].end - blocks[1].start,
+                title.encode_utf16().count()
+            );
+            assert!(
+                blocks[1]
+                    .html
+                    .starts_with("<h2><strong>星空</strong> <math")
+            );
+            assert_eq!(blocks[2].start, blocks[1].end + 2 * eol.len());
+            assert_eq!(render(&text, true)[0].kind, "heading");
+        }
+        let first = parse("Early\n#tag\n=====");
+        assert_eq!(first[1].html.trim(), "<h1>#tag</h1>");
+        let together = parse("*A\nB*\n---");
+        assert_eq!(together.len(), 1);
+        assert!(together[0].html.contains("<em>A<br />\nB</em>"));
+        for s in [
+            "~~~\ntext\ntitle\n----\n~~~",
+            "> Text\n> Title\n> ---",
+            "one\ntwo\n\n---",
+        ] {
+            assert!(!parse(s).iter().any(|b| b.kind == "heading"));
+        }
+    }
 
     #[test]
     fn folding_soft_breaks_keeps_hard_breaks_code_and_utf16_bounds() {

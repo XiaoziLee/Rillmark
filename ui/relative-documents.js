@@ -186,37 +186,34 @@ let connectDocumentLinks;
       if (valid()) notify(error.message);
     }
   }
-  hooks.mount.push((node,block)=>{
-    if (state.raw || block.kind==='export' || !block.html?.includes('data-document=')) return;
-    node.querySelectorAll('a[data-document]').forEach((link,index)=>{
-      const destination=link.dataset.document;
-      const absolute=/^(?:\/|file:\/\/\/|[a-z]:\/)/i.test(destination);
-      const ref=absolute?null:reference(destination);
-      const editOnClick=desktop&&window.__rillMac===true;
-      const nativeRelative=editOnClick&&ref&&extension.test(ref.name);
-      if(absolute?!desktop:(!ref||!workspaceCatalog?.root()&&!nativeRelative))return;
-      link.setAttribute('role','link');
-      link.tabIndex=0;
-      function follow(event) {
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if(pageBusy||switching||state.raw||composing)return;
-        if(absolute){
-          if(event.isTrusted) switchDocument('openLink',{destination});
-          return;
-        }
-        if(nativeRelative&&!workspaceCatalog?.root()&&!diskChanges.bound())
-          return notify('请先保存当前文稿，再打开相对链接');
-        void open(link,ref,block,index,nativeRelative&&event.isTrusted?destination:null);
+  registerLinks('document',(link,index,block)=>{
+    const destination=link.dataset.document;
+    const absolute=/^(?:\/|file:\/\/\/|[a-z]:\/)/i.test(destination);
+    const ref=absolute?null:reference(destination);
+    const editOnClick=desktop&&window.__rillMac===true;
+    const nativeRelative=editOnClick&&ref&&extension.test(ref.name);
+    if(absolute?!desktop:(!ref||!workspaceCatalog?.root()&&!nativeRelative))return;
+    link.setAttribute('role','link');
+    link.tabIndex=0;
+    function follow(event) {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(pageBusy||switching||state.raw||composing)return;
+      if(absolute){
+        if(event.isTrusted) switchDocument('openLink',{destination});
+        return;
       }
-      if(editOnClick&&!state.readOnly)link.setAttribute('aria-description','单击编辑链接，按住 ⌘ 单击打开文稿');
-      link.onclick=e=>{
-        if(editOnClick&&!state.readOnly&&!e.metaKey&&!e.ctrlKey)return;
-        follow(e);
-      };
-      link.onkeydown=e=>{if (e.key==='Enter') follow(e);};
-    });
+      if(nativeRelative&&!workspaceCatalog?.root()&&!diskChanges.bound())
+        return notify('请先保存当前文稿，再打开相对链接');
+      void open(link,ref,block,index,nativeRelative&&event.isTrusted?destination:null);
+    }
+    if(editOnClick&&!state.readOnly)link.setAttribute('aria-description','单击编辑链接，按住 ⌘ 单击打开文稿');
+    link.onclick=e=>{
+      if(editOnClick&&!state.readOnly&&!e.metaKey&&!e.ctrlKey)return;
+      follow(e);
+    };
+    link.onkeydown=e=>{if (e.key==='Enter') follow(e);};
   });
   hooks.start.push(()=>{
     pageReset.push(()=>serial++);

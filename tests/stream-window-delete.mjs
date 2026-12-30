@@ -83,14 +83,36 @@ await test(async(p,k,f)=>{
     await open(cancel==='tooLong'?'👩'+'\u0301'.repeat(5000):'👩🏽',2);
     const original=await content();
     await k.press('Backspace');
-    if(cancel==='selection')await f.evaluate(el=>el.setSelectionRange(3,4));
+    if(cancel==='selection')await f.evaluate(el=>el.setSelectionRange(3,4,'backward'));
     if(cancel==='escape')await k.press('Escape');
     if(cancel==='failure')await p.evaluate(()=>window.failRead=true);
-    await resume();
-    assert.equal(await content(),original,cancel);
-    assert.equal(await p.evaluate(()=>dirty),false,cancel);
-    assert.deepEqual(await f.evaluate(el=>[el.selectionStart,el.selectionEnd]),
-      cancel==='selection'?[3,4]:[2,2],cancel);
+    // A pending viewport frame may prepend page 5. The textarea can then
+    // begin at a different grapheme boundary, even though both endpoints
+    // still identify the same offsets on the original page numbered 6.
+    const verify=async()=>{
+      assert.equal(await content(),original,cancel);
+      const span=cancel==='selection'?[3,4]:[2,2];
+      const actual=await f.evaluate(el=>{
+        const page=flow.store.pieces.find(p=>p.page===6);
+        const base=active.start-page.start;
+        return {focused:el===active.field&&el===document.activeElement,
+          bound:el.value===state.text.slice(active.start,active.end),
+          span:[base+el.selectionStart,base+el.selectionEnd],
+          points:[flow.cursor(),flow.cursor(true)],
+          backward:el.selectionStart!==el.selectionEnd&&el.selectionDirection==='backward',
+          dirty,patches:pageEdits.size};
+      });
+      assert.deepEqual(actual,{focused:true,bound:true,span,points:span.map(offset=>({page:6,offset})),
+        backward:cancel==='selection',dirty:false,patches:0},cancel);
+    };
+    await verify();
+    await resume();await verify();
+    await p.evaluate(()=>{
+      flow.schedule();
+      return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    });
+    await p.waitForFunction(()=>!flow.reading&&!window.pendingReads);
+    await verify();
   }
 });
 console.log('Delayed neighbouring reads preserve graphemes, repeated deletes, undo and cancellation');

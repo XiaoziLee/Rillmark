@@ -25,7 +25,18 @@
     padding:10px 13px;line-height:1.35;overflow:auto;overscroll-behavior:contain
   }
   #paper .mac-tex-float .inline-preview math{color:var(--ink);margin:0}
+  /* Give the two rows of a top-level fraction their normal TeX size.
+     Keep explicit text style, nested fractions, scripts and limits compact. */
+  #paper .mac-tex-float .inline-preview math > mfrac:not([displaystyle=false]),
+  #paper .mac-tex-float .inline-preview math > mrow > mfrac:not([displaystyle=false]){
+    math-style:normal
+  }
   #paper .mac-tex-float .tex-issue{color:#ffa6a1}
+  #paper .mac-tex-float .mac-tex-draft{
+    width:max-content;max-width:none;font:inherit;color:var(--ink);border:0;background:none;padding:0;text-decoration:none
+  }
+  #paper .mac-tex-float .mac-tex-unknown{color:#ff918b;font-family:var(--mono)}
+  #paper .mac-tex-draft:is(:hover,:focus-visible) .mac-tex-unknown{text-decoration:underline}
   #paper .mac-tex-float .tex-retained{display:none}
   #paper .mac-tex-float .mac-formula-actions{display:flex;align-items:center;padding-right:4px}
   #paper .mac-tex-float:not(:hover,:focus-within) .mac-formula-actions:not(:has(.math-steps:not([hidden]))){
@@ -33,10 +44,33 @@
   }
   #paper .mac-tex-float .mac-formula-actions button{font:12px var(--text);padding:4px;white-space:nowrap}
   #paper .mac-tex-float .math-steps button{font-size:17px}
+  #paper .mac-tex-float:has(>.mac-cell-tex-source):not([hidden],.mac-tex-docked){
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:minmax(0,max-content) minmax(0,max-content);
+    max-width:min(100%,460px)
+  }
+  #paper .mac-cell-tex-source{
+    grid-column:1/-1;min-width:0;max-height:6.6em;overflow:auto;overscroll-behavior:contain;
+    font:14px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;
+    padding:7px 12px;color:#e0c9fb;direction:ltr;text-align:start;
+    border-bottom:1px solid #ffffff26;box-sizing:border-box;
+    cursor:text;user-select:text;-webkit-user-select:text
+  }
+  #paper .mac-cell-tex-source span{color:white;background:#395380}
+  #paper .mac-cell-tex-source span:empty{
+    display:inline-block;height:1em;vertical-align:-.15em;
+    width:0;box-shadow:0 0 0 1px #a5e6d8
+  }
+  #paper .mac-tex-docked>.mac-cell-tex-source{display:none}
   #paper .mac-formula-actions{display:contents}
 }
 @media screen {
-  #paper .block:has(>.mac-inline-picker)>.mac-tex-float{visibility:hidden;pointer-events:none}
+  #paper .block:has(>.mac-inline-picker)>.mac-tex-float:not(.mac-tex-docked){visibility:hidden;pointer-events:none}
+  #paper .mac-tex-float.mac-tex-docked{width:min(248px,100%);border-radius:8px 8px 0 0}
+  #paper .mac-tex-float.mac-tex-docked.mac-tex-above{border-radius:0 0 8px 8px}
+  #paper .mac-tex-docked .mac-formula-actions{display:none}
+  #paper .mac-inline-picker.mac-tex-joined{border-radius:0 0 8px 8px}
+  #paper .mac-inline-picker.mac-tex-joined.mac-tex-above{border-radius:8px 8px 0 0}
   #paper .mac-inline-picker{
     position:absolute;z-index:3;max-width:100%;margin:0;
     box-shadow:0 3px 18px #0002,0 1px 4px #0001;border-radius:8px

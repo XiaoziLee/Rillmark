@@ -13,14 +13,63 @@ pub struct PageContext {
     pub column: u64,
     pub line_page: u64,
     pub continued: bool,
+    /// A possible delimiter is undecided until the physical line ends.
+    /// Keep this prefix independent of edits to the incoming page.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fence_prefix: String,
     pub breaks: u64,
     pub block_line: u64,
     pub block_page: u64,
     pub block_kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    list_order: Option<ListOrder>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    list_prefix: String,
     pub fence: String,
     pub fence_length: u64,
     pub language: String,
     pub table_head: String,
+}
+
+// Only consecutive top-level numbered lines have an unambiguous ordinal
+// without parsing the entire preceding document. Never count fence text,
+// nested lists or paragraph continuations as additional siblings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct ListOrder {
+    delimiter: char,
+    next: u64,
+}
+
+fn ordered_prefix(line: &[u8]) -> &[u8] {
+    let n = line
+        .iter()
+        .take(10)
+        .take_while(|b| b.is_ascii_digit())
+        .count();
+    if !(1..=9).contains(&n) {
+        return &[];
+    }
+    match &line[n..] {
+        [] | [b'.' | b')'] => line,
+        [b'.' | b')', b' ', ..] => &line[..n + 2],
+        _ => &[],
+    }
+}
+
+impl ListOrder {
+    fn advance(prior: Option<Self>, line: &[u8]) -> Option<Self> {
+        let prefix = ordered_prefix(line).strip_suffix(b" ")?;
+        let (&mark, digits) = prefix.split_last()?;
+        let delimiter = char::from(mark);
+        let current = match prior {
+            Some(order) if order.delimiter == delimiter => order.next,
+            _ => digits.iter().fold(0, |n, d| n * 10 + u64::from(d - b'0')),
+        };
+        Some(Self {
+            delimiter,
+            next: current + 1,
+        })
+    }
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -132,6 +181,8 @@ pub struct Cursor {
     fence: Option<Fence>,
     pending: Fragment,
     table: Option<Table>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    list_order: Option<ListOrder>,
 }
 
 fn indent(line: &[u8]) -> Option<&[u8]> {
@@ -158,6 +209,9 @@ impl Cursor {
             && self.column <= self.offset
             && self.breaks <= self.offset
             && self.offset < u64::MAX / 2
+            && self.list_order.is_none_or(|o| {
+                matches!(o.delimiter, '.' | ')') && o.next <= 999_999_999 + self.breaks
+            })
             && self
                 .block
                 .as_ref()
@@ -223,6 +277,7 @@ impl Cursor {
     // This is a coarse continuation hint, not the document renderer. Only
     // complete physical lines change the state at a page boundary.
     fn complete_line(&mut self, line: &[u8], length: u64, extra: bool, tick: bool) {
+        let order = self.list_order.take();
         if let Some(fence) = &self.fence {
             let closed = !extra
                 && match fence {
@@ -303,6 +358,9 @@ impl Cursor {
             }
             _ => "paragraph",
         };
+        if kind == "list" && line.first().is_some_and(u8::is_ascii_digit) {
+            self.list_order = ListOrder::advance(order, line);
+        }
         if self
             .block
             .as_ref()
@@ -319,6 +377,31 @@ impl Cursor {
         } else {
             bytes
         };
+        // For dense code, thousands of lines per page can be known not
+        // to close the fence. A marker left on the previous page can still
+        // close it at the first newline, so include the pending prefix.
+        if text.len() >= PREFIX
+            && let Some(Fence::Code { marker, .. }) = &self.fence
+            && memchr::memchr2(b'\r', b'\n', &text[..256]).is_some()
+            && !self.pending.prefix.contains(marker)
+            && memchr::memchr(*marker, text).is_none()
+        {
+            let last = memchr::memrchr2(b'\r', b'\n', text).unwrap() + 1;
+            let rows = &text[..last];
+            let lone_cr = memchr::memchr_iter(b'\r', rows)
+                .filter(|i| rows.get(i + 1) != Some(&b'\n'))
+                .count();
+            self.breaks += (memchr::memchr_iter(b'\n', rows).count() + lone_cr) as u64;
+            self.line_page = page + u64::from(last == text.len());
+            self.column = (text.len() - last) as u64;
+            self.pending = Fragment::default();
+            self.pending.append(&text[last..]);
+            return;
+        }
+        self.feed_lines(page, text);
+    }
+
+    fn feed_lines(&mut self, page: u64, text: &[u8]) {
         let mut start = 0;
         for end in memchr::memchr2_iter(b'\n', b'\r', text) {
             if end < start {
@@ -350,7 +433,36 @@ impl Cursor {
         }
     }
 
-    fn context(&self, page: u64) -> PageContext {
+    fn pending_fence(&self) -> String {
+        let bytes = &self.pending.prefix;
+        if bytes.is_empty() || self.column != bytes.len() as u64 {
+            return String::new();
+        }
+        // Do not copy arbitrary prose, code or a multi-page line into the
+        // index. Up to three leading spaces can precede a Markdown fence.
+        let Some(rest) = indent(bytes) else {
+            return String::new();
+        };
+        let possible = match rest {
+            [] => true,
+            [b'$' | b'\\', ..] => {
+                matches!(rest.trim_ascii(), b"$" | b"$$" | br"\" | br"\[" | br"\]")
+            }
+            [marker @ (b'~' | b'\x60'), ..] => rest.iter().take(3).all(|c| c == marker),
+            _ => false,
+        };
+        if !possible {
+            return String::new();
+        }
+        if let Some(Fence::Code { marker, .. }) = &self.fence
+            && !rest.iter().all(|c| c == marker || c.is_ascii_whitespace())
+        {
+            return String::new();
+        }
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    pub(super) fn context(&self, page: u64) -> PageContext {
         let (fence, length, language) = match &self.fence {
             None => (String::new(), 0, String::new()),
             Some(Fence::Brackets) => (r"\[".into(), 2, "math".into()),
@@ -375,10 +487,17 @@ impl Cursor {
             column: self.column,
             line_page: self.line_page,
             continued: self.column > 0,
+            fence_prefix: self.pending_fence(),
             breaks: 0,
             block_page: self.block.as_ref().map_or(self.line_page, |b| b.page),
             block_line: self.block.as_ref().map_or(self.breaks + 1, |b| b.line),
             block_kind: self.block.as_ref().map_or("", |b| b.kind),
+            list_order: self.list_order,
+            list_prefix: if self.column > 0 && self.fence.is_none() {
+                String::from_utf8_lossy(ordered_prefix(&self.pending.prefix)).into_owned()
+            } else {
+                String::new()
+            },
             fence,
             fence_length: length,
             language,
@@ -395,6 +514,100 @@ impl Cursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn list_ordinal_survives_page_splits_and_repeated_markers() {
+        let text = "9. one\r\n1. two\r\n1. three\n1. four\r";
+        for i in
+            (0..=text.len()).filter(|&i| !text[i..].starts_with('\n') || !text[..i].ends_with('\r'))
+        {
+            let mut scan = Cursor::default();
+            scan.consume(0, &text.as_bytes()[..i]);
+            let checkpoint = serde_json::to_vec(&scan).unwrap();
+            let mut scan: Cursor = serde_json::from_slice(&checkpoint).unwrap();
+            let row = scan.consume(1, &text.as_bytes()[i..]);
+            assert!(row.list_prefix.len() <= 3);
+            assert_eq!(
+                scan.context(2).list_order,
+                Some(ListOrder {
+                    delimiter: '.',
+                    next: 13
+                })
+            );
+        }
+    }
+    #[test]
+    fn order_resets_at_structural_changes_and_prefix_omits_labels() {
+        for boundary in [
+            "\n",
+            "prose\n",
+            "  2. child\n",
+            "- task\n",
+            "~~~\n1. example\n~~~\n",
+        ] {
+            let mut scan = Cursor::default();
+            scan.consume(0, format!("9. a\n{boundary}").as_bytes());
+            assert_eq!(scan.context(1).list_order, None);
+        }
+        let mut scan = Cursor::default();
+        scan.consume(0, b"11. a\n1. b\n5) c\n1) private label");
+        let row = scan.context(1);
+        assert_eq!(
+            row.list_order,
+            Some(ListOrder {
+                delimiter: ')',
+                next: 6
+            })
+        );
+        assert_eq!(row.list_prefix, "1) ");
+        scan.list_order.as_mut().unwrap().next = u64::MAX;
+        assert!(!scan.bounded());
+    }
+    #[test]
+    fn only_carry_bounded_unfinished_markers_to_a_page() {
+        for (line, expected) in [
+            ("~~", "~~"),
+            ("  ~~~js", "  ~~~js"),
+            ("    ~~", ""),
+            ("ordinary text", ""),
+            ("~body", ""),
+            ("$inline", ""),
+            (r"\name", ""),
+            ("~~~js\n~~~", "~~~"),
+            ("~~~js\n~~~ invalid", ""),
+            (&"~".repeat(PREFIX + 1), ""),
+        ] {
+            let mut state = Cursor::default();
+            state.feed(0, line.as_bytes());
+            assert_eq!(state.context(1).fence_prefix, expected);
+        }
+    }
+    #[test]
+    fn dense_code_matches_line_scanning_including_split_closers() {
+        for opener in ["~~~rust", "~~~math", "```md", "$$"] {
+            for previous in ["", "let local = ", "  ~~~", "~~"] {
+                for first in ["", "~", "x", "   "] {
+                    for tail in ["", "尾巴", "~~~", "~~~\n> after", &"z".repeat(PREFIX + 49)] {
+                        let mut state = Cursor::default();
+                        state.feed(0, format!("{opener}\n{previous}").as_bytes());
+                        let mut plain = state.clone();
+                        let dense = format!("{first}\r\n{}{tail}", "🌱\r\n$a$\nb\r".repeat(500));
+                        for (page, text) in [(1, dense.as_str()), (2, "\n~~~\n"), (3, "### next\n")]
+                        {
+                            plain.offset += text.len() as u64;
+                            plain.feed_lines(page, text.as_bytes());
+                            state.feed(page, text.as_bytes());
+                            assert_eq!(state.context(page + 1), plain.context(page + 1));
+                            assert_eq!(
+                                serde_json::to_vec(&state).unwrap(),
+                                serde_json::to_vec(&plain).unwrap()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn code_and_display_math_survive_partial_opening_and_closing_lines() {
         let mut state = Cursor::default();

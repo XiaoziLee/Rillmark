@@ -1,9 +1,13 @@
 // Match only source images emitted as independent parser events. A reference
 // definition or a lookalike inside code must never shift the deletion target.
-function pictureSpan(source,index,count,path){
+function pictureSpan(source,index,count,path,run){
   let ranges;
   try{ranges=call({op:'imageRanges',text:source,inline:state.inline})}catch{return}
-  if(ranges.length!==count||!ranges[index])return;
+  // An earlier image may be open as source. Its missing DOM element
+  // must never shift commands onto a different copy of the same file.
+  if(run)index=ranges.findIndex(([a,b])=>a===run.start&&b===run.end);
+  else if(ranges.length!==count)return;
+  if(!ranges[index])return;
   const [start,end]=ranges[index],raw=source.slice(start,end);
   const template=document.createElement('template');
   template.innerHTML=call({op:'render',text:raw,inline:state.inline}).map(r=>r.html).join('');
@@ -19,14 +23,18 @@ hooks.start.push(()=>{
     if(!target||event.defaultPrevented||event.shiftKey||state.raw||composing||switching||pageBusy||
       document.querySelector('dialog[open]'))return;
     const block=blocks.find(b=>b.node?.contains(target));
-    if(!block||active?.block===block||!['paragraph','html','quote','list','heading'].includes(block.kind))return;
+    if(!block||!['paragraph','html','quote','list','heading'].includes(block.kind))return;
+    const wrapper=target.closest('.inline-typeset-image');
+    const run=wrapper?.picture,body=state.text.slice(block.start,block.end);
+    if(active?.block===block&&(!run||active.field?.value!==body||active.start!==block.start||
+       wrapper.closest('.inline-sheet')?.layout?.source!==body))return;
     const img=target.restoreImage??target,path=img.dataset.path;
     const images=Array.from(block.node.querySelectorAll('img[data-path],.image-missing'));
     const index=images.indexOf(target);
     if(!path||index<0)return;
     event.preventDefault();event.stopPropagation();
     const source=state.text,owner=fileInfo;
-    const span=pictureSpan(source.slice(block.start,block.end),index,images.length,path);
+    const span=pictureSpan(body,index,images.length,path,run);
     const start=block.start+(span?.start??0);
     const valid=()=>!pageBusy&&!switching&&!composing&&!state.raw&&fileInfo===owner&&state.text===source&&target.isConnected;
     const box=open=document.createElement('dialog');
@@ -55,7 +63,7 @@ hooks.start.push(()=>{
     action('复制 Markdown 引用',()=>copyAs('markdown',span.raw),!span);
     if(!target.restoreImage&&['paragraph','html'].includes(block.kind)){
       action('图片尺寸与副本…',()=>{
-        if(!openImageSize(img,block,index,images.length))notify('请在源码中调整此处引用');
+        if(!openImageSize(img,block,index,images.length,span))notify('请在源码中调整此处引用');
       },locked);
     }
     action('编辑此处引用',()=>draw(start+1,start+1,{imageSource:true}),locked);

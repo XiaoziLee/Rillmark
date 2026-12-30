@@ -43,11 +43,15 @@ function streamContext(source, range, meta, last=true) {
   }
 
   if (kind === 'code') {
-    const line = source.slice(blockStart,Math.min(blockEnd,blockStart+256)).split('\n',1)[0];
-    const opener = carried ? null : /^ {0,3}(\x60{3,}|~{3,})[ \t]*([^\s]*)/.exec(line);
-    const marker = carried ? meta?.fence : opener?.[1];
-    const language = carried ? meta?.language : opener?.[2];
-    const width = carried ? meta?.fenceLength || marker?.length : marker?.length;
+    // Rust already proved the continued first line opens this block. Read
+    // the missing part of the language tag for display only. It must never
+    // enter the editable fragment or imply a verified whole-block origin.
+    const split=carried&&!meta?.fence&&meta?.continued&&meta.fencePrefix;
+    const line = (split||'')+source.slice(blockStart,Math.min(blockEnd,blockStart+256)).split('\n',1)[0];
+    const opener = carried&&!split ? null : /^ {0,3}(\x60{3,}|~{3,})[ \t]*([^\s]*)/.exec(line);
+    const marker = carried&&!split?meta?.fence:opener?.[1];
+    const language = carried&&!split?meta?.language:opener?.[2];
+    const width = carried&&!split?meta?.fenceLength||marker?.length:marker?.length;
     let body = chunk, prefix = '';
     if (opener && start === blockStart && body.includes('\n')) {
       prefix = body.slice(0,body.indexOf('\n')+1);
@@ -70,7 +74,8 @@ function streamContext(source, range, meta, last=true) {
     const indent=opener?line.indexOf(opener[1]):0;
     return {kind:completeFence(chunk)?'code-fragment':kind, html:literal(body,language),
       literal:{prefix,suffix,continued,indent,
-        codeOrigin:marker?{blockStart,carried,marker:marker[0],width}:null,
+        codeOrigin:marker&&!split?{blockStart,carried,marker:marker[0],width,
+          blockLine:carried?meta?.blockLine:undefined}:null,
         language:/^[a-z0-9._+#-]{1,32}$/i.test(language||'')?language:''}};
   }
 

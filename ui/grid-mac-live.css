@@ -1,0 +1,29 @@
+#paper .grid-editor :is(td,th):has(>.mac-cell-viewport){position:relative}
+#paper .grid-editor .mac-cell-painted:focus{opacity:0}
+#paper .mac-cell-viewport{
+  position:absolute;inset:0;display:flex;align-items:center;
+  box-sizing:border-box;padding:6px 12px;overflow:hidden;
+  font:inherit;color:inherit;text-align:inherit;pointer-events:none;user-select:none;
+}
+#paper .table-fragment .mac-cell-viewport{outline:2px solid var(--accent);outline-offset:-2px}
+#paper .mac-cell-viewport:not(.mac-cell-hit) *{pointer-events:none}
+#paper .mac-cell-viewport.mac-cell-hit{pointer-events:auto;user-select:text}
+#paper .mac-cell-sheet{white-space:pre;min-width:100%;width:max-content;flex:none;tab-size:4}
+#paper .mac-grid-lines~.mac-cell-viewport{align-items:flex-start}
+#paper .mac-grid-lines~.mac-cell-viewport .mac-cell-sheet{width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Keep thumbnails within the existing row. A multiline field reserves
+   one line per visible break, including when an image arrives late. */
+#paper .mac-cell-viewport:has(.inline-typeset-image){container-type:size}
+#paper .mac-cell-sheet .inline-typeset-image{max-width:100cqw}
+#paper .mac-cell-sheet .inline-typeset-image img{max-height:100cqh;object-fit:contain}
+#paper .mac-grid-lines~.mac-cell-viewport .inline-typeset-image img{max-height:1lh}
+#paper .mac-cell-sheet .image-missing{max-width:100%;line-height:1.2;padding-block:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+#paper .mac-cell-sheet .inline-mark{color:var(--muted);font-weight:400}
+#paper .mac-cell-sheet .mac-link-address{color:var(--muted);text-decoration:underline}
+#paper .mac-cell-sheet .mac-text-selection{background:color-mix(in srgb,#559fff 38%,transparent);color:inherit}
+#paper .mac-cell-sheet .inline-caret::after{
+  content:"";position:absolute;top:.02em;height:1.12em;left:0;
+  border-right:1.5px solid var(--accent);animation:blink 1.1s steps(1,end) infinite
+}
+@media(prefers-reduced-motion:reduce){#paper .mac-cell-sheet .inline-caret::after{animation:none}}
+@media(forced-colors:active){#paper .mac-cell-sheet .mac-text-selection{background:Highlight;color:HighlightText}}

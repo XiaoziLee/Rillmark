@@ -56,11 +56,15 @@ function mathPage(index,record,next){
   }
   if(entries.length)index.sheets.set(page,entries);
 }
+// Exclusive end of finalized pages. The regular reader keeps one page
+// for the next seam, whereas the Mac scan already saw its lookahead.
+function mathThrough(index){
+  return index.next-Number(!!index.pending);
+}
 function indexMathPages(store,records,contexts,cursor){
   const index=mathIndex(store);
   if(index.full||!records.length||records[0].page>index.next||records.at(-1).page<index.next)return;
-  const head=store.pieces.at(0)?.page,tail=store.pieces.at(-1)?.page;
-  const scanned=index.next;
+  const scanned=mathThrough(index);
   const sheets=index.sheets.size;
   for(const [i,{page,text}] of records.entries()){
     if(page<index.next)continue;
@@ -73,6 +77,11 @@ function indexMathPages(store,records,contexts,cursor){
     }
     if(index.full)break;
   }
+  finishMathBatch(store,index,scanned,sheets,cursor);
+}
+function finishMathBatch(store,index,scanned,sheets,cursor){
+  const head=store.pieces.at(0)?.page,tail=store.pieces.at(-1)?.page;
+  index.hint=null;
   index.cursor=cursor;
   if(index.next%16===0){
     index.checkpoints.set(index.next,cursor);
@@ -82,8 +91,9 @@ function indexMathPages(store,records,contexts,cursor){
   }
   const cache=mathWindow;
   if(cache?.store!==store||!cache.groups)return;
-  const complete=scanned<=head&&index.next>head;
-  const extra=cache.missing&&index.next>tail+1&&sheets!==index.sheets.size;
+  const through=mathThrough(index);
+  const complete=scanned<head&&through>=head;
+  const extra=cache.missing&&through>tail+1&&sheets!==index.sheets.size;
   if(complete||extra||index.full)refreshMathWindow(cache);
   else scheduleMathScan(cache,index);
 }
@@ -103,32 +113,56 @@ function mathSurroundings(store){
   return {before,after};
 }
 function liveMathWindow(cache){
-  return mathWindow===cache&&flow.store===cache.store&&(state.large||state.dense)&&!state.raw&&
+  return mathWindow===cache&&flow.ownsRanges(cache)&&(state.large||state.dense)&&!state.raw&&
     state.inline===cache.inline&&equationTags===cache.tags&&state.text===cache.text;
 }
+// A valid command may be defined many pages before the visible text.
+// Keep that uncertainty separate from actual TeX syntax diagnostics.
+function earlierMacMath(){
+  const cache=mathWindow;
+  if(!desktop||window.__rillMac!==true||!state.large||!cache||!liveMathWindow(cache))return;
+  const index=mathIndexes.get(cache.store);
+  if(index&&!index.full&&mathThrough(index)<cache.store.pieces[0]?.page)return cache;
+}
 function scheduleMathScan(cache,index){
-  if(!state.large||!liveMathWindow(cache)||index.full||index.next>=cache.store.total)return;
+  if(cache.readFailed||!state.large||!liveMathWindow(cache)||index.full||index.next>=cache.store.total)return;
   const {store}=cache,head=store.pieces[0].page;
-  if(!cache.missing&&(!head||index.next>head))return;
+  if(!cache.missing&&(!head||mathThrough(index)>=head))return;
   clearTimeout(cache.timer);
   // Give the viewport's own prefix scan priority. Only fetch unmet context
   // (e.g. native direct seeks) or a forward reference on the current screen.
   cache.timer=setTimeout(async()=>{
-    if(!liveMathWindow(cache)||mathIndexes.get(store)!==index)return;
+    if(!liveMathWindow(cache)||mathIndexes.get(store)!==index||cache.scanning)return;
     if(composing||pageBusy)return scheduleMathScan(cache,index);
     const start=index.next;
     const stop=cache.missing?store.total:head+1;
     if(start>=stop)return;
+    const valid=()=>liveMathWindow(cache)&&mathIndexes.get(store)===index&&index.next===start;
+    cache.scanning=true;
     try{
+      const request=mathScanRequest(store,index,stop);
+      cache.sparse=!!request;
+      if(request){
+        await nativeMathPages(cache,index,request,valid);
+        return;
+      }
       const input=await store.fetch(start,Math.min(4,stop-start));
-      if(!liveMathWindow(cache)||mathIndexes.get(store)!==index||index.next!==start)return;
+      if(!valid())return;
       const batch=input.map(({page,text,offset,next})=>({page,text:pageEdits.get(page)?.text??text,offset,next}));
       const result=call({op:'scanContext',pages:batch,cursor:index.cursor});
       indexMathPages(store,batch,result.pages,result.cursor);
     }catch(err){
-      if(liveMathWindow(cache))notify('公式上下文读取失败 · '+err.message);
+      if(valid()){
+        notify('公式上下文读取失败 · '+err.message);
+        if(earlierMacMath()===cache){
+          cache.readFailed=true;
+          refreshMathWindow(cache);
+        }
+      }
+    }finally{
+      cache.scanning=false;
     }
-  },cache.scanStarted?8:70);
+  },index.hint?0:cache.scanStarted?(cache.sparse?0:8):70);
   cache.scanStarted=true;
 }
 function refreshMathWindow(cache){
@@ -140,6 +174,7 @@ function refreshMathWindow(cache){
   }
   const {runs,store,meta,groups}=cache;
   if(!groups)return;
+  const restore=desktop&&window.__rillMac===true?flow.holdField():null;
   cache.groups=null;
   cache.missing=false;
   for(const r of groups.keys()){
@@ -155,10 +190,23 @@ function refreshMathWindow(cache){
     }
   }
   if(active?.field&&active.node.querySelector('.equation-preview'))updateMathPreview(active.field);
-  if(active?.field&&active.inlineEquation){
-    active.inlineCache=null;
-    refreshInlinePreview(active.field);
+  if(active?.cellEdit)macGridLive?.mathChanged();
+  const field=active?.field;
+  const prose=desktop&&window.__rillMac===true&&field&&active.inlineCache?.rows.length&&
+    field.value.includes('\\')&&canLocateInline(active.block.kind,field.value);
+  // The active block is skipped above so it keeps its real textarea.
+  // Refresh its neighboring equations even when the caret is in prose.
+  // A lone slash temporarily hides its closing delimiter from Markdown.
+  // Keep that pending pair until the next input can parse it again.
+  if(field&&(prose||active.inlineEquation)&&!active.inlineEquation?.commandStart){
+    if(prose){
+      activeInlineRanges(field,true);
+      active.inlineLayout=null;
+      if(!localInline.project(field))localInline.schedule();
+    }else active.inlineCache=null;
+    if(active.inlineEquation)refreshInlinePreview(field);
   }
+  restore?.();
 }
 function clearMathCache(){
     if(flow.store)mathIndexes.delete(flow.store);
@@ -171,15 +219,20 @@ function clearMathCache(){
 }
 hooks.start.push(()=>{
   pageReset.push(clearMathCache);
-  pageChanged.push(change=>{
+  pageChanged.push((change,replay)=>{
     const store=flow.store,index=store&&mathIndexes.get(store);
     if(!index)return;
     if(index.full){mathIndexes.delete(store);return}
-    const page=change?Math.min(...change.changes.map(c=>c.page)):0;
-    if(page>=index.next)return;
+    // History passes a null change to avoid recording its own replay.
+    // Its transaction still identifies every modified page. A tail undo
+    // must not discard earlier macros that were already verified.
+    const affected=(change??replay)?.changes;
+    const page=affected?.length?affected.reduce((first,c)=>Math.min(first,c.page),Infinity):0;
+    // A finalized page may depend on the first characters of the next.
+    if(page>index.next||page===index.next&&index.pending)return;
     // Re-read the seam before the first edited page, preserving older
     // checkpoints. Replacing the index also cancels any pending old reads.
-    const restart={...index,pending:null,next:0,count:0,units:0,full:false};
+    const restart={...index,hint:null,pending:null,next:0,count:0,units:0,full:false,localUntil:0};
     for(const pos of index.checkpoints.keys()){
       if(pos>=page&&pos)index.checkpoints.delete(pos);
       else restart.next=pos;

@@ -1,6 +1,6 @@
 // TeX snippets are plain source plus transient UTF-16 tab stops. Only
 // the resulting TeX enters the normal document history or clipboard.
-(()=>{
+const mathTools=(()=>{
   const templates=[
     ['分式','\\frac{«a»}{«b»}'],
     ['平方根','\\sqrt{«x»}'],
@@ -38,7 +38,9 @@
     return samples;
   }
   function canEdit(ui){
-    return active?.mathUI===ui&&ui.bar.isConnected&&!composing&&!state.readOnly&&!pageBusy&&!state.raw;
+    return active?.mathUI===ui&&ui.bar.isConnected&&!composing&&!state.readOnly&&!pageBusy&&!state.raw&&
+      (!ui.cell||!switching&&macGridHistory.owns(ui.field)&&ui.field===document.activeElement&&
+        ui.cell.raw===macGridLines.raw(ui.field));
   }
   function control(parent,name,label,title,onClick){
     const button=document.createElement('button');
@@ -54,7 +56,8 @@
   function focusRange(ui,from,to=from){
     ui.field.focus({preventScroll:true});
     ui.field.setSelectionRange(from,to);
-    markCaret();
+    if(ui.cell)macGridLive.refresh();
+    else markCaret();
   }
   function progress(ui){
     const s=ui.session;
@@ -115,13 +118,17 @@
     close(ui);
     if(command&&(field.selectionStart!==anchor||field.selectionEnd!==anchor))return;
     const insert=snippet(items[index],from,command?'':old.slice(from,to));
-    if(active.inlineEquation)insert.text=insert.text.replaceAll('\n',' ');
+    if(ui.cell||active.inlineEquation)insert.text=insert.text.replaceAll('\n',' ');
     const value=old.slice(0,from)+insert.text+old.slice(to);
     const outer=ui.session;
     const hole=outer?.slots[outer.index];
     const nested=hole&&from>=hole.start&&to<=hole.end;
-    replaceActive(value);
-    field.value=value;
+    if(ui.cell){
+      if(old!==ui.last||!macGridFormat.snippet(field,ui.cell,from,to,insert,value))return;
+    }else{
+      replaceActive(value);
+      field.value=value;
+    }
     ui.last=value;
     if(nested){
       // Completing a square root in a numerator must not drop the
@@ -133,8 +140,8 @@
     if(slot)focusRange(ui,slot.start,slot.end);
     else focusRange(ui,insert.end);
     progress(ui);
-    styleField();
-    showCaret();
+    if(ui.cell)macGridLive.refresh();
+    else{styleField();showCaret()}
   }
   function highlight(ui,index){
     const menu=ui.menu;
@@ -213,8 +220,8 @@
     const field=ui.field,offset=field.selectionStart;
     if(!canEdit(ui)||field!==document.activeElement||field.selectionEnd!==offset||
        !/[A-Za-z{*]/.test(field.value[offset-1]??'')||field.value.length>32000)return;
-    const bounds=active.inlineEquation??equationBounds(field.value);
-    const display=!active.inlineEquation;
+    const bounds=ui.cell??active.inlineEquation??equationBounds(field.value);
+    const display=!ui.cell&&!active.inlineEquation;
     if(!catalog||catalogPhysics!==syntaxFeatures.physics||catalogDisplay!==display){
       catalogPhysics=syntaxFeatures.physics;
       catalogDisplay=display;
@@ -238,7 +245,10 @@
       help.textContent=label;
       option.append(help);
     });
-    if(inline)inlineSamples(list,result.items);
+    if(inline){
+      inlineSamples(list,result.items);
+      ui.bar.querySelector('.mac-tex-draft')?.addEventListener('click',()=>close(ui),{once:true});
+    }
     active.node.append(list);
     field.setAttribute('aria-controls',list.id);
     field.setAttribute('aria-autocomplete','list');
@@ -249,9 +259,9 @@
     if(!canEdit(ui))return;
     if(ui.menu?.command)close(ui);
     else if(ui.menu){close(ui);return}
-    const range=active.inlineEquation??equationBounds(ui.field.value);
+    const range=ui.cell??active.inlineEquation??equationBounds(ui.field.value);
     if(!range)return;
-    const [from,to]=selection().map(i=>Math.max(range.start,Math.min(i,range.end)));
+    const [from,to]=[ui.field.selectionStart,ui.field.selectionEnd].map(i=>Math.max(range.start,Math.min(i,range.end)));
     const list=document.createElement('div');
     const inline=!!macInlineFloat?.sourceBox(ui.field);
     ui.menu={list,inline,items:templates,from,to};
@@ -277,8 +287,8 @@
     ui.field.focus({preventScroll:true});
     highlight(ui,0);
   }
-  function setup(field,bar){
-    const ui=active.mathUI={field,bar,last:field.value,inlineStart:active.inlineEquation?.start};
+  function setup(field,bar,cell){
+    const ui=active.mathUI={field,bar,cell,last:field.value,inlineStart:cell?.start??active.inlineEquation?.start};
     ui.trigger=control(bar,'math-templates-toggle','模板 ▾','选择公式模板 (Alt + ↓)',()=>openTemplates(ui));
     ui.trigger.setAttribute('aria-haspopup','listbox');
     ui.trigger.setAttribute('aria-expanded','false');
@@ -293,25 +303,35 @@
     bar.querySelector('.equation-done').before(ui.trigger,ui.step);
     return ui;
   }
-  hooks.start.push(()=>hooks.update.push(field=>{
-    const bar=active.node.querySelector('.equation-tools,.inline-math-tools');
-    if(active.mathUI&&(active.mathUI.bar!==bar||active.mathUI.inlineStart!==active.inlineEquation?.start)){
-      close(active.mathUI);
-      delete active.mathUI;
-    }
+  function remove(ui){
+    close(ui);
+    ui.trigger.remove();ui.step.remove();
+    if(active?.mathUI===ui)delete active.mathUI;
+  }
+  function releaseCell(bar){
+    if(active?.mathUI?.cell&&active.mathUI.bar===bar)remove(active.mathUI);
+  }
+  function update(field,bar,cell){
+    const old=active.mathUI;
+    if(old&&(old.bar!==bar||old.field!==field||old.inlineStart!==(cell?.start??active.inlineEquation?.start)))
+      remove(old);
     if(!bar)return;
-    const ui=active.mathUI??setup(field,bar);
+    const ui=active.mathUI??setup(field,bar,cell);
+    ui.cell=cell;
     if(ui.menu)close(ui);
     retainStops(ui);
     if(ui.last!==field.value){
       ui.last=field.value;
       suggest(ui);
     }
-  }));
+  }
+  hooks.start.push(()=>hooks.update.push(field=>update(field,active.node.querySelector('.equation-tools,.inline-math-tools'))));
   function dismiss(e){
     const ui=active?.mathUI;
     if(!ui?.menu||ui.trigger.contains(e.target)||ui.menu.list.contains(e.target))return;
     if(e.type==='focusin'&&e.target===ui.field)return;
+    // Moving the preview before click would lose the source selection.
+    if(e.type==='pointerdown'&&e.target.closest('.mac-tex-docked .mac-tex-draft'))return;
     close(ui);
   }
   document.addEventListener('pointerdown',dismiss,true);
@@ -321,7 +341,7 @@
     const ui=active?.mathUI;
     if(ui?.menu?.command)placeCompletions(ui);
   });
-  hooks.key.unshift((e,key,mod)=>{
+  function keys(e,key,mod){
     const ui=active?.mathUI;
     if(!ui||ui.field!==e.target||!canEdit(ui)||mod)return false;
     if(e.altKey&&key==='arrowdown'){
@@ -351,5 +371,13 @@
     }else return false;
     e.preventDefault();
     return true;
-  });
+  }
+  hooks.key.unshift(keys);
+  // The cell editor consumes Tab, Enter, Escape and arrows before the
+  // paragraph key handler. Give only a live math picker or slot priority.
+  if(desktop&&window.__rillMac===true)paper.addEventListener('keydown',event=>{
+    if(!active?.mathUI?.cell||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+    if(keys(event,event.key.toLowerCase(),event.metaKey||event.ctrlKey))event.stopPropagation();
+  },true);
+  return {cell:update,releaseCell};
 })();

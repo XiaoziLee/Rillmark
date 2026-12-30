@@ -1,3 +1,105 @@
+// One line terminator closes the last table row. Only a second
+// newline supplies a paragraph of its own at the end of the document.
+function macFinalGrid(items,pos,edge){
+  const last=items.at(-1);
+  if(edge==='last'&&pos===state.text.length&&last?.kind==='table'&&
+     !sourceFragment(last)&&last.end===pos-1&&state.text[last.end]==='\n')return last;
+}
+function macGridCanMove(event){
+  return !event.defaultPrevented&&event.cancelable&&!state.readOnly&&!switching&&!pageBusy&&
+    !streamSelection.current&&event.target===document.activeElement&&macGridHistory.owns(event.target);
+}
+
+// Keep native selection and grapheme movement inside the input. Only a
+// collapsed caret at the outer edge can cross to the next cell in its row.
+function macGridArrow(event,row,col,width){
+  const {key,target}=event;
+  if(!key.startsWith('Arrow')||event.shiftKey||event.metaKey||event.ctrlKey||event.altKey||
+     !macGridCanMove(event))return;
+  const vertical=key==='ArrowUp'||key==='ArrowDown';
+  const direction=key==='ArrowUp'||key==='ArrowLeft'?-1:1;
+  if(vertical&&target.localName==='textarea'&&(direction<0?
+     target.value.slice(0,target.selectionStart).includes('\n'):
+     target.value.includes('\n',target.selectionEnd)))return;
+  if(vertical)return {row:row+direction,col,direction,vertical};
+  if(key!=='ArrowLeft'&&key!=='ArrowRight'||target.selectionStart!==target.selectionEnd||
+     target.selectionStart!==(direction<0?0:target.value.length))return;
+  const index=row*width+col+direction;
+  return {row:Math.floor(index/width),col:(index+width)%width,direction,vertical};
+}
+
+function macGridBoundary(up,input,line){
+  const {block,start}=active;
+  const i=blocks.indexOf(block);
+  if(i<0)return false;
+  if(line){
+    if(up?line.start!==block.start||block.gridPart.repeated:
+       line.end!==block.end&&state.text.slice(line.end,block.end)!=='\n')return false;
+  }else if(block.kind!=='table'||sourceFragment(block))return false;
+  const neighbor=state.large||state.dense?flow.adjacent(block,up):blocks[i+(up?-1:1)];
+  if(neighbor){
+    // A repeated header is inside the same logical table. Leave that
+    // move to the physical row lookup, including truncated window edges.
+    if(line&&neighbor.kind==='table-fragment'&&
+       (!neighbor.gridPart||neighbor.gridPart.blockStart===block.gridPart.blockStart))return false;
+    if(!macRule.pick(neighbor)){
+      const pos=up?macBlocks.last(neighbor):macBlocks.first(neighbor);
+      draw(pos,pos,{left:up,macEdge:up?'last':'first'});
+    }
+    return true;
+  }
+  const pos=up?start:line?.end??active.end;
+  if(up){
+    if(pos!==0||state.large&&flow.store.pieces[0].page!==0)return false;
+  }else{
+    if(state.large&&flow.store.pieces.at(-1).page!==flow.store.total-1)return false;
+    if(state.text.slice(pos)==='\n\n'){
+      draw(pos+2);
+      return true;
+    }
+    if(pos!==state.text.length&&state.text.slice(pos)!=='\n')return false;
+  }
+  // Merely visiting either side of the table must leave the Markdown,
+  // recovery draft and undo stack untouched.
+  const row=+input.dataset.row,col=+input.dataset.col;
+  const at=line?.start??(row?state.text.lastIndexOf('\n',pos-1)+1:start);
+  const cell={col,length:input.value.length,
+    range:[input.selectionStart,input.selectionEnd,input.selectionDirection]};
+  draw(pos,pos,{left:!up,gridGap:{at,cell,leading:up}});
+  return true;
+}
+
+// The first edit creates the separator and the text in one history entry.
+// Keep a terminal newline after the new paragraph, including a lone CRLF.
+function writeMacGridGap(owner,value,typing=false){
+  const {at,cell,leading}=owner.gridGap;
+  const before=[at,at,'none',cell],base=owner.start+(leading?0:2),field=owner.field;
+  const after=field.value===value?[base+field.selectionStart,base+field.selectionEnd,field.selectionDirection]:
+    [base+value.length,base+value.length,'none'];
+  owner.gridGap=null;
+  editCommands.record(before,after,()=>replaceActive(leading?value+'\n\n':'\n\n'+value,typing));
+  owner.start=owner.block.start=base;
+  owner.end=owner.block.end=base+value.length;
+}
+function macGridGapKeys(event){
+  if(!active?.gridGap||event.target!==active.field||event.defaultPrevented||composing||
+     event.isComposing||event.keyCode===229||state.raw||state.readOnly||switching||pageBusy)return;
+  const {at,cell,leading}=active.gridGap;
+  const key=event.key;
+  const arrow=key.startsWith('Arrow');
+  if(key==='Backspace'||key==='Delete'||arrow){
+    if(arrow&&(event.altKey||event.metaKey||event.ctrlKey||event.shiftKey))return;
+    event.preventDefault();
+    const toward=leading?key==='ArrowDown'||key==='ArrowRight':key==='ArrowUp'||key==='ArrowLeft';
+    if(!event.repeat&&(toward||key==='Backspace'||leading&&key==='Delete'))draw(at,at,{historyCell:cell});
+  }else if(key==='Enter'&&!event.shiftKey&&!event.altKey){
+    event.preventDefault();
+    writeMacGridGap(active,'');
+    draw(active.start);
+  }
+}
+paper.addEventListener('keydown',macGridGapKeys,true);
+
 // Measure before draw() removes the reading table. These offsets are local
 // to a cell, so a repeated label in another row cannot steal the click.
 function gridPointerOptions(event,block,cell){
@@ -5,17 +107,26 @@ function gridPointerOptions(event,block,cell){
   if(!desktop||window.__rillMac!==true||block.kind!=='table'||
      event.button!==0||event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return opt;
   opt.macCell={table:cell.closest('table'),scrollLeft:block.node.scrollLeft,top:cell.getBoundingClientRect().top};
-  Object.assign(opt.macCell,macGridPoint(event,cell));
+  Object.assign(opt.macCell,macGridPoint(event,cell,block));
   return opt;
 }
 
-function macGridPoint(event,cell){
-  if(cell.querySelector('math,svg,img,button,.image-missing'))return;
+function macGridPoint(event,cell,owner){
+  if(cell.querySelector('svg,button,img:not([data-path])'))return;
   const {clientX:x,clientY:y}=event;
+  const mixed=cell.querySelector('math,img[data-path],.image-missing');
+  if(mixed){
+    const hit=document.elementFromPoint(x,y);
+    const picture=hit?.closest('img[data-path],.image-missing');
+    if(picture&&cell.contains(picture))return {cell,owner,node:picture,picture:true};
+    const math=hitMacInline(hit,x,y);
+    if(math&&cell.contains(math))return {cell,owner,node:math};
+  }
   const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
   const node=hit?.offsetNode??hit?.startContainer;
   if(node?.nodeType===3&&cell.contains(node)){
     const offset=hit.offset??hit.startOffset;
+    if(mixed||cell.querySelector('br'))return {cell,owner,node,offset};
     const range=document.createRange();
     range.selectNodeContents(cell);
     range.setEnd(node,offset);
@@ -26,10 +137,45 @@ function macGridPoint(event,cell){
 // The grid parser has already decoded pipes. Reuse Rust's UTF-16 spans
 // for paired formatting, and accept the result only if the complete
 // visible text matches. Generated content retains the existing fallback.
-function macGridCaret({text,at,after},value){
+function macGridPick({text,at,after,cell,owner,node,offset,picture},value){
+  if(cell){
+    if(picture){
+      // Use the decoded cell, never the caption or the filename as a
+      // search key. The same path can occur twice around a line break.
+      const slots=cell.querySelectorAll('img[data-path],.image-missing');
+      const runs=macGridFormat.runs(value).filter(r=>r.image);
+      if(runs.length!==slots.length)return;
+      let range;
+      for(const [i,slot] of slots.entries()){
+        const img=slot.restoreImage??slot,r=runs[i];
+        if(img.dataset.path!==r.image.path||img.alt!==r.image.alt)return;
+        if(slot===node)range=macPictureRange(value,r).map(n=>macGridLines.position(value,n));
+      }
+      return range;
+    }
+    // Map the decoded cell as one inline paragraph. A MathML subtree is
+    // one verified source range, even when the same TeX appears twice.
+    const block={node:cell,kind:'paragraph',start:owner.start,end:owner.end};
+    value=macGridLines.display(value);
+    const projection=emojiProjection(value,block);
+    for(const run of sourceRuns(block,value,projection)){
+      if(run.node!==node)continue;
+      if(node.localName==='math'){
+        // The start is projected through emoji locations, while end is
+        // the exact source offset before the closing delimiter.
+        const start=projection?.source(run.body)??run.body;
+        if(start<run.end)return [start,run.end];
+        return;
+      }
+      const pos=run.from+offset;
+      const caret=projection?.source(pos)??pos;
+      return [caret,caret];
+    }
+    return;
+  }
   if(!value||!text||at>text.length)return;
   const source=value.trim(),padding=value.length-value.trimStart().length;
-  if(source===text)return padding+at;
+  if(source===text)return [padding+at,padding+at];
   const runs=call({op:'inlineProjection',text:source,inline:state.inline,syntax:syntaxFeatures});
   if(!runs?.length||runs.some(run=>run.glyph||run.tag==='math'))return;
   const hidden=runs.flatMap(r=>[[r.start,r.body],[r.tail,r.end]]).sort((a,b)=>a[0]-b[0]);
@@ -40,7 +186,7 @@ function macGridCaret({text,at,after},value){
     plain+=source.slice(from,start);
     from=end;
   }
-  if(plain===text&&result!=null)return padding+result;
+  if(plain===text&&result!=null)return [padding+result,padding+result];
 }
 
 hooks.mount.push((node,block)=>{
@@ -69,9 +215,10 @@ function macGridReading(text,changed=text){
 }
 
 function macFillFace(face,value,original){
-  if(!original||original.querySelector('img:not([src])')){
+  if(!original){
     face.textContent=value;return;
   }
+  if(original.querySelector('img:not([src])'))imageView.cell(face,original);
   face.replaceChildren();
   while(original.firstChild)face.append(original.firstChild);
 }
@@ -85,6 +232,7 @@ function macCellFace(cell,input,original){
   face.setAttribute('aria-hidden','true');face.inert=true;
   macFillFace(face,input.value,original);
   cell.style.textAlign=input.style.textAlign;
+  if(input.localName==='textarea')cell.style.setProperty('--cell-lines',input.rows);
   cell.append(face);
 }
 
@@ -122,7 +270,7 @@ function compactMacGrid({root,host,bar,rows,cols,alignments,size,done,table,
   table.addEventListener('focusout',e=>{
     const input=e.target;
     if(input.value===previous||!input.isConnected||active!==editor)return;
-    const original=macGridReading(source(),input.value)?.rows[+input.dataset.row]?.cells[+input.dataset.col];
+    const original=macGridReading(source(),macGridLines.raw(input))?.rows[+input.dataset.row]?.cells[+input.dataset.col];
     macFillFace(input.nextElementSibling,input.value,original);
   });
   // The transparent input would otherwise use raw Markdown widths for a
@@ -132,25 +280,16 @@ function compactMacGrid({root,host,bar,rows,cols,alignments,size,done,table,
   table.addEventListener('pointerdown',event=>{
     hit=null;
     const input=event.target;
-    if(!input.matches('input[data-row]')||input===document.activeElement||event.button||
+    if(!input.matches(':is(input,textarea.mac-grid-lines)[data-row]')||input===document.activeElement||event.button||
        event.altKey||event.metaKey||event.ctrlKey||event.shiftKey||!ready())return;
     const face=input.nextElementSibling;
     if(!face.childElementCount)return;
     input.style.pointerEvents='none';
     face.inert=false;
     try{
-      const math=document.elementFromPoint(event.clientX,event.clientY)?.closest('math');
-      let at;
-      if(math&&face.contains(math)){
-        const items=[...face.querySelectorAll('math')];
-        const ranges=inlineRanges(editor,input.value).filter(r=>r.html);
-        if(items.length===ranges.length&&items.every((el,i)=>el.outerHTML===ranges[i].html))
-          at=ranges[items.indexOf(math)].end;
-      }else{
-        const point=macGridPoint(event,face);
-        if(point)at=macGridCaret(point,input.value);
-      }
-      if(at!=null)hit={input,at};
+      const point=macGridPoint(event,face,editor);
+      const range=point&&macGridPick(point,macGridLines.raw(input));
+      if(range)hit={input,range};
     }finally{
       input.style.pointerEvents='';face.inert=true;
     }
@@ -159,7 +298,7 @@ function compactMacGrid({root,host,bar,rows,cols,alignments,size,done,table,
     const point=hit;hit=null;
     if(point?.input===event.target&&event.detail===1&&document.activeElement===point.input&&
        point.input.selectionStart===point.input.selectionEnd&&ready())
-      point.input.setSelectionRange(point.at,point.at);
+      point.input.setSelectionRange(...point.range);
   });
   root.classList.add('mac-grid');
   bar.setAttribute('role','toolbar');

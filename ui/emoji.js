@@ -1,36 +1,50 @@
 // Both the read view and active paragraph use the parser's source ranges.
+function mayHaveEmoji(text){
+  return syntaxFeatures.emoji&&text.includes(':')&&/:[a-z0-9_+-]{1,48}:/.test(text);
+}
 function emojiLocations(text){
-  if(state.raw||!syntaxFeatures.emoji||text.length>65536||!/:[a-z0-9_+-]{1,48}:/.test(text))return [];
+  if(state.raw||text.length>65536||!mayHaveEmoji(text))return [];
   return call({op:'emojiLocations',text,inline:state.inline});
 }
 // Pointer positions refer to the displayed string. Convert only the block
 // being clicked and snap any point inside a combined glyph to a token edge.
-function emojiProjection(text){
+function emojiProjection(text,block){
   const locations=emojiLocations(text);
-  if(!locations.length)return null;
-  const pieces=[];
-  let last=0;
+  // A reader text node may contain several decoded symbols. Resolve
+  // all of them before searching for its text, even across a link.
+  const reader=block&&macBlocks.readerMap(block,text);
+  if(reader?.runs){
+    for(const r of reader.runs)if(r.glyph)locations.push([r.start,r.end,r.glyph]);
+    // An escaped colon can also occur in the emoji spelling map.
+    locations.sort((a,b)=>a[0]-b[0]);
+    let n=0;
+    for(const loc of locations)if(!n||loc[0]>=locations[n-1][1])locations[n++]=loc;
+    locations.length=n;
+  }
+  if(!locations.length)return reader?{...reader,text,source:i=>i,display:i=>i}:null;
+  const pieces=[],bounds=[];
+  let last=0,delta=0;
   for(const [from,to,glyph] of locations){
     pieces.push(text.slice(last,from),glyph);
+    bounds.push([from,to,from+delta,from+delta+glyph.length]);
+    delta+=glyph.length-(to-from);
     last=to;
   }
   pieces.push(text.slice(last));
-  return {text:pieces.join(''),display(at){
-    let delta=0;
-    for(const [from,to,glyph] of locations){
-      if(at<=from)break;
-      if(at<to)return from+delta+((at-from)*2<to-from?0:glyph.length);
-      delta+=glyph.length-(to-from);
+  // Every link and formula requests two or more mappings. Search by
+  // the relevant start column instead of rescanning all earlier glyphs.
+  function translate(at,col){
+    let lo=0,hi=bounds.length;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(bounds[mid][col]<at)lo=mid+1;else hi=mid;
     }
-    return at+delta;
-  },source(at){
-    for(const [from,to,glyph] of locations){
-      if(at<=from)return at;
-      if(at<from+glyph.length)return (at-from)*2<glyph.length?from:to;
-      at+=to-from-glyph.length;
-    }
-    return at;
-  }};
+    if(!lo)return at;
+    const r=bounds[lo-1],other=2-col;
+    if(at>=r[col+1])return at-r[col+1]+r[other+1];
+    return (at-r[col])*2<r[col+1]-r[col]?r[other]:r[other+1];
+  }
+  return {...reader,text:pieces.join(''),display:at=>translate(at,0),source:at=>translate(at,2)};
 }
 
 // Suggestions are transient. The undoable edit inserts the original spelling,
@@ -83,8 +97,12 @@ function emojiProjection(text){
     else if(option.offsetTop+option.offsetHeight>list.scrollTop+list.clientHeight)
       list.scrollTop=option.offsetTop+option.offsetHeight-list.clientHeight;
   }
-  function place(){
-    const {field,list,caret,text}=menu;
+  function anchor({field,caret,text}){
+    // A long URL, math body or list prefix can wrap the source field
+    // several lines away from the rendered caret. Never move focus to
+    // the menu or unfold the rest of the paragraph to measure it.
+    const box=desktop&&window.__rillMac===true&&projectedCaretBox(field);
+    if(box?.height)return box;
     const style=getComputedStyle(field),rect=field.getBoundingClientRect();
     const probe=document.createElement('div'),mark=document.createElement('span');
     Object.assign(probe.style,{position:'fixed',top:0,left:0,visibility:'hidden',pointerEvents:'none',
@@ -95,12 +113,18 @@ function emojiProjection(text){
     document.body.append(probe);
     const x=rect.left+mark.offsetLeft-field.scrollLeft;
     const y=rect.top+mark.offsetTop-field.scrollTop;
-    const bottom=y+mark.offsetHeight+5;
+    const bottom=y+mark.offsetHeight;
     probe.remove();
+    return {left:x,top:y,bottom};
+  }
+  function place(){
+    const {list}=menu;
+    const {left:x,top:y,bottom:edge}=anchor(menu);
+    const bottom=edge+5;
     const frame=scrollPane.getBoundingClientRect();
     const above=y-frame.top-12,below=frame.bottom-bottom-8;
     if(Math.max(above,below)<46||y>frame.bottom||bottom<frame.top){close();return}
-    const up=below<Math.min(280,list.offsetHeight)&&above>below;
+    const up=below<Math.min(280,list.scrollHeight+2)&&above>below;
     list.style.maxHeight=Math.min(280,up?above:below)+'px';
     list.style.left=Math.max(6,Math.min(innerWidth-list.offsetWidth-6,x-16))+'px';
     list.style.top=(up?y-5-list.offsetHeight:bottom)+'px';
@@ -139,7 +163,7 @@ function emojiProjection(text){
     select(0);
     place();
   });
-  hooks.key.unshift((event,key,mod)=>{
+  function keys(event,key,mod){
     if(!menu)return false;
     if(!current()||event.target!==menu.field||mod||event.altKey||event.shiftKey){close();return false}
     if(key==='escape')close();
@@ -148,10 +172,12 @@ function emojiProjection(text){
     else {close();return false}
     event.preventDefault();
     return true;
-  });
+  }
   const dismiss=()=>{if(menu&&!current())close()};
   hooks.status.push(dismiss);
-  hooks.start.push(()=>resetHooks.push(close));
+  // A visible completion owns Return before a heading split, a new
+  // quoted line or a list continuation can consume the same keystroke.
+  hooks.start.push(()=>{hooks.key.unshift(keys);resetHooks.push(close)});
   document.addEventListener('selectionchange',dismiss);
   document.addEventListener('pointerdown',e=>{if(menu&&!menu.list.contains(e.target))close()},true);
   paper.addEventListener('compositionstart',close,true);

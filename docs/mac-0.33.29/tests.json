@@ -1,0 +1,432 @@
+{
+  "version": "0.33.29",
+  "source": "4d864b4106b68cb863a412a7a74c53e9b838d26f",
+  "tests": "7c8f01792ce690659da916a3e2d05af72c78e390",
+  "editorSHA256": "86a2ac373cb36890e08d401f4a223f1ce2819c9a8a263234ce5ca6b5c006fa6e",
+  "archives": {
+    "Rillmark-0.33.29-macOS-arm64.zip": {
+      "sha256": "0f4fe8ee5475752d7bddf5c57132769c60ffa3f38c8c52fa07ef0309ed38734b",
+      "bytes": 6061269,
+      "architecture": "arm64",
+      "adHoc": true,
+      "members": 5
+    },
+    "Rillmark-0.33.29-macOS-x86_64.zip": {
+      "sha256": "a1c3ea2fed9ba62f7a37008b4a8774e087975588d01ec4c86f1272c41152d272",
+      "bytes": 6386491,
+      "architecture": "x86_64",
+      "adHoc": true,
+      "members": 5
+    }
+  },
+  "rust": {
+    "lib29": [
+      {
+        "passed": 693,
+        "ignored": 0
+      }
+    ],
+    "native29": [
+      {
+        "passed": 152,
+        "ignored": 16
+      }
+    ],
+    "recover29": [
+      {
+        "passed": 334,
+        "ignored": 2
+      }
+    ],
+    "optional29": [
+      {
+        "passed": 16,
+        "ignored": 0
+      }
+    ],
+    "formats29": [
+      {
+        "passed": 1,
+        "ignored": 0
+      }
+    ],
+    "revision29": [
+      {
+        "passed": 1,
+        "ignored": 0
+      }
+    ]
+  },
+  "web": {
+    "webkit": 225,
+    "chromium": 225,
+    "node": 34,
+    "example": "Logo.md",
+    "exampleWidths": [
+      880
+    ],
+    "exampleScreenshotScale": 2
+  },
+  "python": {
+    "packaging": 5,
+    "bench": 7
+  },
+  "largeFiles": {
+    "GRID": {
+      "checks": 16,
+      "steps": 120,
+      "targets": [
+        284,
+        542,
+        88
+      ],
+      "windows": [
+        0,
+        2,
+        4,
+        6,
+        5,
+        3,
+        1
+      ],
+      "bytes": 3276881,
+      "sha256": "cac386516cc0e35f739f5d594f7fd99ffc7733b510dbca43bb54282a9b288b1c"
+    },
+    "GRID_SEAMS": {
+      "checks": 147
+    },
+    "GIB_GRID": {
+      "checks": 26,
+      "steps": 219,
+      "targets": [
+        238,
+        1240,
+        1531,
+        233,
+        1235,
+        1540,
+        1531
+      ],
+      "windows": [
+        0,
+        2,
+        8191,
+        8193,
+        16379,
+        16378,
+        16377,
+        16376,
+        16375,
+        1,
+        3
+      ],
+      "seam": 1535,
+      "bytes": 1073741824,
+      "comparisons": 9
+    },
+    "GIB": {
+      "checks": 21,
+      "steps": 338,
+      "targets": [
+        76,
+        348,
+        385
+      ],
+      "windows": [
+        0,
+        2,
+        8191,
+        8193,
+        8195,
+        16379,
+        16378,
+        16377,
+        16376,
+        16375
+      ],
+      "bytes": 1073741824,
+      "finalBytes": 1073741848,
+      "comparisons": 6
+    },
+    "END_BLOCKS": {
+      "checks": 114
+    }
+  },
+  "nativeWindow": {
+    "native-rendered": {
+      "MiB": 1024,
+      "steps": 307,
+      "manual": 307,
+      "frames": 0,
+      "rows": [
+        211,
+        407,
+        140
+      ],
+      "windows": [
+        0,
+        2,
+        4,
+        3
+      ],
+      "sha256": {
+        "before": "db7ec02c9b96c0d1f1def5f4299dddd9febef537144636f07a145c638b5b72f1",
+        "edited": "fd06cf55d2354799d06ba50168582f6242f47c410a749c255cc2fbb9211b1a7b",
+        "undo": "55a937ecae5a7cf0eb0e88ee5fb54c9e11e0f40e3b5a9426e82b647ab372c968",
+        "redo": "fd06cf55d2354799d06ba50168582f6242f47c410a749c255cc2fbb9211b1a7b"
+      }
+    },
+    "visible-rendered": {
+      "MiB": 1024,
+      "steps": 308,
+      "manual": 0,
+      "frames": 308,
+      "rows": [
+        210,
+        407,
+        140
+      ],
+      "windows": [
+        0,
+        2,
+        4,
+        3
+      ],
+      "sha256": {
+        "before": "db7ec02c9b96c0d1f1def5f4299dddd9febef537144636f07a145c638b5b72f1",
+        "edited": "a1996e4fb52766c850bbe26fda3de4ebc30f06d4e970698e27367ec97672f68e",
+        "undo": "123db307757742b8e152a42f610cfaaec3cd1193e5f3e443944f8e5b36f82275",
+        "redo": "a1996e4fb52766c850bbe26fda3de4ebc30f06d4e970698e27367ec97672f68e"
+      }
+    },
+    "native-line": {
+      "MiB": 1024,
+      "manual": 15,
+      "frames": 0,
+      "bytes": [
+        1073741824,
+        1073741809,
+        1073741828,
+        1073741824,
+        1073741828
+      ],
+      "sha256": "cfa5b7af222a3d0eaa4c33c845e67dca34b3cd514869df15f286977738db2f00"
+    },
+    "visible-line": {
+      "MiB": 1024,
+      "manual": 0,
+      "frames": 15,
+      "bytes": [
+        1073741824,
+        1073741809,
+        1073741828,
+        1073741824,
+        1073741828
+      ],
+      "sha256": "cfa5b7af222a3d0eaa4c33c845e67dca34b3cd514869df15f286977738db2f00"
+    },
+    "frameDefinition": "WebKit animation frame callback. No physical frame rate was measured."
+  },
+  "startup": {
+    "host": "Apple silicon Mac",
+    "rounds": 1,
+    "x86_64_runtime": "Rosetta",
+    "conditions": "System path only. One startup per case during other checks. Timings end at the first frame signal.",
+    "arm64": {
+      "blank": {
+        "loaded": false,
+        "firstFrameMs": 2352.732
+      },
+      "short": {
+        "loaded": true,
+        "firstFrameMs": 879.314
+      },
+      "1MiB": {
+        "loaded": true,
+        "firstFrameMs": 908.366
+      },
+      "100MiB": {
+        "loaded": true,
+        "firstFrameMs": 883.334
+      },
+      "1GiB": {
+        "loaded": true,
+        "firstFrameMs": 829.665
+      },
+      "singleLine100MiB": {
+        "loaded": true,
+        "firstFrameMs": 1044.639
+      }
+    },
+    "x86_64": {
+      "blank": {
+        "loaded": false,
+        "firstFrameMs": 5729.085
+      },
+      "short": {
+        "loaded": true,
+        "firstFrameMs": 3387.465
+      },
+      "1MiB": {
+        "loaded": true,
+        "firstFrameMs": 1175.066
+      },
+      "100MiB": {
+        "loaded": true,
+        "firstFrameMs": 931.549
+      },
+      "1GiB": {
+        "loaded": true,
+        "firstFrameMs": 1028.93
+      },
+      "singleLine100MiB": {
+        "loaded": true,
+        "firstFrameMs": 1196.611
+      }
+    }
+  },
+  "readme": {
+    "languages": [
+      "en",
+      "zh-CN"
+    ],
+    "widthPx": [
+      1000,
+      768,
+      390,
+      320
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "motion": [
+      "full",
+      "reduced"
+    ],
+    "cases": 32
+  },
+  "formulaBoxes": {
+    "reference": "pdfTeX",
+    "count": 359,
+    "measurements": [
+      "width",
+      "height",
+      "depth"
+    ],
+    "polynomials": {
+      "count": 40,
+      "sizePx": [
+        16,
+        18,
+        24,
+        32
+      ],
+      "surfaces": [
+        "editor",
+        "exported HTML"
+      ],
+      "tolerancePt": 0.08,
+      "order": [
+        "width",
+        "above baseline",
+        "below baseline"
+      ],
+      "webkit0.33.28": {
+        "maxAbsoluteErrorPt": [
+          7.752840985324944,
+          1.25046501060171,
+          1.8841493920335433
+        ],
+        "outsideTolerance": 40
+      },
+      "webkit0.33.29": {
+        "maxAbsoluteErrorPt": [
+          0.0722513417190811,
+          0.030330231742349056,
+          0.011573019644045779
+        ],
+        "outsideTolerance": 0
+      },
+      "chromium0.33.29": {
+        "maxAbsoluteErrorPt": [
+          0.0722513417190811,
+          0.030330825471699185,
+          0.011573325471698759
+        ],
+        "outsideTolerance": 0
+      }
+    },
+    "arguments": {
+      "count": 32,
+      "sizePx": [
+        16,
+        18,
+        24,
+        32
+      ],
+      "surfaces": [
+        "editor",
+        "exported HTML"
+      ],
+      "tolerancePt": 0.08,
+      "order": [
+        "width",
+        "above baseline",
+        "below baseline"
+      ],
+      "webkit0.33.28": {
+        "maxAbsoluteErrorPt": [
+          8.830669224238235,
+          0.9549083346706642,
+          0.08113664570230616
+        ],
+        "outsideTolerance": 32
+      },
+      "webkit0.33.29": {
+        "maxAbsoluteErrorPt": [
+          0.05653773584905508,
+          0.030330231742349056,
+          0.011573019644045779
+        ],
+        "outsideTolerance": 0
+      },
+      "chromium0.33.29": {
+        "maxAbsoluteErrorPt": [
+          0.05653773584905508,
+          0.030330825471699185,
+          0.011573325471698759
+        ],
+        "outsideTolerance": 0
+      }
+    }
+  },
+  "typing": {
+    "charactersTyped": 12,
+    "unchangedPictures": 2,
+    "unchangedFractions": 2,
+    "measurement": "Observed DOM removals",
+    "baseline": "785892a8ca9d9a4e64665df6ff11ec691964ade7",
+    "baselineWebkit": {
+      "short": 48,
+      "dense": 48,
+      "fragment": 48,
+      "paged": 48
+    },
+    "webkit": {
+      "short": 0,
+      "dense": 0,
+      "fragment": 0,
+      "paged": 0
+    },
+    "chromium": {
+      "short": 0,
+      "dense": 0,
+      "fragment": 0,
+      "paged": 0
+    }
+  },
+  "reruns": [
+    "One local PicGo mock version check timed out under concurrent compilation. All 152 native library tests passed serially with the original timeout."
+  ]
+}

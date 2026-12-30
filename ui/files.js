@@ -358,7 +358,9 @@ window.rillNative=info=>{
   if(info.type==='entryMatches'){workspaceMatches?.(info);return}
   if(info.type==='headingData'){headingIndex.accept(info);return}
   if(info.type==='metricsData'){sourceMetrics.accept(info);return}
-  if(info.type==='windowData'||info.type==='indexData'){acceptWindow(info);return}
+  if(info.type==='windowData'||info.type==='indexData'||info.type==='mathData'||info.type==='referenceData'){
+    acceptWindow(info);return;
+  }
   if(info.type==='opened'){
     finishSwitch(false);
     documentId=info.documentId??documentId;

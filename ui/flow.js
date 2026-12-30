@@ -10,7 +10,8 @@ const flow=(()=>{
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
   const runFor=pos=>runs.find(r=>pos<r.end)??runs.at(-1);
   const blockAt=pos=>blocks.find(b=>b.start<=pos&&b.end>=pos);
-  const wrappedText=b=>['paragraph','source','context-pending'].includes(b.kind);
+  const wrappedText=b=>!!b.listPart||!!b.quotePart||['paragraph','source','context-pending'].includes(b.kind)||
+    b.kind==='code'&&b.node?.classList.contains('mac-code-part');
   function reset(){
     observer?.disconnect();
     cancelAnimationFrame(frame);frame=0;
@@ -53,7 +54,67 @@ const flow=(()=>{
           return {pos,dy:rect.top-view.top,glyph:true};
       }
     }
-    return visible();
+    // A code run may begin dozens of rows above the viewport. Loading
+    // the preceding page moves its split point, so its top is no longer
+    // a stable reference. Pin an actual character on the visible line.
+    const anchor=visible();
+    if(!state.raw&&desktop&&window.__rillMac===true){
+      // Soft lines share one paragraph. The top of that paragraph may be
+      // off screen, and its first line can change after a disk read.
+      const quote=blocks.find(b=>b.start===anchor.pos&&b.quotePart&&b!==active?.block);
+      if(quote){
+        const view=scrollPane.getBoundingClientRect(),range=document.createRange();
+        const raw=state.text.slice(quote.start,quote.end),projection=emojiProjection(raw,quote);
+        for(const {node,from,skip=0} of sourceRuns(quote,raw,projection,true)){
+          if(node.nodeType!==3)continue;
+          const i=node.data.slice(skip).search(/\S/);
+          if(i<0)continue;
+          const start=i+skip;
+          range.setStart(node,start);
+          range.setEnd(node,start+(node.data.codePointAt(start)>65535?2:1));
+          const box=range.getBoundingClientRect();
+          if(box.top>=view.bottom)break;
+          if(!box.height||box.top<view.top||box.bottom>view.bottom)continue;
+          const pos=quote.start+(projection?.source(from+start)??from+start);
+          return {pos,dy:box.top-view.top,glyph:true};
+        }
+      }
+      // List section boundaries move when a window is rebound. Pin the
+      // first visible label, not an invisible marker several rows above it.
+      const list=blocks.find(b=>b.start===anchor.pos&&b.listPart&&b!==active?.block);
+      if(list){
+        const view=scrollPane.getBoundingClientRect();
+        for(const li of list.node.querySelectorAll('li')){
+          const rect=li.getBoundingClientRect();
+          if(rect.top<view.top)continue;
+          if(rect.top>=view.bottom)break;
+          const walk=document.createTreeWalker(li,NodeFilter.SHOW_TEXT);
+          while(walk.nextNode()){
+            const node=walk.currentNode,i=node.data.search(/\S/);
+            if(i<0||node.parentElement.closest('math,button'))continue;
+            const pos=sourceOffset(list,node,i);
+            const box=pos!=null&&glyphBox(list,pos);
+            if(box?.height&&box.top>=view.top&&box.bottom<=view.bottom)
+              return {pos,dy:box.top-view.top,glyph:true};
+            break;
+          }
+        }
+      }
+      const b=blocks.find(b=>b.start===anchor.pos&&b.kind==='code'&&b.literal);
+      const pre=b!==active?.block&&b?.node?.querySelector('pre');
+      if(pre?.isConnected){
+        const view=scrollPane.getBoundingClientRect(),rect=pre.getBoundingClientRect();
+        const y=Math.min(view.bottom,rect.bottom)-Math.max(view.top,rect.top);
+        if(y>0){
+          const pos=streamLiteral.point({clientX:rect.left+18,
+            clientY:Math.max(view.top,rect.top)+y/2},b);
+          const box=glyphBox(b,pos);
+          if(box?.height&&box.top>=view.top&&box.bottom<=view.bottom)
+            return {pos,dy:box.top-view.top,glyph:true};
+        }
+      }
+    }
+    return anchor;
   }
   function glyphBox(b,pos){
     if(/[\udc00-\udfff]/.test(state.text[pos]))pos--;
@@ -121,6 +182,22 @@ const flow=(()=>{
     reflow();
     schedule();
   }
+  // A late formula can grow the last page while an input is focused.
+  // Measure in the same layout turn, before the bottom-following resize
+  // handler can move the line under the caret. Never follow a hidden field.
+  function holdField(cell){
+    const field=cell??active?.field;
+    if(!store||!layout||!field||field!==document.activeElement||!field.isConnected)return;
+    const view=scrollPane.getBoundingClientRect(),box=field.getBoundingClientRect();
+    if(box.bottom<=view.top||box.top>=view.bottom)return;
+    return ()=>{
+      if(field!==document.activeElement||!field.isConnected||
+         (cell?!macGridHistory.owns(cell):active?.field!==field))return;
+      measure();
+      const delta=field.getBoundingClientRect().top-box.top;
+      if(Math.abs(delta)>=.5)scrollPane.scrollTop+=delta;
+    };
+  }
   function measure(shown){
     if(!store||!layout)return;
     const top=scrollPane.scrollTop,a=shown??layout.at(top),y=a.y;
@@ -171,7 +248,7 @@ const flow=(()=>{
     const parsed=typeof renderMathRun==='function'?renderMathRun(r,resolved??runs,store,meta):
       call({op:'render',text,inline:state.inline,tags:equationTags});
     for(const b of parsed){b.start+=r.start;b.end+=r.start}
-    return macBlocks.paragraphs(parsed,r.start,r.end,head()===0,tail()===store.total-1);
+    return macBlocks.paragraphs(parsed,r.start,r.end,head()===0,tail()===store.total-1,r);
   }
   function inspectBlock(pos){
     if(pos==null)return;
@@ -201,7 +278,19 @@ const flow=(()=>{
     let focus=null;
     if(selection){
       const {pos,end}=selection;
+      if(pos===end)macQuotes.openGap(items,pos);
+      else macQuotes.combine(items,pos,end);
       focus=items.find(b=>pos>=b.start&&pos<=b.end&&end<=b.end);
+      focus??=macFinalGrid(items,pos,selection.macEdge);
+      if(selection.gridGap&&focus?.kind==='table'&&focus.end===pos)focus=null;
+      if(selection.gridGap&&focus?.gridPart){
+        // Keep the real row in the reader. A single terminal LF is
+        // outside the empty field and must survive the first edit.
+        if(focus.end===pos+1&&state.text[pos]==='\n'){
+          focus.end=pos;focus.gridPart.rowsEnd--;
+        }
+        if(focus.end===pos)focus=null;
+      }
       if(!focus){
         // A selection spanning several blocks must be editable in one field.
         const touched=items.filter(b=>b.end>pos&&b.start<end);
@@ -226,19 +315,19 @@ const flow=(()=>{
       section.onclick=e=>{
         if(state.readOnly||pageBusy||composing||switching||e.defaultPrevented||!getSelection().isCollapsed)return;
         const cell=e.target.closest('td,th');
-        if(cell&&b.gridPart&&!e.target.closest('input,button,a')){
-          if(!active?.field||active.node!==section)streamTable.open(b,cell);
+        if(cell&&b.gridPart&&!e.target.closest('input,textarea,button,a')){
+          if(!active?.field||active.node!==section)streamTable.open(b,cell,{event:e});
           return;
         }
         if(active?.node===section)return;
         if(b.literal){
           const pos=streamLiteral.point(e,b);
-          draw(pos,pos,{left:pos===b.end});
+          draw(pos,pos,{left:pos===b.end,codeHit:b.kind==='code'?b:null});
           return;
         }
         if(!cell&&pickMacInline(e,b))return;
         const pos=pointerOffset(e,b);
-        if(pos==null)return notify('无法确认公式位置，请在源码模式中编辑');
+        if(pos==null)return notify('无法确认原文位置，请在源码模式中编辑');
         draw(pos,pos,cell?gridPointerOptions(e,b,cell):{still:true});
       };
       if(retained&&b.end<=retained.start)node.insertBefore(section,retained.node);
@@ -253,9 +342,17 @@ const flow=(()=>{
   }
   function paint(){
     const y=scrollPane.scrollTop,h=height();
+    const first=runs[0];
+    // A long first line can have hundreds of formulas. At rest, render
+    // through the bottom plus a few lines. Expand the usual look-ahead
+    // gradually on the first scroll, before the user reaches the next run.
+    const opening=desktop&&window.__rillMac===true&&state.large&&!state.raw&&!head()&&
+      y<h*.6&&first.kind==='paragraph'&&first.partial&&first.lines===1&&
+      first.end<first.blockEnd&&first.end<=1536&&state.text[first.end-1]!=='\n';
+    const bottom=y+(opening?1.1*h+2*Math.max(0,y):2.3*h);
     let change=false,shown;
     for(const r of runs){
-      const visible=r.y<y+2.3*h&&r.y+r.height>y-1.3*h;
+      const visible=r.y<bottom&&r.y+r.height>y-1.3*h;
       // Scrolling back can expose the estimated tail of an unmounted
       // fragment above text already in view. Keep that text fixed when
       // replacing the estimate with the actual height.
@@ -266,8 +363,18 @@ const flow=(()=>{
       }
     }
     if(change){
-      blocks=runs.flatMap(r=>r.items||[]);
       measure(shown);
+      // Fractions can collapse several source lines into one. A height
+      // correction must never leave the bottom of the first frame empty.
+      if(opening){
+        for(const r of runs){
+          if(r.y>=y+h)break;
+          if(r.node)continue;
+          mount(r);
+          measure(shown);
+        }
+      }
+      blocks=runs.flatMap(r=>r.items||[]);
     }
     streamGridSelection.paint(change);
     if(state.dense)return;
@@ -316,6 +423,17 @@ const flow=(()=>{
     const fragment=r.partial&&['code','table','math'].includes(r.kind);
     if(r.partial&&!fragment)return false;
     const items=parse(r,true,next);
+    // A split table can own the first of two final newlines. The
+    // remaining run is only a separator, not editable source text.
+    const emptyEnd=atEnd&&!fragment&&!items.length&&start<end&&
+      state.text.endsWith('\n\n')&&/^\n+$/.test(field.value);
+    if(atEnd&&!fragment&&(emptyEnd||macFinalGrid(items,end,'last'))){
+      const box=node.getBoundingClientRect(),pane=scrollPane.getBoundingClientRect();
+      if(box.bottom>pane.top&&box.top<pane.bottom){
+        plan(end,end,{macEdge:'last'});
+        return true;
+      }
+    }
     // A single final line break is outside the last parsed block.
     // Preserve the same explicit end stop created by mount(), without
     // inserting a newline, recreating the field, or changing selection.
@@ -404,12 +522,14 @@ const flow=(()=>{
     const first=head()===0;
     const cacheable=first&&!meta&&(state.dense&&last||state.large);
     const action=state.large&&!state.raw?'viewport':'';
-    if(cacheable&&initialPlan?.body===body&&initialPlan.last===last&&initialPlan.action===action)return initialPlan.ranges.slice();
+    const inline=action==='viewport'&&desktop&&window.__rillMac===true&&state.inline;
+    if(cacheable&&initialPlan?.body===body&&initialPlan.last===last&&
+        initialPlan.action===action&&initialPlan.inline===inline)return initialPlan.ranges.slice();
     initialPlan=null;
-    const {ranges}=call({op:'streamRanges',text:body,first,last,limit:4096,meta,action});
+    const {ranges}=call({op:'streamRanges',text:body,first,last,limit:4096,meta,action,inline});
     const maxUnits=state.large?256*1024:2*1024*1024;
     if(cacheable&&body.length<=maxUnits&&ranges.length<=4096){
-      initialPlan={body,last,action,ranges:ranges.slice()};
+      initialPlan={body,last,action,inline,ranges:ranges.slice()};
     }
     return ranges;
   }
@@ -417,7 +537,8 @@ const flow=(()=>{
     const body=state.text;
     const last=tail()===store.total-1;
     const ranges=rangesFor(body,last);
-    const bounded=state.raw?ranges:splitStreamTables(foldStreamBlocks(ranges,body,{last}),body,meta);
+    let bounded=state.raw?ranges:splitStreamTables(foldStreamBlocks(ranges,body,{last}),body,meta);
+    if(!state.raw&&desktop&&window.__rillMac===true)bounded=keepCodeDelimiters(bounded,body);
     const groups=!state.raw&&typeof foldStreamImages==='function'?foldStreamImages(bounded,body):bounded;
     if(!groups.length)groups.push({start:0,end:0,lines:1,blocks:1,kind:'markdown'});
     if(pos!=null&&end>pos){
@@ -426,7 +547,8 @@ const flow=(()=>{
       if(first>=0&&last>first)groups.splice(first,last-first+1,{...groups[first],end:groups[last].end,kind:'markdown',partial:false});
     }
     const {columns,lineHeight}=dimensions();
-    return groups.map(r=>({...r,height:estimateRun(r,columns,lineHeight,state.raw)}));
+    const planned=!state.raw&&desktop&&window.__rillMac===true?macLists.prepare(groups,body,meta,last):groups;
+    return planned.map(r=>({...r,height:estimateRun(r,columns,lineHeight,state.raw)}));
   }
   function plan(pos,end,opt={},keep=null){
     if(index&&!meta)meta=index.get(head())??null;
@@ -436,17 +558,23 @@ const flow=(()=>{
     if(index&&!waiting)index.cancel();
     paper.toggleAttribute('data-context-pending',waiting);
     runs=prepareRuns(pos,end);
+    // The first character typed above a split table shifts every source
+    // row. Give the empty paragraph its own run so the first table run
+    // shifts as a whole, including its header and subsequent fragments.
+    const leading=opt.gridGap?.leading&&pos===0&&!head();
+    if(leading)runs.unshift({start:0,end:0,height:32,kind:'markdown',
+      items:[{start:0,end:0,kind:'paragraph',html:''}]});
     if(!average)average=clamp(runs.reduce((n,r)=>n+r.height,0)/store.pieces.length,30000,550000);
     observer.disconnect();
     paper.replaceChildren();
     active=null;blocks=[];composing=false;
     reflow();
     const desired=pos??keep?.pos??0;
-    const run=runFor(opt.left&&desired?desired-1:desired);
+    const run=leading?runs[0]:runFor(opt.left&&desired?desired-1:desired);
     if(keep)anchor(keep.pos,keep.dy,keep.glyph);
     else if(desired>0||head()>0)anchor(desired,Math.min(120,height()*.3));
     else scrollPane.scrollTop=0;
-    const focus=mount(run,pos==null?null:{pos,end});
+    const focus=mount(run,pos==null?null:{pos,end,gridGap:opt.gridGap,macEdge:opt.macEdge});
     blocks=run.items;
     measure();
     if(focus){
@@ -465,7 +593,7 @@ const flow=(()=>{
     // A multi-line preview cell collapses into a single-line input. The
     // old pixel anchor can now lie well below the end of the active grid.
     if(focus?.kind==='table'||active?.fragmentCell)
-      focus.node.querySelector('.grid-editor input:focus')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      focus.node.querySelector('.grid-editor :is(input,textarea.mac-grid-lines):focus')?.scrollIntoView({block:'nearest',inline:'nearest'});
     paint();
     // Painting a newly reached row can mount a preceding fragment and
     // correct its estimated height. Re-check against the measured layout.
@@ -474,7 +602,7 @@ const flow=(()=>{
     // grid has focused its input. Pin the clicked cell after measurement,
     // once the source-to-screen mapping above the table has settled.
     if(opt.macCell&&focus?.kind==='table'){
-      const input=focus.node.querySelector('.grid-scroll input:focus');
+      const input=focus.node.querySelector('.grid-scroll :is(input,textarea.mac-grid-lines):focus');
       if(input)macGridAnchor(input,input.closest('.grid-scroll'),opt.macCell);
     }
     // A click keeps the old viewport where possible. The projected height
@@ -487,6 +615,35 @@ const flow=(()=>{
     }
     refreshContext();
     schedule();
+  }
+  // Preserve measured neighbours on the first click. For text, edits
+  // invalidate initialPlan. A code click identifies its exact live run
+  // even far from page zero, where no initial plan is cached.
+  function focusMounted(pos,end,opt){
+    if(pos==null||active||!desktop||window.__rillMac!==true||state.raw||state.readOnly||
+       waiting||loading||pageBusy||composing||switching)return false;
+    const r=runFor(opt.left&&pos?pos-1:pos),b=r?.items?.[0];
+    if(!r?.partial||r.items?.length!==1||!b?.node?.isConnected||
+        b.start!==r.start||b.end!==r.end||
+        pos<b.start||end>r.end||end<pos)return false;
+    if(opt.codeHit){
+      if(opt.codeHit!==b||r.kind!=='code'||!b.literal||b.kind!=='code'||pos!==end)return false;
+    }else if(!state.large||r.kind!=='paragraph'||b.kind!=='paragraph'||sourceFragment(b)||
+        initialPlan?.body!==state.text||initialPlan.action!=='viewport'||
+        initialPlan.inline!==state.inline||Object.keys(opt).some(key=>key!=='still'))return false;
+    const pane=scrollPane.getBoundingClientRect(),box=b.node.getBoundingClientRect();
+    if(box.top>=pane.bottom||box.bottom<=pane.top)return false;
+    const node=document.createElement('section');
+    node.className=opt.codeHit?'block code code-fragment':'block paragraph';
+    node.onclick=b.node.onclick;
+    b.node.replaceWith(node);
+    b.node=node;
+    activate(node,b,pos,end,{still:true,keepRange:end>pos,imageSource:end>pos});
+    measure();
+    paint();
+    if(!opt.still)showCaret();
+    schedule();
+    return true;
   }
   function drawFlow(pos,end,opt){
     streamSelection.clear();
@@ -508,18 +665,20 @@ const flow=(()=>{
       plan(pos,end,opt);
       return;
     }
+    if(focusMounted(pos,end,opt))return;
     const keep=visible();
     plan(pos,end,opt,keep);
   }
   function edit(start,end,value,typing){
     initialPlan=null;
     const change=state.dense?null:store.edit(start,end,value,typing);
-    const r=runFor(start),delta=value.length-end+start;
-    for(const run of runs){
-      if(run===r)run.end+=delta;
-      else if(run.start>=end){run.start+=delta;run.end+=delta}
-    }
-    if(change?.changes.length)pageChanged.forEach(fn=>fn(change));
+    // An emptied field and its successor share an offset. The live
+    // section, not that shared position, owns the next insertion.
+    const owner=start===end&&runs.find(r=>r.items?.includes(active.block))||runFor(start);
+    shiftFlowRuns(runs,owner,value.length-end+start);
+    // Only this route is immediately followed by the field change hook,
+    // which has both the original paragraph and its replacement.
+    if(change?.changes.length)pageChanged.forEach(fn=>fn(change,undefined,'field'));
     failure=null;
   }
   async function move(first,count,fn,mode='scroll',replay=false){
@@ -534,14 +693,15 @@ const flow=(()=>{
       a!==owner?.field?.selectionStart||b!==owner?.field?.selectionEnd);
     loading={first,count,id};
     try{
-      // Start context and text reads together. A distant cold seek must
-      // never depend on finishing a whole-file prefix scan.
+      // Queue the visible bytes first, even on a host that dispatches IPC
+      // in order. Start context in the same turn to keep both reads in flight.
+      const incoming=streamWindow.fetch(store,first,count);
       const cold=first&&index&&!state.raw&&!index.get(first)&&(!desktop||!pageEdits.size);
       const context=cold?index.lookup(first).catch(()=>null):null;
       const deadline=performance.now()+80;
       const ready=context&&!(desktop&&mode==='edit')?
         Promise.race([context,new Promise(resolve=>setTimeout(resolve,24))]):null;
-      let records=await streamWindow.fetch(store,first,count);
+      let records=await incoming;
       if(stale())return false;
       if(!state.raw&&typeof extendStreamImages==='function')records=await extendStreamImages(store,records);
       if(ready)await ready;
@@ -630,7 +790,7 @@ const flow=(()=>{
       if(request.wholeRow!=null){
         const input=document.activeElement;
         if(active?.block.kind!=='table'||active.start!==at||state.text.slice(at,active.end)!==request.source||
-            !input.matches('.grid-editor input')||!active.node.contains(input)||input.value!==request.value||
+            !input.matches('.grid-editor :is(input,textarea.mac-grid-lines)')||!active.node.contains(input)||input.value!==request.value||
             Number(input.dataset.row)!==request.wholeRow||Number(input.dataset.col)!==request.col)return false;
         input.setSelectionRange(...request.selection);
         return true;
@@ -757,7 +917,12 @@ const flow=(()=>{
     };
     // A redo can create a gap whose near endpoint is still mounted but
     // whose opposite neighbour is needed to reconstitute this paragraph.
-    const missing=count>3&&(head()>first||tail()<first+count-1);
+    // At a cached window's left edge, local zero can be in the middle of
+    // a paragraph. Bind its preceding page before positioning the reader.
+    // Otherwise the first visible source unit can masquerade as file zero.
+    const preceding=desktop&&window.__rillMac===true&&state.large&&!edit&&
+      point.offset===0&&point.page>first&&point.page===head();
+    const missing=preceding||count>3&&(head()>first||tail()<first+count-1);
     if(!missing&&store.local(point)!=null&&store.local(to)!=null){
       serial++;loading=null;
       // Undoing a deletion may have repopulated dozens of blank pages.
@@ -892,7 +1057,7 @@ const flow=(()=>{
   hooks.key.push((e,key,mod)=>{
     const macMove=desktop&&window.__rillMac===true&&e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&
       !state.raw&&!state.readOnly&&!switching&&!pageBusy&&!streamSelection.current&&
-      (e.target===document.body||e.target===active?.field||e.target.matches('#paper .grid-editor input'))&&
+      (e.target===document.body||e.target===active?.field||e.target.matches('#paper .grid-editor :is(input,textarea.mac-grid-lines)'))&&
       ['home','end','arrowup','arrowdown'].includes(key);
     if(macMove){
       e.preventDefault();
@@ -924,6 +1089,10 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
-    edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,revealSelection,expandSelection,readDeletion,schedule,remeasure,
+    edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
+    // A pending or partially rendered paragraph may bypass renderMathRun
+    // after history binds a new page window. The previous plan's UTF-16
+    // boundaries no longer identify this text, even at the same length.
+    ownsRanges:cache=>!!cache&&cache.store===store&&cache.runs===runs&&runs.at(-1)?.end===state.text.length,
     get reading(){return !!loading},get percent(){return position},get store(){return store}};
 })();

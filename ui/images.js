@@ -3,6 +3,73 @@
 function receiveImage(path, url, message, root) { imageView.receive(path, url, message, root); }
 function resetImages() { imageView.reset(); }
 
+// Treat a rendered picture as one source range, even when a placeholder
+// replaces the image. Neither the alt text nor the filename is visible
+// prose. A matching word after the picture must be found after its closer.
+function macPictureSpans(block,text,projection){
+  if(!desktop||window.__rillMac!==true||state.raw||!['paragraph','quote','heading','list','footnote'].includes(block.kind)||
+     !text.includes('![')&&!text.includes('<'))return [];
+  const nodes=[...block.node.querySelectorAll('img[data-path],.image-missing')];
+  if(!nodes.length)return [];
+  let rows;
+  try{
+    rows=call({op:'imageRanges',action:'display',text,inline:state.inline,
+      references:inlineReferences(text)});
+  }catch{return null}
+  if(nodes.length!==rows.length)return null;
+  const display=at=>projection?.display(at)??at;
+  return rows.map(([a,b],i)=>({node:nodes[i],from:display(a),to:display(b),body:display(a)}));
+}
+
+function projectedInlineRuns(text,syntax,inlineBodies,catalog){
+  const mac=desktop&&window.__rillMac===true;
+  const references=mac&&text.includes('[')?(catalog?catalog.references:inlineReferences(text)):undefined;
+  return call({op:'inlineProjection',text,inline:state.inline,syntax,inlineBodies,
+    action:mac?'macInline':undefined,references});
+}
+
+function macPictureRange(source,r){
+  return source[r.start]==='<'?[r.start,r.end]:[r.body,r.tail];
+}
+function macWholePictureTag(source,r,start,end){
+  return start===r.start&&end===r.end&&source[start]==='<';
+}
+function macSoloPicture(text,r){
+  return !text.slice(0,r.start).trim()&&!text.slice(r.end).trim();
+}
+
+// Use the same verified token as the writing view. Neither an identical
+// filename in a title nor an earlier code sample is a selection target.
+function pickMacPicture(event,node,block){
+  if(event.defaultPrevented||event.button||event.shiftKey||event.metaKey||event.altKey||event.ctrlKey||
+     composing||switching||pageBusy||state.readOnly||state.raw||sourceFragment(block)||
+     !node.isConnected||block.node!==node||active?.node===node||!getSelection().isCollapsed||
+     block.end-block.start>8192)return false;
+  const source=state.text.slice(block.start,block.end);
+  if(source.length>4096&&/data:image\//i.test(source))return false;
+  if(event.currentTarget.closest('a,button'))return false;
+  const plan=macBlocks.describe(source,block);
+  let rows;
+  try{
+    const math=canLocateInline(block.kind,source)?inlineRanges(block,source).map(r=>[r.start,r.end]):undefined;
+    const runs=plan?macBlocks.project(plan,source,syntaxFeatures,math):projectedInlineRuns(source,syntaxFeatures,math);
+    rows=runs?.filter(r=>r.image);
+  }catch{return false}
+  const slots=node.querySelectorAll('img[data-path],.image-missing');
+  if(rows?.length!==slots.length)return false;
+  let target;
+  for(const [i,slot] of slots.entries()){
+    const row=rows[i],img=slot.restoreImage??slot;
+    if(row.image.path!==img.dataset.path||row.image.alt!==img.alt)return false;
+    if(slot===event.currentTarget)target=row;
+  }
+  if(!target)return false;
+  const [start,end]=macPictureRange(source,target);
+  event.preventDefault();event.stopPropagation();
+  draw(block.start+start,block.start+end,{still:true});
+  return true;
+}
+
 const imageView = (() => {
   const raster = /^data:image\/(?:png|gif|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
   const cache = new Map();
@@ -53,7 +120,9 @@ const imageView = (() => {
     badge.title = (/^data:/i.test(img.dataset.path) ? '嵌入图片' : img.dataset.path)
       + (state.readOnly ? '' : ' · 点按修改引用');
     badge.restoreImage=img;
+    if(img.pickSource)badge.onclick=img.pickSource;
     img.replaceWith(badge);
+    img.finishPreview?.();
   }
 
   function show(img, url, message) {
@@ -62,6 +131,64 @@ const imageView = (() => {
     img.decoding = 'async';
     img.draggable = false;
     img.src = url;
+  }
+
+  // Move loaded elements instead of requesting or decoding them on each
+  // keystroke. The pending loader still owns the same node if a reply is
+  // in flight. Two copies of one path always get distinct elements.
+  function project(previous,boxes){
+    const saved=new Map();
+    const editing=previous?.classList.contains('inline-sheet')&&
+      previous.querySelector('.mac-picture-source + .inline-typeset-image');
+    // Match repeated paths by their label, title and size too. Pop in
+    // document order so pending replies stay with the original occurrence.
+    const key=box=>JSON.stringify(box.picture.image);
+    const slots=previous?.querySelectorAll('.inline-typeset-image');
+    for(let i=(slots?.length??0)-1;i>=0;i--){
+      const id=key(slots[i]);
+      if(!saved.has(id))saved.set(id,[]);
+      saved.get(id).push(slots[i].firstElementChild);
+    }
+    for(const box of boxes){
+      const {path,alt,title,size}=box.picture.image;
+      const {width,height,zoom}=size??{};
+      // An inline-block has its own containing width. Resolve percentages
+      // against the writing column only once, on its outer box.
+      if(width?.endsWith('%')){
+        box.style.width=width;box.classList.add('inline-image-percent');
+      }
+      const old=saved.get(key(box))?.pop();
+      const img=old?.restoreImage??old;
+      if(img&&img.alt===alt&&img.title===title&&img.getAttribute('width')===(width??null)&&
+         img.getAttribute('height')===(height?String(height):null)&&img.style.zoom===(zoom?zoom+'%':'')){
+        box.append(old);
+        continue;
+      }
+      const next=document.createElement('img');
+      next.alt=alt;next.dataset.path=path;
+      if(title)next.title=title;
+      if(width)next.setAttribute('width',width);
+      if(height){next.height=height;next.style.height=height+'px'}
+      if(zoom)next.style.zoom=zoom+'%';
+      box.append(next);
+      // A filename is rarely valid halfway through typing. Keep the
+      // original line height and read only the settled local destination.
+      if(editing&&box.previousSibling?.classList?.contains('mac-picture-source')&&
+         editing.picture.start===box.picture.start&&editing.picture.image.path!==path){
+        const owner=fileInfo;
+        box.style.minHeight=editing.style.minHeight||editing.offsetHeight+'px';
+        const finish=next.finishPreview=()=>{
+          next.finishPreview=null;
+          const hold=active?.node.contains(box)&&flow.holdField();
+          box.style.removeProperty('min-height');
+          if(hold)hold();
+        };
+        next.addEventListener('load',finish,{once:true});
+        setTimeout(()=>{
+          if(owner===fileInfo&&next.isConnected&&active?.node.contains(next))mount(next);
+        },200);
+      }else mount(next);
+    }
   }
 
   function mount(img) {
@@ -115,7 +242,7 @@ const imageView = (() => {
     }
   }
 
-  hooks.mount.push((node, block) => node.querySelectorAll('img[data-path]').forEach((img,index,items) => {
+  function prepare(img,node,block,index,items){
     if(img.dataset.variants){
       if(block.kind!=='export'){
         img.variants=JSON.parse(img.dataset.variants);
@@ -130,9 +257,15 @@ const imageView = (() => {
       img.style.display='inline';
       img.style.margin='0';
     }
+    if(desktop&&window.__rillMac===true&&!img.variants&&!block.html?.startsWith('<div class="static-html">')&&
+       ['paragraph','html','heading','quote','list'].includes(block.kind)){
+      img.pickSource=event=>pickMacPicture(event,node,block);
+      img.onclick=img.pickSource;
+    }
     if (['paragraph','html'].includes(block.kind)) {
       img.onclick = event => {
         if (state.readOnly || pageBusy || active?.node === node) return;
+        if(img.pickSource?.(event))return;
         // Keep the single-line label editor for a standalone large image.
         // Its button opens the same sizing dialog as a small inline image.
         if (img.dataset.path.length > 4096 && state.text.startsWith('![',block.start) &&
@@ -144,7 +277,27 @@ const imageView = (() => {
       img.classList.add('sizable-image');
     }
     mount(img);
-  }));
+  }
+  hooks.mount.push((node, block) => node.querySelectorAll('img[data-path]').forEach((img,index,items) =>
+    prepare(img,node,block,index,items)));
+
+  // A table rebuilt from Markdown is in a detached template. Prepare only
+  // the affected cells, through the same image policy as a reading block.
+  function cell(previous,source){
+    const images=source.querySelectorAll('img[data-path]');
+    if(!images.length)return;
+    const old=previous.querySelectorAll('img[data-path],.image-missing');
+    images.forEach((img,index)=>{
+      if(img.hasAttribute('src')||img.variants)return;
+      const prior=old[index];
+      if(prior?.localName==='img'&&!prior.variants&&!img.dataset.variants&&
+         prior.dataset.path===img.dataset.path&&prior.style.cssText===img.style.cssText&&
+         ['width','height'].every(name=>prior.getAttribute(name)===img.getAttribute(name))){
+        prior.alt=img.alt;prior.title=img.title;
+        img.replaceWith(prior);
+      }else prepare(img,source,{kind:'table'},index,images);
+    });
+  }
 
   const types = ['image/png','image/jpeg','image/gif','image/webp'];
   const MiB = 1024 * 1024;
@@ -446,7 +599,7 @@ const imageView = (() => {
   });
 
   return {
-    finder,
+    finder,project,cell,
     refreshRemote(path){
       for(const node of paper.querySelectorAll('.image-missing,img[data-path]')){
         const img=node.restoreImage??node;

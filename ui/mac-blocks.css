@@ -1,3 +1,10 @@
+/* Blinking an opacity layer can recompose the entire Mac document.
+   Change only the caret border. Keep the existing timing and dimensions. */
+@keyframes mac-caret-blink{50%{border-right-color:transparent}}
+@media screen and (prefers-reduced-motion:no-preference){
+  body.mac-writing #paper .local-format:focus-within .inline-caret::after,
+  body.mac-writing #paper .live:focus-within .typeset>:last-child::after{animation-name:mac-caret-blink}
+}
 @media screen{
   body.mac-writing #paper .mac-marked-text{text-decoration:underline;text-underline-offset:.16em}
   body.mac-writing #paper .mac-structured > :first-child{margin:0;white-space:pre-wrap}
@@ -7,17 +14,35 @@
   body.mac-writing #paper .mac-structured :is(li,.mac-list-soft){min-height:1.75em}
   body.mac-writing #paper .mac-structured :is(.mac-list-follow,.mac-list-loose){margin-top:1em}
   body.mac-writing #paper .mac-structured li :is(ul,ol){margin-block:0}
+  body.mac-writing #paper .list.mac-list-more{margin-bottom:0}
+  body.mac-writing #paper .quote.mac-quote-more{margin-bottom:0}
+  body.mac-writing #paper .quote.mac-quote-separated > blockquote,
+  body.mac-writing #paper .quote.mac-quote-separated .mac-structured > blockquote{padding-bottom:.5em}
+  body.mac-writing #paper .list.mac-list-tasks{margin-bottom:.35em}
   /* Keep the same gutter whether or not the Markdown renderer inserts
      whitespace between a checkbox and its label. Wrapped text aligns too. */
-  body.mac-writing #paper li:has(>input[type=checkbox]){position:relative;margin-left:-.24em}
-  body.mac-writing #paper li>input[type=checkbox]{
+  /* A second paragraph wraps the task in a p when reading, whereas
+     the live editor places the checkbox directly inside the li. */
+  body.mac-writing #paper li:has(>input[type=checkbox],>p:first-child>input[type=checkbox]:first-child){
+    position:relative;margin-left:-.24em;list-style:none
+  }
+  body.mac-writing #paper li>p:first-child:has(+ :is(ul,ol)){margin-block:0}
+  body.mac-writing #paper li>p:last-child{margin-bottom:0}
+  body.mac-writing #paper li>input[type=checkbox],
+  body.mac-writing #paper li>p:first-child>input[type=checkbox]:first-child{
     position:absolute;left:-1.36em;top:.875em;transform:translateY(-50%);
     font-size:inherit;width:.78em;height:.78em;margin:0;accent-color:auto
   }
-  body.mac-writing #paper li:has(>input[type=checkbox])+li:has(>input[type=checkbox]){margin-top:.35em}
+  body.mac-writing #paper li:has(>input[type=checkbox],>p:first-child>input[type=checkbox]:first-child)
+    +li:has(>input[type=checkbox],>p:first-child>input[type=checkbox]:first-child){margin-top:.35em}
   body.mac-writing #paper div.mac-quote-line{min-height:1.75em}
+  /* Match the first paragraph's collapsed top margin in the reader.
+     A live quote line is a div and has no default paragraph margin. */
+  body.mac-writing #paper .markdown-alert-title + div.mac-quote-line{margin-top:.5em}
   body.mac-writing #paper .mac-quote-heading{min-height:1lh}
   body.mac-writing #paper .mac-quote-gap{min-height:.5em}
+  body.mac-writing #paper .mac-quote-break{position:relative}
+  body.mac-writing #paper .mac-quote-break::after{content:"";position:absolute;left:0;top:0;width:.36em;height:1.15em;background:inherit}
   /* In the reader the paragraph owns this margin. ATX headings can
      follow it immediately and two adjacent headings have no gap. */
   body.mac-writing #paper .mac-quote-heading + div.mac-quote-line{margin-top:.5em}

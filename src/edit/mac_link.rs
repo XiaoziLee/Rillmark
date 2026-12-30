@@ -1,23 +1,29 @@
 //! A fresh Mac link has an empty destination. A second command on an
-//! existing inline link removes only the wrapper, never the label.
+//! existing link removes only the wrapper, never its label or definition.
 use super::{Edit, byte, format_word, units};
+use crate::markup::{Definitions, InlineInput};
 use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
 
-pub(super) fn apply(s: &str, a: usize, b: usize) -> Result<Edit, String> {
+pub(super) fn apply(
+    s: &str,
+    a: usize,
+    b: usize,
+    definitions: &Definitions,
+) -> Result<Edit, String> {
     if a > b || s[a..b].contains(['\n', '\r']) {
         return Err("请在同一行选择链接文字".into());
     }
     let (source, options) = crate::markup::prepare(s);
-    let mut events = Parser::new_ext(&source, options).into_offset_iter();
+    let input = InlineInput::new(&source, options);
+    let mut events = input.events(Some(definitions));
     while let Some((event, span)) = events.next() {
         if span.end <= a || span.start >= b {
             continue;
         }
         match event {
-            Event::Start(Tag::Link {
-                link_type: LinkType::Inline,
-                ..
-            }) => {
+            Event::Start(Tag::Link { .. })
+                if s.get(span.clone()).is_some_and(|raw| raw.starts_with('[')) =>
+            {
                 // Only parser events delimit the label. A code span in the
                 // label can contain a literal ]( or even a whole link.
                 let mut end = span.start + 1;
@@ -31,8 +37,11 @@ pub(super) fn apply(s: &str, a: usize, b: usize) -> Result<Edit, String> {
                 }
                 if closed
                     && s.get(..span.start).is_some()
-                    && s.get(end..span.end)
-                        .is_some_and(|rest| rest.starts_with("](") && rest.ends_with(')'))
+                    && s.get(end..span.end).is_some_and(|rest| {
+                        rest == "]"
+                            || rest.starts_with("](") && rest.ends_with(')')
+                            || rest.starts_with("][") && rest.ends_with(']')
+                    })
                     && ((a > span.start && b <= end) || (a == span.start && b == span.end))
                 {
                     let label = s.get(span.start + 1..end).ok_or("链接范围无效")?;
@@ -101,6 +110,48 @@ mod tests {
     fn link(text: &str, a: usize, b: usize) -> Edit {
         apply(text, a, b, "link", "mac").unwrap()
     }
+    #[test]
+    fn unwrap_only_the_chosen_reference_and_preserve_caption_markup() {
+        let defs = super::Definitions::from([("bay".into(), ("one.md".into(), String::new()))]);
+        let edit = |text: &str, a, b| {
+            super::super::apply_with_references(text, a, b, "link", "mac", &defs)
+        };
+        for raw in ["[bay]", "[Bay][]", "[Bay][bay]", "[Bay](one.md)"] {
+            let text = format!("🌊 {raw} [bay]");
+            let body = &raw[1..4];
+            let mut expected = Edit {
+                text: format!("🌊 {body} [bay]"),
+                start: 4,
+                end: 5,
+            };
+            assert_eq!(edit(&text, 5, 6).unwrap(), expected);
+            expected.start = 3;
+            expected.end = 6;
+            assert_eq!(edit(&text, 3, 3 + raw.len()).unwrap(), expected);
+        }
+        let nested = "[**湾🌅**][bay]";
+        assert_eq!(
+            edit(nested, 4, 6).unwrap(),
+            Edit {
+                text: "**湾🌅**".into(),
+                start: 3,
+                end: 5
+            }
+        );
+        assert_eq!(
+            edit("[A][bay]\n\n[bay]: #Here", 2, 2).unwrap().text,
+            "A\n\n[bay]: #Here"
+        );
+        for (raw, at) in [
+            ("[A][bay]", 5),
+            ("[bay][]", 6),
+            ("![bay][]", 3),
+            ("<https://example.org>", 5),
+        ] {
+            assert!(edit(raw, at, at).is_err(), "{raw}");
+        }
+    }
+
     #[test]
     fn insertion_resumes_inside_label() {
         let text = "观察 sunrise";

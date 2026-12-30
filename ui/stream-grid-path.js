@@ -5,7 +5,7 @@ const streamGridPath=(()=>{
     const nl=text.indexOf('\n',start);
     return text.slice(start,nl<0?stop:Math.min(stop,nl));
   }
-  function locate(text,at,{source,col,step=0,selection,append,wholeRow},context){
+  function locate(text,at,{source,col,step=0,selection,select,append,wholeRow},context){
     if(at==null||at<0||at>=text.length||at&&text[at-1]!=='\n')return;
     // A complete grid uses its own Markdown block as the anchor. A row
     // number alone cannot identify the table after repagination.
@@ -49,29 +49,31 @@ const streamGridPath=(()=>{
     }else if(row<owner.start+part.rowsAt||row>=owner.start+part.rowsEnd)return;
     const raw=line(text,row,blockEnd);
     const cell=call({op:'grid',action:'fragmentCell',text:raw,col});
-    return {pos:row+cell.start,fragmentRow:row,col,selection};
+    // Only the verified destination row knows the decoded length. A
+    // repeated heading or the escaped Markdown may have a different size.
+    return {pos:row+cell.start,fragmentRow:row,col,selection:select?[0,cell.value.length]:selection};
   }
-  function step(input,direction,col,extend=false){
+  function step(input,direction,col,{extend=false,selection,select=false,quiet=false}={}){
     if(active?.fragmentCell?.input!==input||document.activeElement!==input)return;
     const owner=active,request=owner.fragmentCell.capture();
-    const selection=[input.selectionStart,input.selectionEnd];
+    const [start,end]=request.selection;
     const valid=()=>owner===active&&input.isConnected&&input===document.activeElement&&
-      input.value===request.value&&input.selectionStart===selection[0]&&input.selectionEnd===selection[1];
-    const move={source:request.source,col,step:direction};
+      input.value===request.value&&input.selectionStart===start&&input.selectionEnd===end;
+    const move={source:request.source,col,step:direction,selection,select};
     if(extend&&direction>0&&pendingSave===null)
       move.append=()=>{
         if(valid()&&pendingSave===null&&!document.querySelector('dialog[open]'))
           streamGridRows.apply(input,'After',col);
       };
     flow.focusCell(request.point,move,valid).then(ok=>{
-      if(!ok&&valid()&&!composing&&!pageBusy)notify('已到可编辑表格边界');
+      if(!ok&&!quiet&&valid()&&!composing&&!pageBusy)notify('已到可编辑表格边界');
     });
   }
   function capture(whole=false){
     if(composing||state.raw||state.readOnly)return;
     if(whole&&window.__rillMac===true&&active?.block.kind==='table'&&!active.fragmentCell){
       const input=document.activeElement;
-      if(input.matches('.grid-editor input[data-row][data-col]')&&active.node.contains(input)){
+      if(input.matches('.grid-editor :is(input,textarea.mac-grid-lines)[data-row][data-col]')&&active.node.contains(input)){
         return {point:flow.store.point(active.start),source:state.text.slice(active.start,active.end),
           wholeRow:Number(input.dataset.row),col:Number(input.dataset.col),value:input.value,
           selection:[input.selectionStart,input.selectionEnd,input.selectionDirection]};
@@ -89,7 +91,7 @@ const streamGridPath=(()=>{
     if(!snapshot||composing||pageBusy||switching)return;
     if(snapshot.wholeRow!=null){
       if(active?.block.kind!=='table'||state.text.slice(active.start,active.end)!==snapshot.source)return;
-      const input=active.node.querySelector('.grid-editor input[data-row="'+snapshot.wholeRow+'"][data-col="'+snapshot.col+'"]');
+      const input=active.node.querySelector('.grid-editor :is(input,textarea.mac-grid-lines)[data-row="'+snapshot.wholeRow+'"][data-col="'+snapshot.col+'"]');
       if(input?.value!==snapshot.value)return;
       input.focus({preventScroll:true});input.setSelectionRange(...snapshot.selection);
       return;

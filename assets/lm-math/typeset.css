@@ -31,6 +31,9 @@ math[display=block] {
   break-inside:avoid;
 }
 math mtext {font-family:inherit}
+/* A TeX prime occupies the script's full height. The corresponding
+   Latin Modern character is a smaller, already raised punctuation mark. */
+math .rm-prime > mo {font-size:1.54em;position:relative;left:-.04em}
 /* A smashed argument still paints ink outside its metrics. The surrounding
    Markdown block is already horizontally scrollable. */
 math[display=block]:has(.rm-smash) {overflow:visible}
@@ -685,17 +688,14 @@ math[display=block] :is(munder,mover,munderover)
 /* Separate the TeX display glyph's 1pt padding from the outer
    clearance on its two scripts. The 3mu gap belongs to the whole
    operator, including a lower bound wider than the symbol. */
-math[display=block] munderover.rm-series > mo:first-child {padding-block:.1em}
+math[display=block] :is(munderover,mover,munder).rm-series > mo:first-child {padding-block:.1em}
+math .rm-series-inset {padding-inline-start:.166667em}
 math .rm-series-gap {padding-inline-end:.166667em}
 math .rm-series > mpadded {font-size:.799em}
-math .rm-series-k mi {margin-right:.021em}
 @supports (-moz-appearance:none) {
-  /* Gecko uses a native 7pt script and attaches limits closer to
-     the base than Blink and WebKit. Account for the lower case k,
-     dotted letters and the width of the script equality sign. */
-  math .rm-series-k mi {margin-right:.024em}
-  math .rm-series > mpadded mo {margin-right:.099em}
-  math .rm-series > mpadded:last-child {margin-bottom:.143em}
+  /* Gecko attaches limits closer to the base. The advances of
+     individual glyphs are already set by the MathML. */
+  math :is(mover,munderover).rm-series > mpadded:last-child {margin-bottom:.143em}
   math .rm-series > .rm-series-k,
   math .rm-series > .rm-series-tall {margin-top:.218em}
   math .rm-series > .rm-series-dot {margin-top:.1855em}
@@ -791,6 +791,13 @@ math[display=block] mo[lspace="0.1667em"] + mfrac:not([linethickness]) {padding-
    zero-rule binomials and smaller nested fractions use other metrics. */
 math:not([display=block]) > mfrac:not([linethickness]),
 math .rm-operator-frac > mfrac {padding-inline:.12em}
+/* The upright function names are set in a 7pt optical size in TeX.
+   Latin Modern Math's normal alphabet advances about .064em less per
+   letter. Share that space between letters and both outside bearings,
+   leaving the separate three-mu gap before the argument intact. */
+math .rm-frac-function > mpadded:first-child mspace + mi {
+  letter-spacing:.064em;position:relative;left:.032em
+}
 /* A second script level is 5pt after 7pt, independent of the minimum
    MathML script size. Keep that ratio at all zoom levels. */
 math .rm-frac-power > msup > mpadded:last-child,
@@ -898,8 +905,6 @@ math msubsup > .rm-bounds + * {margin-inline-start:-.635em}
   math .rm-cramped-root > mrow > msup > mn {
     letter-spacing:.06em;margin-top:-.215em;position:relative;top:.215em;
   }
-  math .rm-index-pair > mrow > mn {letter-spacing:.064em}
-  math .rm-index-pair > mrow > mo {padding-inline-end:.061em}
 }
 @supports (-moz-appearance:none) {
   /* Keep the small radical variant around a cramped square. Gecko

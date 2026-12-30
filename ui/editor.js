@@ -2,7 +2,17 @@ const $ = s=>document.querySelector(s);
 const paper=$('#paper'), scrollPane=$('#scroll');
 const state={text:'', name:'未命名.md', saved:'', raw:false, inline:false, caret:0, large:false, dense:false, readOnly:false};
 let active=null, blocks=[], toastTimer, composing=false, dirty=false, paragraphView=null;
-const hooks={start:[], mount:[], activate:[], key:[], update:[], status:[], changes:[]};
+const hooks={start:[], mount:[], activate:[], key:[], update:[], status:[], changes:[], splice:[]};
+// The active paragraph has its own DOM, but navigation must use the
+// reader's confirmation, file-switch and return-to-link behavior.
+const writingLinks=new Map();
+function registerLinks(kind,attach){
+  writingLinks.set(kind,attach);
+  hooks.mount.push((node,block)=>{
+    if(state.raw||block.kind==='export'||!block.html?.includes('data-'+kind+'='))return;
+    node.querySelectorAll('a[data-'+kind+']').forEach((link,index)=>attach(link,index,block));
+  });
+}
 
 function notify(message){
   const el=$('#toast');
@@ -32,10 +42,12 @@ function replaceActive(value,typing=false){
   if(state.readOnly||pageBusy)return;
   const {start,end}=active;
   if(state.text.slice(start,end)===value&&!lineEndings.reordered()) return;
+  if(active.gridGap&&start===end&&value)return writeMacGridGap(active,value,typing);
   paragraphView=null;
   if(state.large||state.dense)flow.edit(start,end,value,typing);
-  hooks.changes.forEach(fn=>fn(start,end,value,typing));
-  state.text=state.text.slice(0,start)+value+state.text.slice(end);
+  const next=state.text.slice(0,start)+value+state.text.slice(end);
+  hooks.changes.forEach(fn=>fn(start,end,value,typing,next));
+  state.text=next;
   active.end=start+value.length;
   for(const block of blocks){
     if(block===active.block)block.end=active.end;
@@ -48,10 +60,15 @@ function resize(el){
   // A verified Mac paragraph should occupy the same rows on either side
   // of a click. A default two-row textarea shifts the entire end of a
   // bottom-anchored window. Partial lines still need explicit sizing.
-  if(autoFieldSize&&el===active?.field&&active.block.kind==='paragraph'&&
-    !state.raw&&(!state.large||desktop&&window.__rillMac===true&&!sourceFragment(active.block))&&
-    el.value.length<=8192&&
-    !active.node.matches('.heading,.embedded-source')&&!active.node.querySelector('.equation,.inline-math-tools')){
+  // The visible sheet already sizes a projected Mac block. Let WebKit
+  // size the field too, including when a selection reveals its source.
+  // Avoid a synchronous scroll read and write on every keystroke.
+  const mac=desktop&&window.__rillMac===true;
+  if(autoFieldSize&&el===active?.field&&!state.raw&&el.value.length<=8192&&
+    (!state.large||mac&&!sourceFragment(active.block))&&
+    (mac&&active.node.classList.contains('local-format')||
+      active.block.kind==='paragraph'&&!active.node.matches('.heading,.embedded-source')&&
+      !active.node.querySelector('.equation,.inline-math-tools'))){
     if(!el.style.fieldSizing){
       el.style.fieldSizing='content';el.style.height='';el.style.overflow='';
     }
@@ -66,7 +83,8 @@ function resize(el){
   el.style.overflow='';
   const top=scrollPane.scrollTop;
   el.style.height='auto';
-  el.style.height=Math.max(32,el.scrollHeight+2)+'px';
+  const min=active?.node?.classList.contains('mac-code-part')?0:32;
+  el.style.height=Math.max(min,el.scrollHeight+2)+'px';
   scrollPane.scrollTop=top;
 }
 function selection(){
@@ -105,7 +123,7 @@ function markCaret(){
 function showCaret(){
   if(!active?.field||(!state.large&&state.raw&&state.text.length>100000)) return;
   const el=active.field, rect=el.getBoundingClientRect();
-  const box=projectedCaretBox(el);
+  const box=active.showCodeCaret?.()??projectedCaretBox(el);
   if(box){
     const view=scrollPane.getBoundingClientRect();
     if(box.top<view.top+5||box.bottom>view.bottom-5)
@@ -135,14 +153,18 @@ function pointerOffset(e,b){
   if(b.kind==='math')return b.start+(equationBounds(state.text.slice(b.start,b.end))?.end??(b.end-b.start));
   const equation=state.inline&&e.target.closest('math:not([display=block])');
   if(equation)return inlineFormulaOffset(b,equation);
-  if(!['heading','paragraph','list','quote','source','context-pending'].includes(b.kind)||e.target.closest('math,img,.image-missing'))return b.end;
+  const prose=['heading','paragraph','list','quote','source','context-pending'].includes(b.kind);
+  if((!prose&&!e.target.closest('.mac-definition'))||e.target.closest('math,img,.image-missing'))return b.end;
   const {clientX:x,clientY:y}=e;
   const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
-  if(!hit)return b.end;
+  if(!hit)return b.kind==='heading'?macBlocks.last(b):b.end;
   const target=hit.offsetNode??hit.startContainer;
+  const edge=macMathEdge(e,b.node,target,hit.offset??hit.startOffset);
+  if(edge)return macReaderMathEdge(b,edge);
   const offset=sourceOffset(b,target,hit.offset??hit.startOffset);
-  if(offset==null&&state.inline&&b.node.querySelector('math'))return null;
-  return offset??b.end;
+  if(offset==null&&(state.inline&&b.node.querySelector('math')||desktop&&window.__rillMac===true&&
+     b.node.querySelector('img[data-path],.image-missing')))return null;
+  return offset??(b.kind==='heading'?macBlocks.last(b):b.end);
 }
 function sourceOffset(b,target,local){
   if(!target||target.nodeType!==3||!b.node.contains(target))return null;
@@ -152,7 +174,7 @@ function sourceOffset(b,target,local){
     const pos=b.start+local;
     return /[\uDC00-\uDFFF]/.test(state.text[pos])?pos-1:pos;
   }
-  const raw=state.text.slice(b.start,b.end),projection=emojiProjection(raw);
+  const raw=state.text.slice(b.start,b.end),projection=emojiProjection(raw,b);
   const source=projection?.text??raw;
   for(const {node,from,skip=0} of sourceRuns(b,raw,projection)){
     if(node!==target)continue;
@@ -167,35 +189,74 @@ function sourceOffset(b,target,local){
 function* sourceRuns(b,raw,projection,skipDecorations=false){
   const source=projection?.text??raw;
   const textRow=macBlocks.textRows(b,raw,projection);
-  const addresses=macBlocks.addresses(b,raw,projection);
-  let base=0,formula=0,address=0,spans;
+  const container=b.kind==='list'||b.kind==='quote';
+  const addresses=macBlocks.addresses(projection);
+  const code=projection?.runs?.filter(r=>r.tag==='code');
+  const mappedCode=code?.length&&code.length===b.node.querySelectorAll('code').length;
+  const notes=projection?.runs?.filter(r=>r.tag==='note');
+  let noteIndex=0;
+  let index=0;
+  let base=0,atom=0,address=0,spans;
   let walk;
-  if(state.inline&&b.node.querySelector('math')){
-    spans=inlineFormulaSpans(b,raw,projection);
+  const pictures=macPictureSpans(b,raw,projection);
+  if(!pictures)return;
+  if(pictures.length||state.inline&&b.node.querySelector('math')){
+    spans=state.inline&&b.node.querySelector('math')?inlineFormulaSpans(b,raw,projection):[];
     if(!spans)return;
+    if(pictures.length)spans=spans.concat(pictures).sort((a,b)=>a.from-b.from);
     // Visit even a textless mspace as one token. Never let a neighbouring
     // text node match TeX letters, or search past the next opening delimiter.
     walk=document.createTreeWalker(b.node,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT,{
       acceptNode(node){
-        if(node.parentElement?.localName==='math')return NodeFilter.FILTER_REJECT;
-        return node.nodeType===3||node.localName==='math'?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
+        if(node.parentElement?.localName==='math'||pictures.length&&node.parentElement?.classList.contains('image-missing'))
+          return NodeFilter.FILTER_REJECT;
+        return node.nodeType===3||node.localName==='math'||pictures.length&&node.matches('img[data-path],.image-missing')?
+          NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP;
       }
     });
   }else walk=document.createTreeWalker(b.node,NodeFilter.SHOW_TEXT);
   while(walk.nextNode()){
     const node=walk.currentNode;
     if(node.nodeType!==3){
-      const span=spans[formula++];
+      const span=spans[atom++];
       if(node!==span?.node)return;
       base=span.to;
       yield span;
       continue;
     }
     if(skipDecorations&&(!node.length||node.parentElement.closest('button,.doc-toc,[data-repeated]')))continue;
+    if(b.kind==='footnote'&&(node.parentElement.classList.contains('mac-definition')||
+        node.parentElement.closest('.footnote-returns,.footnote-back')))continue;
     const row=textRow?.(node);
-    if(textRow&&(!row||!node.data.trim()&&node.data.includes('\n')))continue;
-    const skip=row&&node.data.startsWith('\n')?1:0;
+    if(textRow&&!row)continue;
+    // A renderer newline before the first <li> or <p> has no source
+    // extent. Consuming it would advance the fallback walker to the
+    // second item when the list is too large or irregular for textRows.
+    const layout=container&&node.data.includes('\n')&&!node.parentElement.closest('pre,code');
+    if(layout&&!node.data.trim())continue;
+    const skip=layout&&node.data.startsWith('\n')?1:0;
     const data=skip?node.data.slice(skip):node.data;
+    // A literal ] after a footnote is distinct from its hidden closer.
+    // Keep the entire label together even when it repeats earlier prose.
+    if(notes?.length&&node.parentElement.matches('.footnote-ref > sup.mac-note')){
+      const run=notes[noteIndex++];
+      if(!run||raw.slice(run.body,run.tail)!==data)return;
+      base=projection.display(run.end);
+      yield {node,from:projection.display(run.body),to:projection.display(run.tail)};
+      continue;
+    }
+    // A code span can display the same backtick as its opening marker.
+    // Match complete bodies in parser order, then skip both closing
+    // padding and ticks so a following space maps to the next word.
+    if(mappedCode&&node.parentElement.localName==='code'){
+      const run=code[index++];
+      if(!run)return;
+      const from=projection.display(run.body),to=projection.display(run.tail);
+      if(from<base||source.slice(from,to)!==data||row&&(from<row[0]||to>row[1]))return;
+      base=projection.display(run.end);
+      yield {node,from:from-skip,to,skip};
+      continue;
+    }
     let at=source.indexOf(data,row?Math.max(base,row[0]):base);
     while(at>=0&&address<addresses?.length){
       const [tail,end]=addresses[address];
@@ -203,18 +264,23 @@ function* sourceRuns(b,raw,projection,skipDecorations=false){
       if(at<end)at=source.indexOf(data,end);
       address++;
     }
-    if(at<0||row&&at+data.trimEnd().length>row[1]||spans&&at+data.length>(spans[formula]?.from??source.length))continue;
+    if(at<0||row&&at+data.trimEnd().length>row[1]||spans&&at+data.length>(spans[atom]?.from??source.length))continue;
     base=at+data.length;
     yield {node,from:at-skip,to:base,skip};
   }
 }
 function renderBlock(node,b){
-  node.innerHTML=b.html;
+  if(b.listPart)macLists.decorate(node,b);
+  if(b.quotePart)macQuotes.decorate(node,b);
+  if(b.kind!=='math'||!updateMacFormula(node,b))node.innerHTML=b.html;
   hooks.mount.forEach(fn=>fn(node,b));
 }
 function activate(node,b,pos=b.end,end=pos,opt={}){
   if(state.readOnly&&!state.raw)return;
+  if(b.listPart)macLists.decorate(node,b);
+  if(b.quotePart)macQuotes.decorate(node,b);
   active={node,block:b,start:b.start,end:b.end};
+  if(opt.gridGap&&b.kind==='paragraph'&&b.start===b.end)active.gridGap=opt.gridGap;
   // Only an explicit document jump enters the visible writing range.
   // History, pointer hits and source selections already own exact offsets.
   if(opt.macEdge&&pos===end&&!sourceFragment(b))
@@ -247,6 +313,7 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
   // Marked text belongs to the input method. It must not leak into drafts
   // or become a sequence of independently undoable spelling candidates.
   let initial,replacing;
+  const inlineTyping=macInlineTyping(field);
   const span=()=>[active.start+field.selectionStart,active.start+field.selectionEnd,field.selectionDirection];
   // The compact text diff excludes identical prefixes and suffixes.
   // Preserve an actual replacement selection independently of that diff.
@@ -255,18 +322,21 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
     // Deleting forward and backspacing can leave identical text, but
     // undo must put the caret on opposite sides of the restored glyph.
     const deletion=desktop&&window.__rillMac===true&&event.inputType?.startsWith('delete');
-    if(field!==active?.field||composing||event.isComposing||event.defaultPrevented||
-       (!state.large&&!deletion&&field.selectionStart===field.selectionEnd)||!/^(insert|delete)/.test(event.inputType))return;
-    replacing={event,before:span()};
+    if(field!==active?.field||composing||event.isComposing||event.defaultPrevented)return;
+    const extend=inlineTyping?.(event);
+    if((!extend&&!state.large&&!deletion&&field.selectionStart===field.selectionEnd)||
+       !/^(insert|delete)/.test(event.inputType))return;
+    replacing={event,before:span(),extend};
   });
   field.addEventListener('compositionstart',()=>{
     if(field!==active?.field||composing)return;
     replacing=null;composing=true;initial=span();
   });
-  field.addEventListener('compositionend',()=>{
+  field.addEventListener('compositionend',event=>{
     if(field!==active?.field)return;
     composing=false;
     if(active.draftStyle&&macStyle.commit(field)){initial=null;return}
+    if(initial&&event.data?.endsWith(']')&&macAlerts.complete(field,initial)){initial=null;return}
     if(initial)editCommands.record(initial,span(),()=>syncField(false));
     else syncField(false);
     initial=null;
@@ -280,10 +350,13 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
     // Keep the current caret but don't repeat layout, TeX and outline work.
     const {start,end}=active;
     if(field.value===state.text.slice(start,end)){markCaret();return}
+    if(!event.isComposing&&!bulkTextEvents.has(event)&&
+       (event.inputType==='insertText'&&event.data?.endsWith(']')||
+        event.inputType==='insertFromPaste'&&end-start>=2)&&macAlerts.complete(field,prior?.before))return;
     if(prior&&!prior.event.defaultPrevented&&event.inputType===prior.event.inputType){
       // A diff cannot tell which identical character was deleted or whether
       // Backspace or Delete put the caret there. Preserve both positions.
-      const typing=prior.before[0]===prior.before[1]&&!bulkTextEvents.has(event);
+      const typing=!bulkTextEvents.has(event)&&(prior.extend?.()||prior.before[0]===prior.before[1]);
       editCommands.record(prior.before,span(),()=>syncField(typing));
     }else syncField(!bulkTextEvents.has(event));
   };
@@ -301,7 +374,8 @@ function sourceFragment(block){
 function styleField(){
   const field=active.field;
   const match=/^(#{1,6}) /.exec(field.value);
-  field.className=state.raw||sourceFragment(active.block)?'':(match?'h'+match[1].length:'');
+  field.className=state.raw||sourceFragment(active.block)?'':(match?'h'+match[1].length:
+    macBlocks.titleLayout(field.value,active.block)?.tag??'');
   active.node.classList.toggle('heading',!!field.className);
   if(!composing&&!state.raw)hooks.update.forEach(fn=>fn(field));
   resize(field);
@@ -309,11 +383,13 @@ function styleField(){
 function syncField(typing){
   if(state.readOnly)return;
   const field=active.field,value=field.value;
-  macBlocks.typedHeading(value);
+  macBlocks.typedMarkers(value,typing);
   const shrinking=state.dense&&value.length<active.end-active.start;
   replaceActive(value,typing);
   markCaret();
   styleField();
+  if(active.showCodeCaret&&active.node.classList.contains('fence-scroll')&&field.scrollWidth>field.clientWidth)
+    active.showCodeCaret();
   // A wrapped paragraph can straddle the viewport's top after a resize.
   // If an edit collapses it, WebKit may leave the entire field above us.
   if(shrinking&&!paper.classList.contains('typewriter-mode'))requestAnimationFrame(()=>{
@@ -324,14 +400,17 @@ function syncField(typing){
 }
 // replaceActive already shifts the following source ranges. Reuse them only
 // for a single, blank-line-delimited prose change in a fully mounted view.
-// Definitions, raw HTML, math and other structural edits need full context.
+// Definitions, raw HTML, edits to math and structural changes need full context.
 // Querying this from the outline must leave both the live editor and its
 // original undo snapshot untouched.
 function currentProseHTML(){
   if(!active?.paragraph||active.paragraph.view.blocks!==blocks||composing||state.raw||state.large||state.dense)return;
   const {paragraph,block,start,end,field}=active;
   const {view}=paragraph,previous=view.text,text=state.text;
-  if(state.readOnly||pageBusy||switching||block.kind!=='paragraph'||start!==paragraph.start||
+  const mac=desktop&&window.__rillMac===true;
+  const structured=mac&&['heading','list','quote'].includes(block.kind);
+  if(state.readOnly||pageBusy||switching||block.kind!==paragraph.kind||
+     (!structured&&block.kind!=='paragraph')||start!==paragraph.start||
      block.start!==start||block.end!==end||text.length>180000||
      (previous.length<=20000&&text.length>20000)||
      text.length-end!==previous.length-paragraph.end||
@@ -340,14 +419,22 @@ function currentProseHTML(){
   if(text===previous)return block.html;
   const before=previous.slice(start,paragraph.end),value=field.value;
   const independent=line=>line.length>0&&line.length<=8192&&line.trim()===line&&!/[\n\r\[\\<$]/.test(line);
-  if(!independent(before)||!independent(value))return;
+  if(structured){
+    if(!macBlocks.stableRows(block,before,value,independent))return;
+  }else if(!independent(before)||!independent(value))return;
   if(start&&!text.startsWith('\n\n',start-2))return;
   if(end<text.length&&!text.startsWith('\n\n',end)&&text.slice(end)!=='\n')return;
-  view.prose??=!/[\\<$]|!\[|\[\^/.test(previous)&&
-    blocks.every(b=>b.kind==='paragraph'||b.kind==='heading');
+  // On Mac, untouched formulas, tables and code own their local source.
+  // replaceActive already moved each containing block by the UTF-16 delta.
+  // Never render a changed block with TeX in isolation, even when the
+  // expression is on an unchanged row of the same list or quotation.
+  if(mac&&structured&&(/[\\$]/.test(before)||/[\\$]/.test(value)))return;
+  view.prose??=!/<|!\[|\[\^/.test(previous)&&(mac||!/[\\$]/.test(previous))&&
+    blocks.every(b=>b.kind==='paragraph'||b.kind==='heading'||
+      mac&&['list','quote','rule','math','table','code'].includes(b.kind));
   if(!view.prose)return;
   const fresh=call({op:'render',text:value,inline:state.inline,tags:equationTags});
-  if(fresh.length===1&&fresh[0].kind==='paragraph'&&fresh[0].start===0&&fresh[0].end===value.length)return fresh[0].html;
+  if(fresh.length===1&&fresh[0].kind===block.kind&&fresh[0].start===0&&fresh[0].end===value.length)return fresh[0].html;
 }
 function restoreParagraph(){
   if(!active?.paragraph||active.paragraph.view.blocks!==blocks||
@@ -360,6 +447,7 @@ function restoreParagraph(){
     if(paragraph.view.text!==state.text){
       block.html=html;
       renderBlock(paragraph.section,block);
+      if(block.kind==='heading')projectContents.commitHeading(block);
       paragraph.view.text=state.text;
     }
     paragraphView=paragraph.view;
@@ -368,22 +456,39 @@ function restoreParagraph(){
   node.replaceWith(paragraph.section);
   return true;
 }
+// A Mac heading, list or quotation already has a complete source range
+// and uses the normal textarea. Reuse only a verified plain text layout.
+// Interactive embeds, partial source and unrecognized markers keep their
+// own mounting paths. Structural edits still need the document renderer.
+function reusableTextBlock(block,section){
+  if(section.parentNode!==paper||section.childElementCount!==1)return false;
+  const element=section.firstElementChild;
+  if(block.kind==='paragraph')
+    return element.tagName==='P'&&!section.querySelector('a,button,input,math,svg,img,video,audio,.image-missing,.doc-toc');
+  if(!desktop||window.__rillMac!==true||sourceFragment(block)||
+     !['heading','list','quote'].includes(block.kind)||block.end-block.start>8192||
+     section.querySelector('a,button,input:not([type=checkbox]),math,svg:not(.markdown-alert-title > svg),img,video,audio,.image-missing,.doc-toc,pre,table'))return false;
+  const plan=macBlocks.describe(state.text.slice(block.start,block.end),block);
+  return plan&&element.localName===plan.tag;
+}
 function focusParagraph(block,pos,still){
   const view=paragraphView??active?.paragraph?.view;
-  if(view?.blocks!==blocks||(!active&&view.text!==state.text)||block.kind!=='paragraph'||
+  if(view?.blocks!==blocks||(!active&&view.text!==state.text)||
      state.raw||state.large||state.dense||state.readOnly||composing||switching||pageBusy)return false;
   const section=block.node;
-  if(section.parentNode!==paper||section.childElementCount!==1||section.firstElementChild.tagName!=='P'||
-     section.querySelector('a,button,input,math,svg,img,video,audio,.image-missing,.doc-toc'))return false;
+  if(!reusableTextBlock(block,section))return false;
   // Switching away from a taller field above the target must not move the
   // clicked paragraph. Keyboard navigation still follows the caret.
-  const y=still&&active&&active.start<block.start?section.getBoundingClientRect().top:null;
+  // Focusing the temporary textarea can also collapse a tall final block
+  // for one layout pass. WebKit then clamps the scroll offset to its end.
+  const y=still&&(active&&active.start<block.start||block.kind==='quote'||block.kind==='list')?
+    section.getBoundingClientRect().top:null;
   if(active&&!restoreParagraph())return false;
   const editor=document.createElement('section');
-  editor.className='block paragraph';
+  editor.className='block '+block.kind;
   section.replaceWith(editor);block.node=editor;
   activate(editor,block,pos,pos,{still});
-  active.paragraph={section,view:paragraphView,start:block.start,end:block.end};
+  active.paragraph={section,view:paragraphView,kind:block.kind,start:block.start,end:block.end};
   if(y!==null)scrollPane.scrollTop+=editor.getBoundingClientRect().top-y;
   return true;
 }
@@ -391,11 +496,11 @@ function focusParagraph(block,pos,still){
 // DOM or a document copy. Reuse it only on an exact whole-source return.
 function undoParagraph(previous,at,removed,inserted,span){
   if(!active?.paragraph||state.large||state.dense||state.raw||state.readOnly||
-     switching||pageBusy||composing||active.block.kind!=='paragraph')return false;
+     switching||pageBusy||composing)return false;
   const {field,block,paragraph,start,end}=active;
   const i=blocks.indexOf(block),delta=inserted-removed;
   const a=span?.start??at+inserted,b=span?.end??a;
-  if(i<0||paragraph.view.blocks!==blocks||paragraph.view.text!==state.text||
+  if(i<0||block.kind!==paragraph.kind||paragraph.view.blocks!==blocks||paragraph.view.text!==state.text||
      !field?.isConnected||field.value!==previous.slice(start,end)||
      block.start!==start||block.end!==end||paragraph.start!==start||paragraph.end!==end+delta||
      at<start||at+removed>end||a<start||b>paragraph.end||a>b)return false;
@@ -441,7 +546,11 @@ function draw(pos=null,end=pos,opt={}){
   let target=null;
   if(!state.readOnly&&(pos!==null||!blocks.length)){
     pos??=0;end??=pos;
+    if(pos===end)macQuotes.openGap(blocks,pos);
+    else if(opt.keepRange)macQuotes.combine(blocks,pos,end);
     target=blocks.find(b=>pos>=b.start&&pos<=b.end);
+    target??=macFinalGrid(blocks,pos,opt.macEdge);
+    if(opt.gridGap&&target?.kind==='table'&&pos===(opt.gridGap.leading?target.start:target.end))target=null;
     if(opt.keepRange&&end>pos&&(!target||end>target.end||target.kind==='table')){
       // A source selection can cross paragraphs. Keep every selected byte
       // editable as a single region until the user leaves the source range.
@@ -452,22 +561,29 @@ function draw(pos=null,end=pos,opt={}){
     }
     if(!target){
       target={start:pos,end:pos,kind:'paragraph',html:''};
-      const i=blocks.findIndex(b=>b.start>pos);
+      const i=blocks.findIndex(b=>b.start>pos||opt.gridGap?.leading&&b.start===pos);
       blocks.splice(i<0?blocks.length:i,0,target);
     }
   }
+  // A structural edit can require a complete reparse. Give the next
+  // plain text block a reader snapshot too, so one such edit does not
+  // force a full redraw on every subsequent click.
+  const resume=target&&desktop&&window.__rillMac===true&&pos===end&&!opt.macEdge&&!opt.keepRange&&
+    !sourceFragment(target)&&['paragraph','heading','list','quote'].includes(target.kind)&&
+    target.html&&target.end-target.start<=8192&&!projectContents.isMarker(state.text,target)&&
+    !/<(?:a|button|input|math|svg|img|video|audio|pre|table)\b|image-missing/.test(target.html);
   const view=document.createDocumentFragment();
   for(const b of blocks){
     const node=b.node=document.createElement('section');
     node.className='block '+b.kind;
-    if(b!==target)renderBlock(node,b);
+    if(b!==target||resume)renderBlock(node,b);
     node.onclick=e=>{
       if(state.readOnly||composing||switching||pageBusy||!node.isConnected||
          active?.node===node||!getSelection().isCollapsed||e.defaultPrevented)return;
       const cell=e.target.closest('td,th');
       if(!cell&&pickMacInline(e,b))return;
       const pos=pointerOffset(e,b);
-      if(pos==null)return notify('无法确认公式位置，请在源码模式中编辑');
+      if(pos==null)return notify('无法确认原文位置，请在源码模式中编辑');
       if(!cell&&focusParagraph(b,pos,true))return;
       draw(pos,pos,cell?gridPointerOptions(e,b,cell):{still:true});
     };
@@ -475,7 +591,12 @@ function draw(pos=null,end=pos,opt={}){
   }
   paper.replaceChildren(view);
   scrollPane.scrollTop=oldTop;
+  if(resume&&focusParagraph(target,pos,opt.still))return;
   if(target)activate(target.node,target,pos,Math.min(end,target.end),opt);
+  // A block with links or equations skips the reusable reader snapshot.
+  // Its full height is known only after activation.
+  if(opt.still&&desktop&&window.__rillMac===true&&(target?.kind==='quote'||target?.kind==='list'))
+    scrollPane.scrollTop=oldTop;
 }
 function finish(advance){
   if(state.readOnly||!active||state.raw)return;
@@ -516,11 +637,21 @@ function updateSelection(q,redraw=false){
   if(state.readOnly||!active?.field)return;
   const field=active.field;
   const [start,end]=selection();
-  const value=call({text:field.value,start,end,...q});
+  const request={text:field.value,start,end,...q};
+  if(q.op==='edit'&&q.action==='heading'){
+    const plan=macBlocks.titleLayout(field.value,active.block);
+    if(plan?.suffix){
+      if(start<plan.rows[0].body||end>plan.rows[0].end)return;
+      request.action='writing-heading';
+    }
+  }
+  const value=call(request);
   const base=active.start;
   if(q.op==='edit'&&q.action==='heading')active.draftHeading=false;
-  const keepSelection=desktop&&window.__rillMac===true&&q.op==='edit'&&
-    (Object.hasOwn(paragraphKinds,q.action)||['heading','nest','unnest','code','strike','bold','italic','underline','mark','link'].includes(q.action));
+  // Repeated quote markers can make a minimal text diff start on the
+  // following row. Preserve the actual key position for Undo and Redo.
+  const keepSelection=desktop&&window.__rillMac===true&&(q.op==='macQuoteEnter'||q.op==='edit'&&
+    (Object.hasOwn(paragraphKinds,q.action)||['heading','nest','unnest','code','strike','bold','italic','underline','mark','link'].includes(q.action)));
   const direction=keepSelection?field.selectionDirection:'none';
   if(keepSelection){
     editCommands.record([base+start,base+end,direction],[base+value.start,base+value.end,direction],
@@ -536,11 +667,12 @@ function updateSelection(q,redraw=false){
 }
 function format(action,value=''){
   if(pageBusy||state.readOnly||streamSelection.handleCommand(action))return;
+  if(macGridFormat.handle(action))return;
   if(!active)draw(state.caret);
   if(!active?.field){notify('请先选择要编辑的文字');return}
   if(desktop&&window.__rillMac===true&&!state.raw&&action==='link'){
     if(active.block.literal||active.inlineEquation||!['paragraph','list','quote','heading'].includes(active.block.kind))return;
-    try{return updateSelection({op:'edit',action,value:'mac'})}
+    try{return updateSelection({op:'edit',action,value:'mac',references:inlineReferences(active.field.value)})}
     catch(error){return notify(error.message)}
   }
   if(macStyle.start(action))return;
@@ -585,13 +717,14 @@ function editorKeys(e){
   // and deletion. A virtual field may have no mounted neighbour at all.
   if(a!==b||mod||e.shiftKey||e.altKey)return;
   const prev=(key==='arrowup'||key==='arrowleft')&&a===0;
-  const next=(key==='arrowdown'||key==='arrowright')&&b===f.value.length;
+  const next=(key==='arrowdown'||key==='arrowright')&&
+    (b===f.value.length||active.block.kind==='heading'&&active.start+b===macBlocks.last(active.block));
   if(prev||next){
     const neighbor=blocks[blocks.indexOf(active.block)+(prev?-1:1)];
     if(neighbor){
       e.preventDefault();
       const pos=prev?macBlocks.last(neighbor):macBlocks.first(neighbor);
-      if(!focusParagraph(neighbor,pos,false))draw(pos);
+      if(!macRule.pick(neighbor)&&!focusParagraph(neighbor,pos,false))draw(pos);
     }
   }
   if(key==='backspace'&&a===0&&active.start>0){

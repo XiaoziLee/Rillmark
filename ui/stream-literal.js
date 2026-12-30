@@ -87,6 +87,11 @@ const streamLiteral=(()=>{
       start:start<left?start:left+result.start,
       end:end>right?end+result.text.length-body.length:left+result.end};
   }
+  function syncWrap(node){
+    const scroll=codePreferences.wrap==='scroll';
+    node.classList.toggle('fragment-scroll',scroll);
+    if(desktop&&window.__rillMac===true)node.classList.toggle('fence-scroll',scroll);
+  }
   function controls(node,b){
     if(b.kind!=='code'||!b.literal)return;
     const {language,prefix,suffix}=b.literal;
@@ -96,9 +101,13 @@ const streamLiteral=(()=>{
     const valid=!field||field.value.startsWith(prefix)&&field.value.endsWith(suffix)&&
       field.value.length>=prefix.length+suffix.length;
     const existing=node.querySelector('.fragment-tools');
-    if(!valid){existing?.remove();return}
+    if(!valid){
+      (existing?.closest('details')??existing)?.remove();
+      node.classList.remove('mac-code-part','mac-code-first','mac-code-last');
+      return;
+    }
     if(existing)return;
-    node.classList.toggle('fragment-scroll',codePreferences.wrap==='scroll');
+    syncWrap(node);
     const bar=document.createElement('div');
     bar.className='fragment-tools';
     bar.dataset.label=(language||'代码')+' · 片段';
@@ -122,7 +131,43 @@ const streamLiteral=(()=>{
     action('复制此段',(start,end)=>copyAs('markdown',state.text.slice(start,end-Number(state.text[end-1]==='\n'))));
     if(b.literal.codeOrigin)action('复制整块代码',()=>streamCodeCopy.open(b),true);
     if(!state.readOnly)action('选择此段',()=>select(b));
+    if(desktop&&window.__rillMac===true){
+      node.classList.add('mac-code-part');
+      node.classList.toggle('mac-code-first',!!prefix);
+      const store=flow.store;
+      const last=!!suffix||b.end===state.text.length&&store.pieces.at(-1).page===store.total-1;
+      node.classList.toggle('mac-code-last',last);
+      if(!last)return partMenu(node,bar);
+    }
     node.append(bar);
+  }
+  // Internal run boundaries have no place in the writing surface. Keep
+  // their local commands available in the margin without occupying a row.
+  function partMenu(node,bar){
+    const menu=document.createElement('details'),button=document.createElement('summary');
+    menu.className='mac-code-menu';
+    button.textContent='⋯';
+    button.title=bar.dataset.label+'操作';
+    button.setAttribute('aria-label',button.title);
+    menu.append(button,bar);
+    menu.onclick=e=>{
+      e.stopPropagation();
+      if(e.target.closest('button'))menu.open=false;
+    };
+    menu.onkeydown=e=>{
+      if(e.key!=='Escape'||!menu.open||e.isComposing)return;
+      e.preventDefault();e.stopPropagation();
+      menu.open=false;
+      button.focus({preventScroll:true});
+    };
+    menu.onfocusout=e=>{if(e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false};
+    node.prepend(menu);
+  }
+  if(desktop&&window.__rillMac===true){
+    document.addEventListener('pointerdown',e=>{
+      for(const menu of paper.querySelectorAll('.mac-code-menu[open]'))
+        if(!menu.contains(e.target))menu.open=false;
+    },true);
   }
   hooks.mount.push(controls);
   hooks.update.push(field=>{
@@ -131,5 +176,5 @@ const streamLiteral=(()=>{
     active.node.classList.remove('heading');
     controls(active.node,active.block);
   });
-  return {point,range,select,edit,canContinue};
+  return {point,range,select,edit,canContinue,syncWrap};
 })();

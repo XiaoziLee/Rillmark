@@ -42,7 +42,7 @@ impl Document {
         Ok(rows)
     }
 
-    fn each_piece(
+    pub(super) fn each_piece(
         &self,
         first: u64,
         count: u64,

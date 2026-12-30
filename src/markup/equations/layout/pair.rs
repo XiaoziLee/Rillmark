@@ -1,7 +1,9 @@
-//! A full-sized Latin letter with two scripts in \textstyle. Work in
+//! A full-sized variable with two scripts. Work in
 //! units of 10pt. Fractions and other script styles use different drops.
-use super::super::scripts;
-use super::{flat_script::Script, indices, powers};
+use super::{
+    flat_script::{Script, Style},
+    variable::Variable,
+};
 use std::fmt::Write;
 
 // TeX Live 2026, 10pt article: cmsy10 sup2/sub2 and cmex10
@@ -21,45 +23,37 @@ pub(super) fn clearance(lower: &Script, upper: &Script, mut rise: f32) -> (f32, 
 }
 
 pub(super) struct Pair {
-    base: u8,
-    lower_x: f32,
-    upper_x: f32,
+    base: Variable,
     lower: Script,
     upper: Script,
     drop: f32,
     rise: f32,
-    cramped: bool,
+    style: Style,
 }
 
 impl Pair {
     pub(super) fn read(tag: &str) -> Option<(Self, &str)> {
-        Self::read_style(tag, false)
+        Self::read_style(tag, Style::Text)
     }
 
-    pub(super) fn read_style(tag: &str, cramped: bool) -> Option<(Self, &str)> {
-        let head = tag.strip_prefix("<msubsup><mi>")?;
-        let base = *head.as_bytes().first()?;
-        let lower_x = f32::from(indices::advance(base)?) / 10000.;
-        let upper_x = powers::advance(base)?;
+    pub(super) fn read_style(tag: &str, style: Style) -> Option<(Self, &str)> {
+        let (base, body) = Variable::read(tag.strip_prefix("<msubsup>")?)?;
         let mut lower = Script::default();
         let mut upper = Script::default();
-        let tail = lower.read(head[1..].strip_prefix("</mi>")?)?;
+        let tail = lower.read(body)?;
         let tail = upper.read(tail)?.strip_prefix("</msubsup>")?;
 
         // A radical sets the labels in cramped style, selecting sup3
         // before the clearance adjustment, even for an inline square.
-        let initial = if cramped { 0.288888 } else { 0.362892 };
-        let (rise, drop) = clearance(&lower, &upper, initial);
+        let (rise, drop) = clearance(&lower, &upper, style.rise());
         Some((
             Self {
                 base,
-                lower_x,
-                upper_x,
                 lower,
                 upper,
                 drop,
                 rise,
-                cramped,
+                style,
             },
             tail,
         ))
@@ -68,27 +62,30 @@ impl Pair {
     pub(super) fn metrics(&self) -> (f32, f32, f32) {
         // The upper script follows the italic correction, the lower
         // script starts at the uncorrected advance. Either can be wider.
-        let w = (self.lower_x + self.lower.width).max(self.upper_x + self.upper.width) + 0.05;
-        // The dot of the 10pt base sits slightly lower than in cmmi7.
-        let top = match self.base {
-            b'i' | b'j' => 0.65953,
-            _ => scripts::vertical(self.base).0,
-        };
+        let w = (f32::from(self.base.lower) / 10000. + self.lower.width)
+            .max(self.base.upper + self.upper.width)
+            + 0.05;
+        let top = self.base.top as f32 / 100000.;
         let h = top.max(self.rise + self.upper.height);
         (w, h, self.drop + self.lower.depth)
     }
 
     pub(super) fn write(&self, out: &mut String) {
         let (w, h, d) = self.metrics();
-        let x = self.lower_x;
-        let base = char::from(self.base);
-        let italic = (self.upper_x - x).max(0.) / 0.7;
+        let base = &self.base;
+        let x = f32::from(base.lower) / 10000.;
+        let italic = (base.upper - x).max(0.) / 0.7;
         // Mask script ascenders/descenders while MathML positions the
         // pair. Apply the difference from Latin Modern's default shifts
         // in units of the 7pt script, retaining the full box above.
         let low = (0.247 - self.drop) / 0.7;
-        let high = (self.rise - if self.cramped { 0.289 } else { 0.363 }) / 0.7;
-        write!(out,r#"<mpadded class="rm-inline-pair" width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em"><msubsup><mpadded width="{x:.4}em" height=".43055em" depth="0"><mi>{base}</mi></mpadded>"#).unwrap();
+        let high = (self.rise - self.style.native_rise()) / 0.7;
+        let class = if self.style == Style::Display {
+            "rm-display-pair"
+        } else {
+            "rm-inline-pair"
+        };
+        write!(out,r#"<mpadded class="{class}" width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em"><msubsup><mpadded width="{x:.4}em" height=".43055em" depth="0">{base}</mpadded>"#).unwrap();
         write!(
             out,
             r#"<mpadded height=".25em" depth="0" voffset="{low:.5}em">{}</mpadded>"#,
@@ -99,8 +96,8 @@ impl Pair {
     }
 }
 
-pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
-    let (pair, tail) = Pair::read(tag)?;
+pub(super) fn mark(before: &str, tag: &str, out: &mut String, style: Style) -> Option<usize> {
+    let (pair, tail) = Pair::read_style(tag, style)?;
     out.push_str(before);
     pair.write(out);
     Some(tag.len() - tail.len())
@@ -109,6 +106,45 @@ pub(super) fn mark(before: &str, tag: &str, out: &mut String) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn display_scripts_lift_powers_before_computing_pair_clearance() {
+        for (tex, name, width, height, depth) in [
+            ("x^2", "power", 10.2014, 8.64003, 0.),
+            (r"A^\dagger", "power", 11.66669, 8.99002, 0.),
+            (r"x_i^2", "pair", 10.2014, 8.64003, 2.47217),
+            (r"x_{\pm}^2", "pair", 12.46529, 8.64003, 3.30551),
+            (r"x_\parallel^\perp", "pair", 12.46529, 8.99002, 4.471),
+            (r"J_{\pm}^\dagger", "pair", 12.29515, 9.66663, 3.32217),
+        ] {
+            let h = &render(&format!("$$ {tex} $$"), true)[0].html;
+            assert!(h.contains(&format!("rm-display-{name}")), "{h}");
+            for (key, want) in [("width", width), ("height", height), ("depth", depth)] {
+                let got = h
+                    .split_once(&format!("{key}=\""))
+                    .unwrap()
+                    .1
+                    .split_once("em")
+                    .unwrap()
+                    .0
+                    .parse::<f32>()
+                    .unwrap();
+                assert!((got * 10. - want).abs() < 0.002, "{tex} {key} {got} {h}");
+            }
+        }
+        for source in [
+            r"$x_i^2$",
+            r"$$\frac{x_i^2}{x^2}$$",
+            r"$$\sqrt{x^2}$$",
+            r"$$A^{x^2}$$",
+        ] {
+            let h = &render(source, true)[0].html;
+            assert!(
+                !h.contains("rm-display-power") && !h.contains("rm-display-pair"),
+                "{h}"
+            );
+        }
+    }
 
     #[test]
     fn both_scripts_share_a_clearance_but_not_the_italic_correction() {
@@ -148,19 +184,65 @@ mod tests {
     }
 
     #[test]
-    fn explicit_nested_and_non_latin_scripts_keep_native_mathml() {
+    fn primes_keep_the_original_operator_and_clear_the_lower_script() {
+        for (tex, symbol, width, height, depth) in [
+            (r"$x_i^\prime$", '′', 9.04456, 7.51782, 2.60292),
+            ("$f_i'$", '′', 8.77782, 7.51782, 2.60292),
+            ("$y''_i$", '″', 10.37271, 7.51782, 2.60292),
+            ("$F'''$", '‴', 15.23613, 7.51782, 0.),
+            ("$$f_i''''$$", '⁗', 15.69449, 8.01782, 2.47217),
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert_eq!(h.matches("rm-prime").count(), 1, "{h}");
+            assert_eq!(h.matches(symbol).count(), 1, "{h}");
+            assert_eq!(
+                h.matches("msubsup>").count(),
+                if tex.contains('_') { 2 } else { 0 }
+            );
+            for (key, target) in [("width", width), ("height", height), ("depth", depth)] {
+                let got = h
+                    .split_once(&format!("{key}=\""))
+                    .unwrap()
+                    .1
+                    .split_once("em")
+                    .unwrap()
+                    .0
+                    .parse::<f32>()
+                    .unwrap();
+                assert!((10. * got - target).abs() < 0.002, "{tex} {key} {got} {h}");
+            }
+        }
+        assert_eq!(
+            render(r"$f^{\prime\prime}$", true)[0]
+                .html
+                .matches("rm-prime")
+                .count(),
+            2
+        );
+        for text in [
+            r"$\text{f'}$",
+            r"$f^{\prime\,\prime}$",
+            r"$f^{x'}$",
+            r"$\frac{f'}{x}$",
+        ] {
+            assert!(!render(text, true)[0].html.contains("rm-prime"), "{text}");
+        }
+    }
+
+    #[test]
+    fn explicit_nested_and_unmeasured_scripts_keep_native_mathml() {
         for tex in [
-            r"$x_{i+\alpha}^2$",
+            r"$x_{i+\aleph}^2$",
             r"$x_i^{j^2}$",
             r"$x_{i\,j}^2$",
             r"$x_i^{1234567}$",
             r"$x_{n+1+i+k}^2$",
-            r"$\alpha_i^2$",
+            r"$\mathbf{X}_i^2$",
             r"$\sqrt{\sqrt{x_i^2}}$",
             r"$\frac{x_i^2}{y}$",
             r"$$x_i^2$$",
             r"$\displaystyle x_i^2$",
-            r"$x_i^\prime$",
+            r"$x_i^\aleph$",
         ] {
             let html = &render(tex, true)[0].html;
             assert!(

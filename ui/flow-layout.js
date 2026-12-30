@@ -31,3 +31,27 @@ function estimateRun(r,columns,lineHeight,raw){
   const sourceLines=raw||['code','table','list','quote'].includes(r.kind);
   return Math.ceil(lineHeight*Math.max(1,wrap+(sourceLines?r.lines*.83:r.blocks*1.5)));
 }
+// Runs use absolute UTF-16 offsets, as do table headers and fence openers.
+// The editor shifts mounted section extents separately. Their row and
+// literal offsets are relative to those sections and must stay unchanged.
+function shiftFlowRuns(runs,owner,delta){
+  if(!delta)return;
+  const {blockStart,blockEnd}=owner;
+  let following=false;
+  for(const run of runs){
+    const same=owner.partial&&run.partial&&run.blockStart===blockStart&&run.blockEnd===blockEnd;
+    if(same)run.blockEnd+=delta;
+    if(run===owner){
+      run.end+=delta;
+      following=true;
+    }else if(following){
+      run.start+=delta;run.end+=delta;
+      if(!run.partial||same)continue;
+      run.blockStart+=delta;run.blockEnd+=delta;
+      for(const b of run.items??[]){
+        if(b.literal?.codeOrigin)b.literal.codeOrigin.blockStart=run.blockStart;
+        if(b.gridPart)streamTable.shiftOrigin(b,run.blockStart);
+      }
+    }
+  }
+}

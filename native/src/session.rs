@@ -454,13 +454,24 @@ impl Session {
         if matches!(
             req,
             Request::ReadWindow(_)
-                | Request::ReadIndex(_)
+                | Request::ReadIndex { .. }
                 | Request::ReadHeadings { .. }
+                | Request::ReadMath { .. }
+                | Request::ReadReferences { .. }
                 | Request::ReadMetrics { .. }
         ) {
             let (span, channel, scan) = match req {
                 Request::ReadWindow(span) => (span, window::Channel::Text, None),
-                Request::ReadIndex(span) => (span, window::Channel::Index, None),
+                Request::ReadIndex {
+                    span,
+                    patches,
+                    with_math,
+                } => (
+                    span,
+                    window::Channel::Index,
+                    (with_math || !patches.is_empty())
+                        .then_some(window::Scan::Index(patches, with_math)),
+                ),
                 Request::ReadHeadings {
                     span,
                     scanner,
@@ -469,6 +480,24 @@ impl Session {
                     span,
                     window::Channel::Headings,
                     Some(window::Scan::Headings(scanner, patches)),
+                ),
+                Request::ReadMath {
+                    span,
+                    cursor,
+                    patches,
+                } => (
+                    span,
+                    window::Channel::Math,
+                    Some(window::Scan::Math(cursor, patches)),
+                ),
+                Request::ReadReferences {
+                    span,
+                    cursor,
+                    patches,
+                } => (
+                    span,
+                    window::Channel::References,
+                    Some(window::Scan::References(cursor, patches)),
                 ),
                 Request::ReadMetrics {
                     span,
@@ -919,8 +948,10 @@ impl Session {
             | Request::AbortLiveSave { .. }
             | Request::LiveResult(_) => unreachable!("dedicated save channel"),
             Request::ReadWindow(_)
-            | Request::ReadIndex(_)
+            | Request::ReadIndex { .. }
             | Request::ReadHeadings { .. }
+            | Request::ReadMath { .. }
+            | Request::ReadReferences { .. }
             | Request::ReadMetrics { .. }
             | Request::WindowDone(_) => {
                 unreachable!("window read route")
@@ -2631,6 +2662,106 @@ mod tests {
     }
 
     #[test]
+    fn equation_scans_are_scoped_to_the_native_generation_and_do_not_leak_into_edits() {
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        tmp.as_file()
+            .set_len(super::super::document::LIMIT + 1)
+            .unwrap();
+        let mut s = Session {
+            incoming: Some(tmp.path().to_owned()),
+            ..Session::default()
+        };
+        s.handle(Request::Ready).unwrap();
+        s.dirty = true;
+        let query = |cursor: Value, first: u64, count: u64, edited: bool| {
+            let patches = if edited {
+                json!([{"page":32,"original":"\0","text":"$$x$$\r\n"}])
+            } else {
+                json!([])
+            };
+            super::super::decode_ipc(
+                &json!({
+                    "op":"readMath","documentId":1,"id":17,"first":first,"count":count,
+                    "patches":patches,"cursor":cursor
+                })
+                .to_string(),
+            )
+            .unwrap()
+        };
+        let done = queued_window(&mut s, query(Value::Null, 0, 17, false));
+        let reply: Value = serde_json::from_str(&s.finish_window(done)).unwrap();
+        assert_eq!(reply["type"], "mathData");
+        assert_eq!(reply["id"], 17);
+        assert_eq!(reply["pages"]["cursor"]["nextPage"], 16);
+        let cursor = reply["pages"]["cursor"].clone();
+        let done = queued_window(&mut s, query(cursor.clone(), 16, 17, true));
+        let reply: Value = serde_json::from_str(&s.finish_window(done)).unwrap();
+        let rows = reply["pages"]["candidates"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["page"], 31);
+        assert_eq!(rows[1]["page"], 32);
+        assert_eq!(rows[1]["breaks"], 1);
+        let clean = queued_window(&mut s, query(cursor.clone(), 16, 17, false));
+        let reply: Value = serde_json::from_str(&s.finish_window(clean)).unwrap();
+        assert_eq!(reply["pages"]["candidates"], json!([]));
+        let invalid = queued_window(&mut s, query(cursor.clone(), 15, 18, false));
+        let error: Value = serde_json::from_str(&s.finish_window(invalid)).unwrap();
+        assert!(error["message"].is_string() && error["pages"].is_null());
+        assert!(s.dirty && !s.saving() && s.searching.is_none());
+        let late = queued_window(&mut s, query(cursor, 16, 17, true));
+        s.handle(Request::New).unwrap();
+        let stale: Value = serde_json::from_str(&s.finish_window(late)).unwrap();
+        assert_eq!(stale["type"], "mathData");
+        assert!(stale["message"].is_string() && stale["pages"].is_null());
+    }
+
+    #[test]
+    fn reference_scans_use_pending_edits_and_discard_late_results_after_switching_files() {
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        tmp.as_file()
+            .set_len(super::super::document::LIMIT + 1)
+            .unwrap();
+        let mut s = Session {
+            incoming: Some(tmp.path().to_owned()),
+            ..Session::default()
+        };
+        s.handle(Request::Ready).unwrap();
+        s.dirty = true;
+        let query = |cursor: Value, first: u64, patches: Value| {
+            super::super::decode_ipc(
+                &json!({
+                    "op":"readReferences","documentId":1,"id":53,"first":first,"count":17,
+                    "patches":patches,"cursor":cursor
+                })
+                .to_string(),
+            )
+            .unwrap()
+        };
+        let done = queued_window(&mut s, query(Value::Null, 0, json!([])));
+        let reply: Value = serde_json::from_str(&s.finish_window(done)).unwrap();
+        assert_eq!(reply["type"], "referenceData");
+        assert_eq!(reply["id"], 53);
+        assert_eq!(reply["pages"]["tail"]["page"], 15);
+        let cursor = reply["pages"]["cursor"].clone();
+        let edits = json!([{"page":32,"original":"\0","text":"[bay]: #Port\n"}]);
+        let done = queued_window(&mut s, query(cursor.clone(), 16, edits.clone()));
+        let reply: Value = serde_json::from_str(&s.finish_window(done)).unwrap();
+        let rows = reply["pages"]["candidates"].as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["page"], 32);
+        assert_eq!(rows[0]["prior"]["page"], 31);
+        let clean = queued_window(&mut s, query(cursor.clone(), 16, json!([])));
+        let reply: Value = serde_json::from_str(&s.finish_window(clean)).unwrap();
+        assert_eq!(reply["pages"]["candidates"], json!([]));
+        assert!(s.dirty && !s.saving() && s.searching.is_none());
+        let late = queued_window(&mut s, query(cursor, 16, edits));
+        s.handle(Request::New).unwrap();
+        let stale: Value = serde_json::from_str(&s.finish_window(late)).unwrap();
+        assert_eq!(stale["type"], "referenceData");
+        assert!(stale["message"].is_string() && stale["pages"].is_null());
+    }
+
+    #[test]
     fn streaming_metrics_count_unsaved_changes_without_altering_session_state() {
         let tmp = tempfile::NamedTempFile::new().unwrap();
         tmp.as_file()
@@ -2693,6 +2824,79 @@ mod tests {
         let stale: Value = serde_json::from_str(&s.finish_window(late)).unwrap();
         assert_eq!(stale["type"], "headingData");
         assert!(stale["message"].is_string() && stale["headings"].is_null());
+    }
+
+    #[test]
+    fn seek_hint_is_opt_in_and_expires_with_the_document() {
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(tmp.path(), "$$x$$\n").unwrap();
+        tmp.as_file()
+            .set_len(130 * super::super::document::PAGE)
+            .unwrap();
+        let mut s = Session {
+            incoming: Some(tmp.path().to_owned()),
+            ..Session::default()
+        };
+        s.handle(Request::Ready).unwrap();
+        let query =
+            |id, include| {
+                super::super::decode_ipc(&json!({
+            "op":"readIndex","documentId":1,"id":id,"first":128,"count":1,"withMath":include
+        }).to_string()).unwrap()
+            };
+        let done = queued_window(&mut s, query(1, true));
+        let result: Value = serde_json::from_str(&s.finish_window(done)).unwrap();
+        assert_eq!(result["type"], "indexData");
+        assert_eq!(result["pages"]["rows"][0]["page"], 128);
+        assert_eq!(result["pages"]["math"]["cursor"]["nextPage"], 128);
+        assert_eq!(result["pages"]["math"]["candidates"][0]["page"], 0);
+        let plain = queued_window(&mut s, query(2, false));
+        let legacy: Value = serde_json::from_str(&s.finish_window(plain)).unwrap();
+        assert_eq!(legacy["pages"], result["pages"]["rows"]);
+        let late = queued_window(&mut s, query(3, true));
+        s.handle(Request::New).unwrap();
+        let stale: Value = serde_json::from_str(&s.finish_window(late)).unwrap();
+        assert!(stale["message"].is_string() && stale["pages"].is_null());
+    }
+
+    #[test]
+    fn edited_index_replies_use_pending_fences_only_for_the_current_request() {
+        let tmp = tempfile::NamedTempFile::new().unwrap();
+        tmp.as_file()
+            .set_len(super::super::document::LIMIT + 1)
+            .unwrap();
+        let mut session = Session {
+            incoming: Some(tmp.path().to_owned()),
+            ..Session::default()
+        };
+        session.handle(Request::Ready).unwrap();
+        let query = |id, patches: Value| {
+            super::super::decode_ipc(
+            &json!({"op":"readIndex","documentId":1,"id":id,"first":1,"count":1,"patches":patches}).to_string()
+        ).unwrap()
+        };
+        let edit = json!([{"page":0,"original":"\0".repeat(65536),"text":"~~~js\r\n上一页🌙\n"}]);
+        let read = |session: &mut Session, req| -> Value {
+            let done = queued_window(session, req);
+            serde_json::from_str(&session.finish_window(done)).unwrap()
+        };
+        let active = read(&mut session, query(3, edit.clone()));
+        assert_eq!(active["pages"][0]["fence"], "~~~");
+        assert_eq!(active["pages"][0]["language"], "js");
+        assert_eq!(active["pages"][0]["line"], 3);
+        assert_eq!(active["pages"][0]["offset"], 65536);
+        let clean = read(&mut session, query(4, json!([])));
+        assert_eq!(clean["pages"][0]["line"], 1);
+        assert_eq!(clean["pages"][0]["fence"], "");
+        let stale = read(
+            &mut session,
+            query(5, json!([{"page":0,"original":"wrong","text":""}])),
+        );
+        assert!(stale["message"].is_string() && stale["pages"].is_null());
+        let late = queued_window(&mut session, query(6, edit));
+        session.handle(Request::New).unwrap();
+        let reply: Value = serde_json::from_str(&session.finish_window(late)).unwrap();
+        assert!(reply["message"].is_string() && reply["pages"].is_null());
     }
 
     #[test]

@@ -25,13 +25,14 @@ pub fn scan_notes(text: &str, meta: Option<&Context>, last: bool, inline: bool) 
     } else {
         open.unwrap_or(masked.len())
     };
-    options.insert(Options::ENABLE_OLD_FOOTNOTES);
     options.set(Options::ENABLE_MATH, inline);
     let mut result = Vec::<Note>::new();
     let mut current = None;
     let mut image = 0usize;
     let (mut byte, mut offset) = (0, 0);
-    for (event, range) in Parser::new_ext(&masked[..end], options).into_offset_iter() {
+    let source = &masked[..end];
+    let events = Parser::new_ext(source, options).into_offset_iter();
+    for (event, range) in markup::include_drafts(source, options, events, true) {
         let definition = matches!(event, Event::Start(Tag::FootnoteDefinition(_)));
         match event {
             Event::Start(Tag::Image { .. }) => image += 1,
@@ -85,6 +86,64 @@ mod tests {
     use serde_json::{Value, json};
     fn query(request: Value) -> Value {
         serde_json::from_slice::<Value>(&crate::exchange(request.to_string().as_bytes())).unwrap()["ok"].clone()
+    }
+
+    #[test]
+    fn writing_notes_keep_gfm_continuations_and_unresolved_inline_ranges() {
+        let text = "[^a]\n\n[^draft] \x60[^code]\x60 [^link](#b) **[^乙]**\n\n[^a]: First\n\n    Second *word*";
+        for syntax in [json!({"writingNotes":true}), json!({"fragment":true})] {
+            let blocks = query(json!({"op":"render","text":text,"syntax":syntax}));
+            assert_eq!(blocks.as_array().unwrap().len(), 3);
+            let html = blocks[1]["html"].as_str().unwrap();
+            assert_eq!(html.matches("footnote-ref").count(), 2, "{html}");
+            assert!(html.contains("data-heading=\"b\"") && html.contains("<code>[^code]</code>"));
+            assert!(
+                blocks[2]["html"]
+                    .as_str()
+                    .unwrap()
+                    .contains("<p>Second <em>word</em></p>")
+            );
+        }
+        let rows = scan_notes(text, None, true, true);
+        assert_eq!(
+            rows.iter().map(|n| n.label.as_str()).collect::<Vec<_>>(),
+            ["a", "draft", "乙", "a"]
+        );
+        assert_eq!(rows[3].excerpt.trim(), "First Second word");
+        for s in [
+            "[^solo]",
+            "🌊[^北🌙]",
+            "前[^a_b]后",
+            "**[^one]**",
+            "[^a &amp; b]",
+        ] {
+            let blocks = query(json!({"op":"render","text":s,"syntax":{"writingNotes":true}}));
+            assert!(
+                blocks[0]["html"].as_str().unwrap().contains("footnote-ref"),
+                "{s} {blocks}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unfinished_note_cannot_swallow_a_crossing_emphasis_or_the_next_block() {
+        for text in [
+            "A[^a*] *after* still*.\n\nNext",
+            "*A [^a*] after.\n\nNext",
+            "A[^a*] after*.\n\nNext",
+            "A[^a_] after_ normal.\n\nNext",
+        ] {
+            let blocks = query(json!({"op":"render","text":text,"syntax":{"writingNotes":true}}));
+            assert_eq!(blocks.as_array().unwrap().len(), 2, "{text} {blocks}");
+            let html = blocks[0]["html"].as_str().unwrap();
+            assert!(html.contains("after"), "{text} {html}");
+            assert_eq!(
+                html.matches("<em>").count(),
+                html.matches("</em>").count(),
+                "{text} {html}"
+            );
+            assert_eq!(blocks[1]["html"], "<p>Next</p>\n");
+        }
     }
 
     #[test]
