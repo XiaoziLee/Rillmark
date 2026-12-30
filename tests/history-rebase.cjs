@@ -6,19 +6,26 @@ const {runInNewContext}=require('node:vm');
 const {readFileSync}=require('node:fs');
 const source=['stream-store','segment-undo'].map(name=>readFileSync('ui/'+name+'.js','utf8')).join('\n');
 function fixture(mac=false){
-  const ranges=[],directions=[],cells=[];
+  const ranges=[],directions=[],cells=[],readers=[];
+  let window;
   const pageEdits=new Map(),pageChanged=[],pageReset=[],hooks={key:[]},jumps=[],notices=[],spans=[];
   const events=[],streamInput={pending:false,hold(){events.push('hold')},cancel(){this.pending=false;events.push('cancel')}};
   const recorder=runInNewContext(source+'\npageHistory',{
     __rillMac:mac,performance,TextEncoder,streamInput, hooks, pageEdits, pageChanged, pageReset,
-    flow:{jump:(p,end,edit,view,opt)=>{ranges.push([p,end]);cells.push(opt?.historyCell);return jumps.push(p)}},streamSelection:{restore:span=>spans.push(span)},notify:m=>notices.push(m),editCommands:{history:()=>undefined,orient:d=>directions.push(d)},
+    flow:{
+      replayWindow:()=>window?.(pageEdits),
+      jump:(p,end,edit,view,opt)=>{
+        ranges.push([p,end]);cells.push(opt?.historyCell);readers.push(opt?.reader);
+        return jumps.push(p);
+      }
+    },streamSelection:{restore:span=>spans.push(span)},notify:m=>notices.push(m),editCommands:{history:()=>undefined,orient:d=>directions.push(d)},
     state:{large:true},pageBusy:false,composing:false,status:()=>{},
     pagePlain:(s,page)=>(page?s:s.replace(/^\ufeff/,'')).replace(/\r\n?/g,'\n'),
     paper:{addEventListener(){}}
   });
   const step=(key,modifiers={})=>hooks.key[0]({...modifiers,preventDefault(){},target:{closest(){return false}}},key,true);
   const value=()=>Array.from(pageEdits,([page,row])=>[page,row.text]).sort((a,b)=>a[0]-b[0]);
-  return {ranges,directions,cells,events,streamInput,recorder,pageChanged,pageEdits,step,value,notices,jumps,spans};
+  return {ranges,directions,cells,readers,park:fn=>window=fn,events,streamInput,recorder,pageChanged,pageEdits,step,value,notices,jumps,spans};
 }
 const saved=(page,original,text)=>({page,original,text,offset:page*65536,next:(page+1)*65536});
 test('each state is compared with its neighbour, including a page returning to the saved bytes',()=>{
@@ -35,6 +42,23 @@ test('each state is compared with its neighbour, including a page returning to t
   pageEdits.set(0,{text:'更新的文字'});
   step('z');assert.deepEqual(value(),[[0,'更新的文字']]);
   assert.equal(notices.length,1);
+});
+test('replay takes the parked page window before changing bytes and passes it to this jump only',()=>{
+  const f=fixture(true),row=saved(4,'east','west');
+  const reader={entries:[row]},before=[];
+  f.recorder.restoreHistory([[row]]);
+  f.park(edits=>{
+    before.push(edits.get(row.page)?.text);
+    return reader;
+  });
+  f.step('z');
+  assert.deepEqual(before,[undefined]);
+  assert.deepEqual(f.value(),[[4,'west']]);
+  assert.equal(f.readers[0],reader);
+  f.park(undefined);
+  f.step('y');
+  assert.deepEqual(f.value(),[]);
+  assert.deepEqual(f.readers,[reader,undefined]);
 });
 test('history cost is measured in UTF-8 and never emits part of an action',()=>{
   const {recorder,pageChanged}=fixture();
@@ -322,7 +346,7 @@ test('Mac late Backspace, Delete and selection restore the right side of a saved
     assert.equal(f.directions[0],a===b?'none':'backward');
   }
 });
-test('never borrow the last caret for a combined, stale, remote or mismatched late edit',()=>{
+test('never borrow the last caret for a combined, stale, unconfirmed or mismatched late edit',()=>{
   const before='甲abc乙',after='甲ac乙',patch=saved(3,before,after);
   const p={page:3,offset:2},span={start:p,end:p};
   const first=fixture(true);
@@ -330,9 +354,23 @@ test('never borrow the last caret for a combined, stale, remote or mismatched la
   first.pageChanged[0](action);
   for(const changes of [[],[patch,patch],[{...patch,page:4}],[{...patch,original:before+'x'}],[{...patch,text:after+'x'}]])
     assert.equal(first.recorder.lateEdit(changes),undefined);
-  for(const selection of [undefined,{before:span},{before:{...span,remote:true},after:span}]){
+  for(const selection of [undefined,{before:span},{before:span,after:{...span,remote:true}}]){
     const other=fixture(true);other.pageChanged[0]({...action,selection});
     assert.equal(other.recorder.lateEdit([patch]),undefined);
+  }
+  // Matching page deltas can nominate a drag. Verify the actual undo
+  // after rebase: a collapsed or unrelated remote range cannot own it.
+  for(const [a,b,valid] of [[2,2,false],[2,3,true],[3,4,false],[2,4,true]]){
+    const remote={start:{page:3,offset:a},end:{page:3,offset:b},remote:true,direction:'backward'};
+    const source=fixture(true),target=fixture(true);
+    source.pageChanged[0]({...action,selection:{before:remote,after:span}});
+    const late=source.recorder.lateEdit([patch]);
+    target.pageEdits.set(3,patch);
+    target.recorder.rebase([patch],3,null,null,null,null,late);
+    target.step('z');
+    assert.deepEqual(target.value(),[]);
+    assert.deepEqual(JSON.parse(JSON.stringify(target.spans)),valid?[remote]:[]);
+    assert.deepEqual(target.ranges.map(([a,b])=>[a.offset,b]),valid?[]:[[2,undefined]]);
   }
   const f=fixture(true),wrong=saved(9,'乙abc甲','乙ac甲');
   f.pageEdits.set(9,wrong);f.recorder.rebase([wrong],9,null,null,null,null,action);
