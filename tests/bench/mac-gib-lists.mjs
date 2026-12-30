@@ -60,8 +60,27 @@ async function scrollRows(exercise,quote){
     await replay(parts,first);
     const b=await select(1,6250,bytes/2);
     await key.press('Delete');
-    const second=replace(first,1,b,label(1,b).slice(1));
-    await replay(first,second);
+    const deleted=replace(first,1,b,label(1,b).slice(1));
+    await replay(first,deleted);
+    await history();await check(parts,first);
+
+    // At the start of this painted row Shift+Left takes exactly one
+    // visible break, including any hidden separator and the next prefix.
+    const gap=((b-1)%3?'\r\n':'\n')+(quote?'>\r\n> ':'1. ');
+    const right=label(1,b);
+    const pair=body+gap+right;
+    assert.ok(first[1].includes(pair));
+    const second=first.map((s,i)=>i===1?s.replace(pair,body+right):s);
+    await key.press('Shift+ArrowLeft');
+    const selected=()=>p.evaluate(()=>{
+      const f=active.field;
+      return [f.value.slice(f.selectionStart,f.selectionEnd),f.selectionDirection];
+    });
+    const expected=[gap.replaceAll('\r\n','\n'),'backward'];
+    assert.deepEqual(await selected(),expected);
+    await key.press('Backspace');await check(parts,second);
+    await history();await check(parts,first);assert.deepEqual(await selected(),expected);
+    await history(true);await check(parts,second);
     const c=await select(2,5000,bytes-12*page);
     await key.insertText('暮');
     const third=replace(second,2,c,'暮'+label(2,c));
