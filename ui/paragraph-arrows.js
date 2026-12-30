@@ -6,7 +6,10 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   const reset=()=>{goal=passage=null};
   for(const event of ['pointerdown','beforeinput','input','compositionstart','resize'])window.addEventListener(event,reset,true);
   document.addEventListener('keydown',event=>{
-    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey&&!active?.block?.quotePart||
+    // Releasing and pressing Shift between arrows does not move the
+    // endpoint. Retain its preferred column through a shorter item.
+    if(event.key==='Shift'&&macRanges.supports(active?.block))return;
+    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey&&!macRanges.supports(active?.block)||
        event.altKey||event.metaKey||event.ctrlKey)reset();
   },true);
   function measure(field,value,run){
@@ -65,7 +68,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
        state.raw||state.readOnly||!active?.field||active.field!==event.target||
        composing||event.isComposing||event.keyCode===229||event.target.hasAttribute('aria-controls'))return false;
     const up=key==='arrowup';
-    if(event.shiftKey)return macQuotes.vertical(event,anchor=>move(event,up,anchor));
+    if(event.shiftKey)return macRanges.vertical(event,anchor=>move(event,up,anchor));
     return move(event,up);
   });
   function move(event,up,fixed){
@@ -137,7 +140,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     const index=blocks.indexOf(active.block);
     if(index<0)return false;
     const neighbor=state.large||state.dense?flow.adjacent(active.block,up):blocks[index+(up?-1:1)];
-    if(fixed!=null&&(!neighbor?.quotePart||!(up?active.block.quotePart.before:active.block.quotePart.after)))return false;
+    if(fixed!=null&&!macRanges.continues(active.block,neighbor,up))return false;
     if(macRule.pick(neighbor)){event.preventDefault();reset();return true}
     if(mac&&enterMacCode?.(neighbor,up)){event.preventDefault();reset();return true}
     const tex=macBlocks.equationEdge(neighbor,up);

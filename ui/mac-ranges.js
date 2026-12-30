@@ -47,5 +47,34 @@ const macRanges=(()=>{
        !/^\n(?:> ?\n)?> $/.test(gap))return false;
     return select(event,anchor,pos);
   }
-  return {extend,select};
+  const supports=block=>!!block?.quotePart||block?.kind==='list';
+  function continues(block,other,up){
+    if(block.quotePart)return !!(other?.quotePart&&(up?block.quotePart.before:block.quotePart.after));
+    return !!(other?.listPart&&(up?block.listPart?.previous:block.listPart?.after));
+  }
+  // Reuse the ordinary vertical arrow's measured column, including soft
+  // wraps. Temporarily project the moving endpoint as a caret. No native
+  // input or history record is created during this synchronous measurement.
+  function vertical(event,move){
+    const {block,field:f,start}=active;
+    if(!supports(block)||!event.cancelable||active.inlineEquation||streamSelection.current||
+       f.value!==state.text.slice(start,active.end))return false;
+    const a=f.selectionStart,b=f.selectionEnd,direction=f.selectionDirection;
+    const back=direction==='backward',at=back?a:b;
+    const plan=macBlocks.describe(f.value,block);
+    if(!plan||!list(plan)&&(!block.quotePart||plan.rows.some(r=>r.list||r.heading||r.depth!==1)))return false;
+    if(!plan.rows.some(r=>r.body<=at&&at<=r.end))return false;
+    if(a===b)return move(start+at);
+    let moved=false;
+    try{
+      f.setSelectionRange(at,at);styleField();
+      moved=move(start+(back?b:a));
+      return moved;
+    }finally{
+      if(!moved&&active?.field===f){
+        f.setSelectionRange(a,b,direction);markCaret();styleField();
+      }
+    }
+  }
+  return {extend,select,vertical,supports,continues};
 })();

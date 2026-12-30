@@ -132,28 +132,5 @@ const macQuotes=(()=>{
     if(!macBlocks.describe(state.text.slice(block.start,block.end),block))return;
     items.splice(a,b-a+1,block);
   }
-  // Reuse the ordinary vertical arrow's measured column, including soft
-  // wraps. Temporarily project the moving endpoint as a caret. No native
-  // input or history record is created during this synchronous measurement.
-  function vertical(event,move){
-    const {block,field:f,start}=active;
-    if(!block.quotePart||!event.cancelable||active.inlineEquation||streamSelection.current||
-       f.value!==state.text.slice(start,active.end))return false;
-    const a=f.selectionStart,b=f.selectionEnd,direction=f.selectionDirection;
-    const back=direction==='backward',at=back?a:b;
-    const plan=macBlocks.describe(f.value,block);
-    if(!plan||plan.rows.some(r=>r.list||r.heading||r.depth!==1))return false;
-    if(a===b)return move(start+at);
-    let moved=false;
-    try{
-      f.setSelectionRange(at,at);styleField();
-      moved=move(start+(back?b:a));
-      return moved;
-    }finally{
-      if(!moved&&active?.field===f){
-        f.setSelectionRange(a,b,direction);markCaret();styleField();
-      }
-    }
-  }
-  return {sections,decorate,join,openGap,combine,vertical};
+  return {sections,decorate,join,openGap,combine};
 })();
