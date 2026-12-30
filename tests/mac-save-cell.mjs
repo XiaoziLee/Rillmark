@@ -1,32 +1,10 @@
+import {macCellFile} from './helpers/mac-cell-file.mjs';
 import {startPreedit} from './helpers/preedit.mjs';
 import {test} from './browser.mjs';
 import assert from 'node:assert/strict';
 
 for(const fragment of [false,true])for(const lines of [false,true])await test(async(p,k,f,q)=>{
-  await p.addInitScript(()=>{
-    window.messages=[];window.__rillMac=true;
-    window.ipc={postMessage:raw=>{
-      const req=JSON.parse(raw);messages.push(req);
-      if(req.op==='readWindow'){
-        const {first,count,documentId,id}=req;
-        readWebPages(disk,first,count).then(pages=>rillNative({type:'windowData',documentId,id,pages}));
-      }
-    }};
-  });
-  await p.reload();await q('body[data-ready]').waitFor();
-  await p.evaluate(async ({fragment,lines})=>{
-    const fixed=line=>line.padEnd(62,' ')+'\r\n';
-    const header=fixed('| ID | Value | Tail |')+fixed('| --- | --- | --- |');
-    const body=Array.from({length:fragment?35000:3},(_,i)=>fixed('| r'+i+' | '+(lines&&i===1?'昼<Br />':'')+'v'+i+' | t'+i+' |')).join('');
-    const tail=fragment?'':'\r\n'+fixed('末尾').repeat(36000);
-    window.disk=new File([header+body+tail],'文稿.md');
-    rillNative({type:'opened',documentId:1,liveSave:true,...await readWebPage(disk,0)});
-    const at=state.text.indexOf('| r1 |');
-    draw(at+2,at+2,{fragmentRow:at,row:2,col:1,still:true});
-  },{fragment,lines});
-  const cell=q('#paper .grid-editor [data-col]:focus');
-  const prefix=lines?'昼\n':'',raw=lines?'昼<Br />':'';
-  assert.equal(await cell.inputValue(),prefix+'v1');
+  const {cell,prefix,raw}=await macCellFile(p,q,fragment,lines);
   await cell.fill(prefix+'夏🌙天');
   await cell.evaluate((el,n)=>el.setSelectionRange(n+1,n+3,'backward'),prefix.length);
   const {compose,commit}=await startPreedit(p);
@@ -51,7 +29,7 @@ for(const fragment of [false,true])for(const lines of [false,true])await test(as
   await compose('ri');
   await p.evaluate(async()=>{
     const {id,patches}=messages.find(m=>m.op==='liveSavePages');
-    disk=new File([patches[0].text,disk.slice(PAGE)],disk.name);
+    disk=new File([patches[0].text,disk.slice(new Blob([patches[0].original]).size)],disk.name);
     rillNative({...await readWebPage(disk,0),type:'opened',saved:true,documentId:2,liveSave:true,
       live:{id,documentId:1,positions:[{from:0,page:0,offset:0}],patches:[]}});
   });

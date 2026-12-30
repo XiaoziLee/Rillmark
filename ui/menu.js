@@ -12,6 +12,9 @@ function executeEditorCommand(action){
   if(!document.body.dataset.ready||switching||pageBusy)return;
   if(composing&&action!=='save'&&action!=='save-as')return;
   const focus=document.activeElement;
+  if(focus===flow.parkedField&&focus.closest('.grid-editor')&&
+     ['undo','redo','jump-selection','select-context','select-cell','delete-context'].includes(action)&&
+     !flow.resumeField())return;
   if(action==='select-all'){
     const select=new KeyboardEvent('keydown',{key:'a',metaKey:true,bubbles:true,cancelable:true});
     if((focus??document.body).dispatchEvent(select))document.execCommand('selectAll');

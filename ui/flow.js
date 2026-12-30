@@ -25,11 +25,11 @@ const flow=(()=>{
   // History invalidates the field and its projected selection. The file
   // entries themselves are immutable until the document generation changes.
   function replayWindow(){
-    if(parked&&parked.owner.field===document.activeElement)
+    if(parked&&parked.field===document.activeElement)
       return {store,entries:parked.pieces.map(p=>p.entry)};
   }
   function parkedSource(){
-    if(!parked||parked.store!==store||state.raw!==parked.raw||active)return;
+    if(!parked||parked.cell||parked.store!==store||state.raw!==parked.raw||active)return;
     const {owner,pieces}=parked;
     if(owner.field!==document.activeElement||pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return;
     const at=owner.start+owner.field.selectionStart;
@@ -67,14 +67,24 @@ const flow=(()=>{
       paint();
     },'locate');
   }
+  function focusedField(){
+    const field=document.activeElement;
+    if(active?.field===field||macGridHistory.owns(field))return field;
+  }
   function parkField(){
-    const field=active?.field;
-    if(!desktop||window.__rillMac!==true||!state.large||!field||field!==document.activeElement||
-       switching||state.readOnly||field.readOnly||streamSelection.current||parked||
-       field.value!==state.text.slice(active.start,active.end))return;
+    if(!desktop||window.__rillMac!==true||!state.large||!active||switching||state.readOnly||
+       streamSelection.current||streamGridSelection.current||parked)return;
+    const field=focusedField();
+    if(!field||field.readOnly||field.disabled)return;
+    // A grid owns a decoded cell, but only its complete source can safely
+    // be reattached. Keep the original controls and physical row together.
+    const cell=active.field?null:streamGridPath.capture(true);
+    const source=state.text.slice(active.start,active.end);
+    if(cell?field.value!==cell.value:!active.field||field.value!==source)return;
     const run=runs.find(r=>r.node===active.node.parentElement);
     if(!run||!run.items.includes(active.block))return;
-    parked={owner:active,run,runs,store,pieces:store.pieces,meta,waiting,raw:state.raw,start:store.point(active.start)};
+    parked={owner:active,field,cell,source,caret:state.caret,run,runs,store,
+      pieces:store.pieces,meta,waiting,raw:state.raw,start:store.point(active.start)};
     for(const r of runs){
       if(r!==run){r.node=r.items=null;continue}
       for(const b of r.items)if(b!==active.block){b.node.remove();b.node=null}
@@ -95,13 +105,12 @@ const flow=(()=>{
     const b=blocks.find(b=>b.start===start&&b.end-start===owner.end-owner.start);
     if(!b?.node?.isConnected)return;
     const rect=b.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
-    if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==owner.field.value)return;
+    if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==parked.source)return;
     return resumeField(rect.top-view.top);
   }
   function resumeField(row){
     if(!parked)return true;
-    const {owner,run,pieces}=parked;
-    const field=owner.field;
+    const {owner,field,cell,caret,run,pieces}=parked;
     if(active||store!==parked.store||state.raw!==parked.raw||state.readOnly||switching||pageBusy||
        field!==document.activeElement||field.readOnly||streamSelection.current||
        pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return false;
@@ -115,24 +124,27 @@ const flow=(()=>{
     paper.toggleAttribute('data-context-pending',waiting);
     run.node.classList.remove('parked-field');
     blocks=run.items;
-    markCaret();
+    if(cell)state.caret=caret;
+    else markCaret();
     reflow();
     mount(run,null,owner);
     measure();
     if(row==null)anchor(state.caret,height()*.35);
     else anchor(owner.start,row);
     paint();
-    if(row==null)showCaret();
-    else scrollPane.scrollTop+=owner.node.getBoundingClientRect().top-scrollPane.getBoundingClientRect().top-row;
+    if(row!=null)scrollPane.scrollTop+=owner.node.getBoundingClientRect().top-scrollPane.getBoundingClientRect().top-row;
+    else if(cell)field.scrollIntoView({block:'nearest',inline:'nearest'});
+    else showCaret();
     refreshContext();
     schedule();
     return true;
   }
   function resumeInput(event){
-    if(!parked||event.target!==parked.owner.field||event.defaultPrevented)return;
+    if(!parked||event.target!==parked.field||event.defaultPrevented)return;
     if(event.type==='keydown'&&(
       ['Shift','Meta','Control','Alt','CapsLock','PageDown','PageUp'].includes(event.key)||
-      (event.metaKey||event.ctrlKey)&&!event.altKey&&['j','s','o','n','w','f','z'].includes(event.key.toLowerCase())))return;
+      (event.metaKey||event.ctrlKey)&&!event.altKey&&['j','s','o','n','w','f','z'].includes(event.key.toLowerCase())&&
+        !(parked.cell&&['j','z'].includes(event.key.toLowerCase()))))return;
     if(!resumeField()){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1223,7 +1235,7 @@ const flow=(()=>{
       for(const type of ['keydown','beforeinput','input','compositionstart','paste','cut','copy'])
         window.addEventListener(type,resumeInput,true);
       document.addEventListener('focusin',e=>{
-        if(parked&&e.target!==parked.owner.field&&e.target.id!=='mac-save-input')releaseField();
+        if(parked&&e.target!==parked.field&&e.target.id!=='mac-save-input')releaseField();
       },true);
     }
     pageReset.push(()=>{reset();state.dense=false});
@@ -1281,7 +1293,7 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
-    resumeField,releaseField,replayWindow,parkedSource,get parkedField(){return parked?.owner.field},
+    resumeField,releaseField,replayWindow,parkedSource,get parkedField(){return parked?.field},
     readingBookmark,restoreReading,
     edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
