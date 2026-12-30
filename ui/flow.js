@@ -2,7 +2,7 @@
 // can straddle a disk boundary; the active section owns its IME session.
 const flow=(()=>{
   let store,index,runs=[],layout,observer,serial=0,loading=null,frame=0,meta=null;
-  let initialPlan=null;
+  let initialPlan=null,visits,lastRead;
   let average=0,current=0,position=0,failure=null,waiting=false;
   const height=()=>scrollPane.clientHeight;
   const head=()=>store.pieces[0].page;
@@ -139,19 +139,26 @@ const flow=(()=>{
     if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==parked.source)return;
     return resumeField(rect.top-view.top);
   }
-  // Reuse the measured window when the thumb returns to the selected
-  // row. A short last page can change the total scrollable height.
-  function seekParked(y,h){
-    const track=parked?.owner.paintedTrack;
-    if(!track||!track.span||track.height!==h||track.width!==scrollPane.clientWidth||
-       track.dy>=h||track.dy+track.size<=0||streamSelection.current||streamGridSelection.current)return;
-    const span=scrollPane.scrollHeight-h;
-    if(y<=0||y>=span-1)return;
-    const absolute=y-track.top,relative=y-Math.round(track.top*span/track.span);
-    const delta=Math.abs(absolute)<Math.abs(relative)?absolute:relative;
+  function scrollTrack(){
+    const h=height();
+    return {top:scrollPane.scrollTop,span:scrollPane.scrollHeight-h,
+      width:scrollPane.clientWidth,height:h,raw:state.raw};
+  }
+  // Return to an editor before falling back to any cached reading frame.
+  function seekParked(){
+    const track=parked.owner.paintedTrack;
+    if(!track||track.dy>=track.height||track.dy+track.size<=0||
+       streamSelection.current||streamGridSelection.current)return;
+    const delta=streamReading.delta(track,scrollTrack());
+    if(delta==null)return;
     const dy=track.dy-delta;
-    if(Math.abs(delta)>=h||dy>=h||dy+track.size<=0)return;
+    if(dy>=track.height||dy+track.size<=0)return;
     return resumeField(dy);
+  }
+  function revisit(){
+    if(!visits||streamSelection.current||streamGridSelection.current||visibleField())return;
+    const pick=visits.find(scrollTrack());
+    if(pick&&(!pick.mark.first||state.raw||index.get(pick.mark.first)))return pick;
   }
   function resumeField(row){
     if(!parked)return true;
@@ -204,6 +211,7 @@ const flow=(()=>{
     observer?.disconnect();
     cancelAnimationFrame(frame);frame=0;
     index?.cancel();index=null;
+    visits=lastRead=null;
     store=layout=loading=meta=failure=initialPlan=null;serial++;
     runs=[];position=current=0;
     paper.classList.remove('continuous');
@@ -583,11 +591,15 @@ const flow=(()=>{
     streamGridSelection.paint(change);
     if(state.dense)return;
     streamSelection.paint();
-    if(active&&state.large&&desktop&&window.__rillMac===true){
-      active.paintedTrack={top:scrollPane.scrollTop,span:scrollPane.scrollHeight-h,
-        width:scrollPane.clientWidth,height:h};
+    const view=visible();
+    if(visits){
+      lastRead=null;
+      if(active)active.paintedTrack=scrollTrack();
+      else if(!waiting&&!streamSelection.current&&!streamGridSelection.current&&
+              store.pieces.length<=16&&layout.at(scrollPane.scrollTop).node)
+        lastRead={...scrollTrack(),first:head(),count:store.pieces.length,pos:view.pos,dy:view.dy};
     }
-    const at=store.point(visible().pos);
+    const at=store.point(view.pos);
     current=at.page;fileInfo.page=current;
     const piece=store.pieces[current-head()];
     const fraction=(current+at.offset/Math.max(1,piece.plain.length))/store.total;
@@ -900,6 +912,7 @@ const flow=(()=>{
       }else{
         store=createStreamStore(fileInfo);
         index=createFlowIndex(store);
+        if(desktop&&window.__rillMac===true)visits=streamReading.visits();
       }
       paper.classList.add('continuous');
       observer=new ResizeObserver(()=>measure());
@@ -1250,7 +1263,8 @@ const flow=(()=>{
     const y=scrollPane.scrollTop,h=height();
     const target=layout.locate(y+h*.4);
     const outside=target!=null;
-    if(outside&&parked&&seekParked(y,h))return;
+    if(outside&&parked&&seekParked())return;
+    const visit=outside&&revisit();
     let center;
     if(outside)center=clamp(Math.floor(target),0,store.total-1);
     else{
@@ -1260,7 +1274,7 @@ const flow=(()=>{
       else if(scrollPane.scrollTop+4*h>layout.end&&tail()<store.total-1)center=tail()+1;
       else return;
     }
-    const viewRange=range(center);
+    const viewRange=visit?[visit.mark.first,visit.mark.count]:range(center);
     const next=visibleField()?streamWindow.retain(viewRange,cursor().page,cursor(true).page):viewRange;
     if(!next)return;
     const [first,count]=next;
@@ -1276,14 +1290,20 @@ const flow=(()=>{
       // A keypress or a new selection can race this read. Recompute its
       // range instead of binding a window that cannot represent the caret.
       if(retain&&(caret.page<first||last.page>=first+count)){schedule();return}
-      if(goal!=null&&(Math.floor(goal)<first||Math.floor(goal)>first+count)){schedule();return}
+      // The thumb can move while the file read is pending. Only restore
+      // a measured frame if it still describes the requested location.
+      const back=goal!=null&&revisit();
+      if(visit?.mark!==back?.mark){schedule();return}
+      if(!back&&goal!=null&&(Math.floor(goal)<first||Math.floor(goal)>first+count)){schedule();return}
       if(goal==null&&(old.page<first||old.page>=first+count)){schedule();return}
       if(goal==null&&outside){schedule();return}
       const mark=retain&&goal==null?wrappedCaret():null;
+      if(goal!=null&&!active&&lastRead)visits.remember(lastRead);
       if(!retain){streamSelection.remember();parkField()}
       state.text=store.bind(records);meta=null;
       let keep;
-      if(goal!=null){
+      if(back)keep={pos:back.mark.pos,dy:back.mark.dy-back.delta};
+      else if(goal!=null){
         const page=clamp(Math.floor(goal),first,first+count-1);
         const piece=store.pieces[page-first];
         const pos=piece.start+Math.round(piece.plain.length*(goal-page));
@@ -1310,6 +1330,7 @@ const flow=(()=>{
     pageReset.push(()=>{reset();state.dense=false});
     pageChanged.push((t,replay)=>{
       if(!index)return;
+      visits?.clear();lastRead=null;
       const changes=(t??replay)?.changes;
       const first=changes?.length?changes.reduce((a,c)=>Math.min(a,c.page),Infinity):0;
       index.invalidate(first,waiting&&!meta&&first===head());

@@ -37,5 +37,35 @@ const streamReading=(()=>{
     }
     return {page,locate};
   }
-  return {bookmark,target};
+  // Retain geometry only, never Markdown or DOM nodes. An absolute
+  // scroll offset and the same thumb fraction need not coincide when
+  // the last window is shorter than the full pages in the middle.
+  function delta(mark,view){
+    if(!mark?.span||mark.width!==view.width||mark.height!==view.height||
+       view.top<=0||view.top>=view.span-1)return;
+    const direct=view.top-mark.top,scaled=view.top-Math.round(mark.top*view.span/mark.span);
+    const d=Math.abs(direct)<Math.abs(scaled)?direct:scaled;
+    if(Math.abs(d)<view.height)return d;
+  }
+  function visits(){
+    const recent=[];
+    function remember(mark){
+      if(!mark||mark.top<=0||mark.top>=mark.span-1)return;
+      const i=recent.findIndex(v=>v.first===mark.first&&v.pos===mark.pos);
+      if(i>=0)recent.splice(i,1);
+      recent.unshift(mark);
+      if(recent.length>8)recent.pop();
+    }
+    function find(view){
+      let closest;
+      for(const mark of recent){
+        const d=delta(mark,view);
+        if(d==null||mark.raw!==view.raw||closest&&Math.abs(closest.delta)<=Math.abs(d))continue;
+        closest={mark,delta:d};
+      }
+      return closest;
+    }
+    return {remember,find,clear(){recent.length=0}};
+  }
+  return {bookmark,target,delta,visits};
 })();
