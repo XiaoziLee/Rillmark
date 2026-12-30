@@ -17,15 +17,12 @@ fn sign(s: &str) -> Option<&str> {
 }
 
 fn extents(top: &Argument, bottom: &Argument) -> Option<(f32, f32)> {
-    let (_, h, d) = top.cramped_metrics()?;
-    let (_, _, descender) = bottom.cramped_metrics()?;
-    // 10pt article, TeX Live 2026. Centre the .4pt rule at 2.5pt,
-    // leaving at least a rule's thickness under a descending letter.
-    let above = h + 3.93732_f32.max(3.09997 + d);
-    let below = 3.44841 + descender;
-    // cmex10 p or q: choose the smallest sign admitting the fraction,
-    // a .5pt clearance and the .4pt bar. Split the unused space.
-    let size = if above + below + 0.9 <= 12. { 12. } else { 18. };
+    let (_, above, below) = super::ratio_metrics(top, bottom, true);
+    // The next cmex10 sign is needed when both scripts descend or a
+    // tall exponent forces the denominator away from the fraction rule.
+    let size = [12., 18., 24.]
+        .into_iter()
+        .find(|&n| above + below + 0.9 <= n)?;
     let lift = (size - above - below - 0.9) / 2.;
     let height = above + lift + 1.3;
     // Avoid a spurious jump from 12 to 18pt when Gecko rounds a
@@ -115,6 +112,33 @@ mod tests {
     }
 
     #[test]
+    fn indexed_ratios_clear_the_rule_and_extend_the_outer_sign() {
+        // pdfTeX textstyle widths and heights, with both arguments
+        // cramped. An upper j needs the 24pt sign when repeated below.
+        let power = |high| format!("<msubsup><mi>x</mi><mi>i</mi>{high}</msubsup>");
+        let square = power("<mn>2</mn>");
+        let letter = power("<mi>j</mi>");
+        for (num, den, w, h) in [
+            (square.as_str(), "<mi>n</mi>", 20.83757, 13.63306),
+            ("<mn>1</mn>", square.as_str(), 20.83757, 11.06703),
+            (letter.as_str(), letter.as_str(), 20.6706, 15.35007),
+        ] {
+            let top = Argument::read(num).unwrap().0;
+            let bottom = Argument::read(den).unwrap().0;
+            let width = super::super::ratio_metrics(&top, &bottom, true).0 + 10.;
+            let height = extents(&top, &bottom).unwrap().0;
+            assert!(
+                (w - width).abs() < 0.001 && (h - height).abs() < 0.001,
+                "{width} {height}"
+            );
+        }
+        let html = &render(r"$\sqrt{\frac{x_i^2+y_i^2}{n}}+\sqrt{\frac{1}{x_i}}$", true)[0].html;
+        assert_eq!(html.matches("rm-ratio-root").count(), 2, "{html}");
+        assert_eq!(html.matches("<msubsup>").count(), 2);
+        assert_eq!(html.matches("<msub>").count(), 1);
+    }
+
+    #[test]
     fn only_complete_text_style_ratios_keep_their_optionally_adjacent_digit() {
         let html = &render(r"$A=\sqrt{1-\frac{a}{2}}+\sqrt{\frac{x}{y}+2}$", true)[0].html;
         assert_eq!(html.matches("rm-ratio-root").count(), 2, "{html}");
@@ -125,8 +149,8 @@ mod tests {
             r"$\sqrt{\dfrac{1}{2}}$",
             r"$\sqrt{\frac{\alpha}{2}}$",
             r"$\sqrt{\frac{1}{a+b+c}}$",
-            r"$\sqrt{\frac{x^n}{2}}$",
-            r"$\sqrt{\frac{1}{x_i}}$",
+            r"$\sqrt{\frac{x^{n^2}}{2}}$",
+            r"$\sqrt{\frac{1}{x_{i_j}}}$",
             r"$\sqrt{\frac{1}{2}+2+3}$",
             r"$\sqrt{1+\frac{1}{2}-3}$",
             r"$x^{\sqrt{\frac{1}{2}}}$",

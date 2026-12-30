@@ -1,9 +1,9 @@
 import {writeFile} from 'node:fs/promises';
 
-export async function radicalInk(q,label,width=224){
+export async function radicalInk(q,label,width=224,height=136,baseline=82){
   // The outer MathML rectangle in Firefox reflects the surrounding
   // line of prose. Check the painted strokes on all three engines.
-  const cells=await q('#paper math').evaluateAll(async(ms,width)=>{
+  const cells=await q('#paper math').evaluateAll(async(ms,{width,height,baseline})=>{
     const board=document.createElement('div');board.id='root-proof';
     board.style.cssText='position:absolute;top:0;left:0;z-index:9999;display:grid;color:black;background:white';
     board.style.gridTemplateColumns=`repeat(${Math.floor(1008/width)},${width}px)`;
@@ -22,27 +22,27 @@ export async function radicalInk(q,label,width=224){
         for(const part of roots.length?roots:[side])part.style.color=i?'red':'blue';
       }
       const row=document.createElement('div'),mark=document.createElement('span');
-      row.style.cssText='height:136px;white-space:nowrap;text-align:center;line-height:0';
-      mark.style.cssText='display:inline-block;height:82px;width:0;vertical-align:baseline';
+      row.style.cssText='height:'+height+'px;white-space:nowrap;text-align:center;line-height:0';
+      mark.style.cssText='display:inline-block;height:'+baseline+'px;width:0;vertical-align:baseline';
       row.append(mark,m);board.append(row);
     }
     document.body.append(board);board.getBoundingClientRect();await document.fonts.ready;
     const rect=n=>n.getBoundingClientRect(),start=rect(board);
     return [...board.children].map(row=>({x:rect(row).left-start.left,y:rect(row).top-start.top,
       baseline:rect(row.firstElementChild).bottom-rect(row).top}));
-  },width);
+  },{width,height,baseline});
   const board=q('#root-proof');
   const png=await board.screenshot({scale:'css',animations:'disabled'});
   if(process.env.RILLMARK_INK_DIR)await writeFile(process.env.RILLMARK_INK_DIR+'/'+label+'-'+process.env.RILLMARK_ENGINE+'.png',png);
-  const ink=await board.evaluate(async(board,{cells,url,width})=>{
+  const ink=await board.evaluate(async(board,{cells,url,width,height})=>{
     board.remove();
     const img=new Image();img.src=url;await img.decode();
     const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
     const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
     return cells.map(({x,y,baseline})=>{
-      const a=ctx.getImageData(x,y,width,136).data;
+      const a=ctx.getImageData(x,y,width,height).data;
       const lines=[],num=[],den=[],dark=[];
-      for(let j=0;j<136;j++){
+      for(let j=0;j<height;j++){
         let run=0,span=0;
         for(let i=0;i<width;i++){
           const at=(j*width+i)*4,r=a[at],g=a[at+1],b=a[at+2];
@@ -61,6 +61,6 @@ export async function radicalInk(q,label,width=224){
       return {top,bar,low,num:bounds(num),den:bounds(den),above:(baseline-top[0])/6,
         below:(dark.at(-1)+1-baseline)/6,axis:(baseline-(bar[0]+bar[1]+1)/2)/6};
     });
-  },{cells,width,url:'data:image/png;base64,'+png.toString('base64')});
+  },{cells,width,height,url:'data:image/png;base64,'+png.toString('base64')});
   return ink;
 }

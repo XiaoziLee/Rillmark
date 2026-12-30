@@ -1,44 +1,13 @@
 //! TeX first tries cmsy7 in a text fraction. A descending letter under
 //! a power can require the full cmsy10 sign. In both cases the enclosed
 //! expression keeps its original cramped script size.
-use super::{Argument, Script, Term, factor::Series};
+use super::factor::Series;
 use std::fmt::Write;
 
 pub(super) struct Root<'a> {
     arg: Series<'a>,
     sign: (f32, f32, f32),
     tall: bool,
-}
-
-// The radical always sets its content in cramped style, even in the
-// numerator. A digit superscript therefore rises by only 1.99998pt.
-fn cramped(term: &Term, next: Option<u8>) -> Option<(f32, f32, f32)> {
-    let (w, h, d) = term.metrics();
-    match term.script {
-        None => Some((w + term.kern(next), h, d)),
-        Some(Script::Power(super::Label::Single(n))) if n.symbol.is_ascii_digit() => {
-            let (advance, rise) = (n.width, n.height);
-            Some((w + advance + 0.5, h.max(1.99998 + rise), d))
-        }
-        _ => None,
-    }
-}
-
-impl Argument {
-    // A fraction inside a radical also sets both arguments in cramped
-    // style, even when the outer formula is in regular text style.
-    pub(super) fn cramped_metrics(&self) -> Option<(f32, f32, f32)> {
-        let (mut advance, mut h, mut d) = cramped(&self.first, None)?;
-        if let Some((op, second)) = &self.second {
-            let (right, up, down) = cramped(second, None)?;
-            // 7pt TeX plus and minus have the same vertical box, but
-            // different advances. Neither gets extra glue at this size.
-            advance += right + if *op == '+' { 6.1389 } else { 6.25 };
-            h = h.max(4.33334).max(up);
-            d = d.max(0.83334).max(down);
-        }
-        Some((advance, h, d))
-    }
 }
 
 impl<'a> Root<'a> {

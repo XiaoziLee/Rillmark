@@ -12,7 +12,7 @@ export async function checkFractionPairs(q,expected){
       rect(terms[0]);await document.fonts.ready;
       result.push(terms.map(term=>{
         const [base,low,high]=term.children;
-        const denom=!!term.closest('.rm-script-root')||term.closest('mfrac').lastElementChild.contains(term);
+        const denom=!!term.closest('.rm-script-root,.rm-ratio-root')||term.closest('mfrac').lastElementChild.contains(term);
         const a=mark(base),b=mark(low),c=mark(high);
         const x=rect(base).left,y=rect(a).top;
         const metrics=[rect(b).top-y,y-rect(c).top,rect(low.firstElementChild).left-x,rect(high.firstElementChild).left-x,

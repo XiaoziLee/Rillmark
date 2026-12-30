@@ -225,6 +225,32 @@ impl Term {
     }
 }
 
+fn argument_metrics(arg: &Argument, cramped: bool) -> (f32, f32, f32) {
+    let (mut w, mut h, mut d) = arg.first.measure(None, cramped);
+    if let Some((op, piece)) = &arg.second {
+        let (right, up, down) = piece.measure(None, cramped);
+        w += right + if *op == '+' { 6.1389 } else { 6.25 };
+        h = h.max(up).max(4.33334);
+        d = d.max(down).max(0.83334);
+    }
+    (w, h, d)
+}
+
+// A radical cramps both arguments. A regular text fraction only
+// cramps the denominator. The fraction rule has the same clearance.
+fn ratio_metrics(top: &Argument, bottom: &Argument, cramped: bool) -> (f32, f32, f32) {
+    let (left, h, d) = argument_metrics(top, cramped);
+    let (right, b, tail) = argument_metrics(bottom, true);
+    // Reserve one rule below the lower edge of the line. TeX Live
+    // reports axis=163840sp and rule=26213sp at 10pt. TeX rounds the
+    // half-rule upward, which matters for x_i^2 over y_j^2.
+    let clearance = (163840. - 13107. - 26213.) / 65536.;
+    let below = 3.44841_f32.max(b - clearance) + tail;
+    let above = h + 3.93732_f32.max(3.09997 + d);
+    let width = left.max(right) + 2.4;
+    (width, above, below)
+}
+
 struct Argument {
     first: Term,
     second: Option<(char, Term)>,

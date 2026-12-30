@@ -17,27 +17,8 @@ struct BoxSize {
     below: f32,
 }
 
-fn measure(arg: &Argument, cramped: bool) -> (f32, f32, f32) {
-    let (mut w, mut h, mut d) = arg.first.measure(None, cramped);
-    if let Some((op, piece)) = &arg.second {
-        let (right, up, down) = piece.measure(None, cramped);
-        w += right + if *op == '+' { 6.1389 } else { 6.25 };
-        h = h.max(up).max(4.33334);
-        d = d.max(down).max(0.83334);
-    }
-    (w, h, d)
-}
-
 fn fraction_size(top: &Argument, bottom: &Argument) -> BoxSize {
-    let (left, h, d) = measure(top, false);
-    let (right, b, tail) = measure(bottom, true);
-    // Reserve one rule below the lower edge of the line. TeX Live
-    // reports axis=163840sp and rule=26213sp at 10pt. TeX rounds the
-    // half-rule upward, which matters for x_i^2 over y_j^2.
-    let clearance = (163840. - 13107. - 26213.) / 65536.;
-    let below = 3.44841_f32.max(b - clearance) + tail;
-    let above = h + 3.93732_f32.max(3.09997 + d);
-    let width = left.max(right) + 2.4;
+    let (width, above, below) = super::ratio_metrics(top, bottom, false);
     BoxSize {
         width,
         above,
