@@ -9,7 +9,10 @@
   body.mac-writing #paper ::highlight(mac-prose-drag){background-color:color-mix(in srgb,#559fff 38%,transparent)}
   body.mac-writing #paper .mac-marked-text{text-decoration:underline;text-underline-offset:.16em}
   body.mac-writing #paper .mac-structured > :first-child{margin:0;white-space:pre-wrap}
-  body.mac-writing #paper .mac-range > .mac-structured{min-height:1.75em}
+  /* Only the leading block can contribute a top margin to the combined
+     editor. Later headings already have their own spacing inside it. */
+  body.mac-writing #paper .block:has(.mac-range):not(:has(.mac-range > :first-child :is(h2,h3))){margin-top:0}
+  body.mac-writing #paper .mac-range > .mac-structured{min-height:1.6em}
   body.mac-writing #paper .mac-range > .mac-structured + .mac-structured{margin-top:var(--page-spacing,1em)}
   body.mac-writing #paper .mac-range > .mac-structured + .mac-structured:has(> :is(h2,h3)){margin-top:1.65em}
   body.mac-writing #paper .mac-structured blockquote{margin:0}
