@@ -416,22 +416,29 @@ impl<'a> Series<'a> {
         Some((Self(vec![(None, term)]), rest))
     }
 
+    // The same 7pt advances apply inside a fixed fence and beneath a
+    // radical. Height and depth choose the radical sign and its clearance.
+    fn operator_box(op: char) -> Option<(f32, f32, f32)> {
+        Some(match op {
+            THIN => (THREE_MU, 0., 0.),
+            '+' => (6.1389, 4.33334, 0.83334),
+            '−' | '±' | '∓' | '×' | '÷' => (6.25, 4.33334, 0.83334),
+            '⋅' => (2.375, 3.25694, 0.),
+            '∗' | '∘' => (4.09723, 3.25694, 0.),
+            '/' => (4.09723, 5.25, 1.75),
+            ',' => (2.375, 0.80556, 1.3611),
+            _ => return None,
+        })
+    }
+
     pub(super) fn root_metrics(&self) -> Option<(f32, f32, f32)> {
         let (mut width, mut h, mut d) = (0., 0_f32, 0_f32);
         for (i, (sign, factor)) in self.0.iter().enumerate() {
             if let Some(op) = sign {
-                width += match op {
-                    '+' => 6.1389,
-                    '−' => 6.25,
-                    &THIN => THREE_MU,
-                    _ => return None,
-                };
-                // A thin space contributes glue only. Treating it as a
-                // plus sign sinks the bar over grouped digits by .417pt.
-                if *op != THIN {
-                    h = h.max(4.33334);
-                    d = d.max(0.83334);
-                }
+                let (w, up, down) = Self::operator_box(*op)?;
+                width += w;
+                h = h.max(up);
+                d = d.max(down);
             }
             let (w, up, down) = match factor {
                 // The radicand is cramped on both sides of the fraction.
@@ -516,14 +523,9 @@ impl<'a> Series<'a> {
         let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
         let mut width = 0.;
         for (i, (sign, factor)) in self.0.iter().enumerate() {
-            width += match sign {
-                None => 0.,
-                Some('+') => 6.1389,
-                Some(THIN) => THREE_MU,
-                Some('⋅' | ',') => 2.375,
-                Some('∗' | '∘' | '/') => 4.09723,
-                _ => 6.25,
-            };
+            if let Some(op) = sign {
+                width += Self::operator_box(*op)?.0;
+            }
             width += match factor {
                 Factor::Term(t) => {
                     let base = t.metrics().0;
@@ -600,7 +602,7 @@ impl<'a> Series<'a> {
                     // The 7pt slash spans both sides of the baseline and
                     // never stretches to the height of an adjacent group.
                     '/' => write_atom(
-                        (4.09723, 5.25, 1.75),
+                        Self::operator_box(*s).unwrap(),
                         r#"<mo stretchy="false" lspace="0" rspace="0">/</mo>"#,
                         None,
                         denom,
@@ -609,16 +611,15 @@ impl<'a> Series<'a> {
                     ',' => write_atom(
                         // cmmi7 comma. Its descender can extend below the
                         // baseline even when both coordinates are upright.
-                        (2.375, 0.80556, 1.3611),
+                        Self::operator_box(*s).unwrap(),
                         r#"<mo lspace="0" rspace="0">,</mo>"#,
                         None,
                         denom,
                         out,
                     ),
                     '⋅' | '∗' | '∘' => {
-                        let width = if *s == '⋅' { 2.375 } else { 4.09723 };
                         write_atom(
-                            (width, 3.25694, 0.),
+                            Self::operator_box(*s).unwrap(),
                             format_args!(r#"<mo lspace="0" rspace="0">{s}</mo>"#),
                             None,
                             denom,

@@ -88,6 +88,38 @@ mod tests {
     }
 
     #[test]
+    fn operators_set_the_clearance_of_a_cramped_radicand() {
+        // pdfTeX, \scriptstyle\sqrt{x <op> z}. The slash alone needs
+        // cmsy10, while the point operators are shallower than a plus.
+        for (op, w, h, d) in [
+            ('×', 21.4619, 5.97246, 1.36751),
+            ('±', 21.4619, 5.97246, 1.36751),
+            ('∓', 21.4619, 5.97246, 1.36751),
+            ('÷', 21.4619, 5.97246, 1.36751),
+            ('⋅', 17.58688, 5.85092, 1.48904),
+            ('∗', 19.30911, 5.85092, 1.48904),
+            ('∘', 19.30911, 5.85092, 1.48904),
+            ('/', 21.073, 7.56245, 2.83751),
+        ] {
+            let src = format!(
+                r#"<msqrt><mrow><mi>x</mi><mo lspace="0" rspace="0">{op}</mo><mi>z</mi></mrow></msqrt>"#
+            );
+            let root = Root::read(&src).unwrap().0;
+            let (aw, ah, ad) = root.sign;
+            assert_eq!(root.tall, op == '/');
+            assert!(
+                (aw - w).abs() < 0.001 && (ah - h).abs() < 0.001 && (ad - d).abs() < 0.001,
+                "{op} {aw} {ah} {ad}"
+            );
+        }
+        let html = &render(r"$\frac{\sqrt{x\cdot z}}{\sqrt{x/z}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches(r#"<msqrt scriptlevel="0">"#).count(), 1);
+        let unsupported = &render(r"$\frac{\sqrt{x\cdot z}}{\sqrt{a=b}}$", true)[0].html;
+        assert!(!unsupported.contains("rm-script-root"), "{unsupported}");
+    }
+
+    #[test]
     fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
         // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
         let space = r#"<mspace width="0.16666667em"/>"#;
