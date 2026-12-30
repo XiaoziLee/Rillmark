@@ -3,6 +3,8 @@
 const streamSpan=(()=>{
   const compare=(a,b)=>a.page-b.page||a.offset-b.offset;
   const limit=2*1024*1024,encoder=new TextEncoder();
+  // Only selections assembled by collect() have verified byte counts.
+  const sizes=new WeakMap();
   const tooLong=()=>Error('选区过长，请缩小到 2 MiB 和 66 个区段以内');
   const invalid=()=>Error('选区或原文已变化，请重新选择');
   function ordered(anchor,focus){
@@ -38,9 +40,54 @@ const streamSpan=(()=>{
     }
     function finish(){
       if(records.length!==b.page-a.page+1)throw invalid();
-      return {span,records,text:parts.join('')};
+      const data={span,records,text:parts.join('')};
+      sizes.set(data,{store,bytes});
+      return data;
     }
     return {add,finish};
+  }
+  // Reuse a verified selection as the moving end advances. A single key
+  // must not read or encode all the intervening pages again. A changed
+  // edit, a rebound file or an unknown endpoint goes through prepare().
+  function resize(item,edits,span){
+    const {store,data,focus}=item,size=sizes.get(data);
+    if(size?.store!==store||compare(item.span.start,data.span.start)||
+       compare(item.span.end,data.span.end)||span.direction!==item.span.direction)return;
+    const {records,text}=data;
+    for(const {entry,before} of records){
+      const edit=edits.get(entry.page);
+      if((edit?.text??entry.text)!==before||edit&&edit.original!==entry.text)return;
+    }
+    const back=span.direction==='backward',next=back?span.start:span.end;
+    if(compare(item.anchor,back?span.end:span.start))return;
+    if(next.page!==focus.page){
+      // A seam can add or drop a page. Revalidate both page and byte
+      // limits using the union of the selection and the resident window.
+      const known=new Map(records.map(({entry})=>[entry.page,entry]));
+      for(const {entry} of store.pieces){
+        const old=known.get(entry.page);
+        if(old&&(old.text!==entry.text||old.offset!==entry.offset||old.next!==entry.next))return;
+        known.set(entry.page,entry);
+      }
+      const entries=[];
+      for(let i=span.start.page;i<=span.end.page;i++){
+        if(!known.has(i))return;
+        entries.push(known.get(i));
+      }
+      return project(store,edits,span,entries);
+    }
+    const piece=store.pieces.find(p=>p.page===focus.page);
+    const row=records.at(back?0:-1);
+    if(!piece||row.entry.page!==piece.page||piece.raw!==row.before||piece.entry.text!==row.entry.text)return;
+    const a=focus.offset,b=next.offset;
+    check(piece.plain,a);check(piece.plain,b);
+    const part=piece.plain.slice(Math.min(a,b),Math.max(a,b)),grow=back?b<a:b>a;
+    const bytes=size.bytes+(grow?1:-1)*encoder.encode(part).length;
+    if(bytes>limit)throw tooLong();
+    const value=grow?(back?part+text:text+part):(back?text.slice(part.length):text.slice(0,text.length-part.length));
+    const result={span,records,text:value};
+    sizes.set(result,{store,bytes});
+    return result;
   }
   // Most cross-field selections never leave the existing 3-page window.
   // Make them actionable in this event turn, before the next native key,
@@ -115,5 +162,5 @@ const streamSpan=(()=>{
     result.add(entries.filter(e=>e.page>=span.start.page&&e.page<=span.end.page));
     return result.finish();
   }
-  return {compare,ordered,mounted,read,remap,project};
+  return {compare,ordered,resize,mounted,read,remap,project};
 })();

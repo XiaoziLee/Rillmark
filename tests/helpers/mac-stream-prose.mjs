@@ -2,17 +2,20 @@ import assert from 'node:assert/strict';
 
 // macOS IPC backed by a local File. Keep the real UTF-8 page reader,
 // patch generator and CRLF/BOM handling all the way through undo.
-export async function macStreamProse(p,k,q,raw){
-  await p.addInitScript(()=>{
+export async function macStreamProse(p,k,q,raw,paragraphPages=0){
+  await p.addInitScript(paragraphPages=>{
     window.__rillMac=true;
     window.ipc={postMessage:async raw=>{
       const {op,id,first,count,documentId}=JSON.parse(raw);
+      // Only the aligned fixture guarantees an empty paragraph at every seam.
+      if(op==='readIndex'&&first<paragraphPages)
+        queueMicrotask(()=>rillNative({id,documentId,type:'indexData',pages:[{page:first,fence:'',continued:false}]}));
       if(op==='readWindow'){
         const pages=await readWebPages(disk,first,count);
         rillNative({id,documentId,type:'windowData',pages});
       }
     }};
-  });
+  },paragraphPages);
   await p.reload();await q('body[data-ready]').waitFor();
   await p.evaluate(async raw=>{
     syntaxFeatures.smart=syntaxFeatures.emoji=state.inline=true;

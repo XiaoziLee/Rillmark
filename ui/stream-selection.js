@@ -88,6 +88,20 @@ const streamSelection=(()=>{
     field.select();
     if(resolving)return chosen;
     if(!data)streamClipboard.prepare(chosen);
+    else documentStats.schedule();
+  }
+  function moveFocus(item,pos){
+    if(item!==chosen||!enabled()||item.store!==flow.store||item.preview||streamInput.pending)return false;
+    const {anchor,store}=item;
+    // Page N's end and page N+1's start name the same source caret.
+    const focus=store.local(anchor)===pos?anchor:store.point(pos);
+    let data;
+    if(mac&&item.data&&focus!==anchor){
+      try{data=streamSpan.resize(item,pageEdits,streamSpan.ordered(anchor,focus))}
+      catch(error){notify(error.message);return false}
+    }
+    select(anchor,focus,undefined,undefined,data);
+    return true;
   }
   // Own keystrokes immediately, but do not publish the partial range to
   // copy, cut or replacement until both sides of the cluster are known.
@@ -204,5 +218,5 @@ const streamSelection=(()=>{
     pageReset.push(clear);
     pageChanged.push(clear);
   });
-  return {remember,reveal,rejectCommand,handleCommand,acceptsShortcut,clear,paint,point,select,restore,pending,resolved,get current(){return chosen}};
+  return {remember,reveal,rejectCommand,handleCommand,acceptsShortcut,clear,paint,point,select,moveFocus,restore,pending,resolved,get current(){return chosen}};
 })();

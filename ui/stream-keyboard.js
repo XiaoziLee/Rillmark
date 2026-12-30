@@ -76,10 +76,7 @@
     if(!span&&!(left?head:tail))return;
     if(!span||incompleteWindowCluster(state.text,span,head,tail))return cross(anchor,focus,left);
     const next=span[left?0:1];
-    // Page N's end and page N+1's start name the same source caret.
-    // Returning to the anchor must collapse the selection, not create an
-    // apparently active clipboard range containing zero characters.
-    streamSelection.select(anchor,store.local(anchor)===next?anchor:store.point(next));
+    if(!streamSelection.moveFocus(item,next))return;
     flow.revealSelection(edge==null?span[0]:Math.max(0,edge-(left?1:0)));
   }
   function extend(event,key,mod){
