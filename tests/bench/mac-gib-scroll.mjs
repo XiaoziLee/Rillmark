@@ -46,6 +46,23 @@ export async function macGiBScroll(exercise){
     const a=replace(parts,0,heading(0,h),heading(0,h)+'上岸');
     await check(parts,a);await history();await check(parts,parts);
     await history(true);await check(parts,a);
+    // Cross from a heading into a nested task list after scrolling. Both
+    // visual fields must survive undo, including the checked child.
+    const selected=async direction=>{
+      await p.waitForFunction(()=>!paper.hasAttribute('data-context-pending')||active?.contextChecked);
+      assert.deepEqual(await p.evaluate(()=>{
+        const f=active.field,view=active.node.querySelector('.inline-sheet');
+        return [f.value.slice(f.selectionStart,f.selectionEnd),f.selectionDirection,
+          !!view?.querySelector('h3'),Array.from(view?.querySelectorAll('li input')??[],e=>e.checked)];
+      }),['\n\n- [ ] ',direction,true,[false,true]]);
+    };
+    const gap='\r\n\r\n- [ ] ',lead=heading(0,h)+'上岸';
+    const joined=replace(a,0,lead+gap,lead);
+    await key.press('Shift+ArrowRight');await selected('forward');
+    await key.press('Delete');await check(parts,joined);
+    await history();await check(parts,a);await selected('forward');
+    await history(true);await check(parts,joined);
+    await history();await check(parts,a);await selected('forward');
 
     mark('head');await seek(bytes/2);mark('middleView');
     const m=await pick(1,348,'ul ul li','水纹');
@@ -60,11 +77,14 @@ export async function macGiBScroll(exercise){
     await key.press('Meta+ArrowRight');await key.press('Backspace');
     const c=replace(b,2,heading(2,j),heading(2,j).slice(0,-2));
     await check(parts,c);mark('end');await disk(parts);
-    const d=replace(c,2,heading(2,j).slice(0,-2)+'\r\n',heading(2,j).slice(0,-2)+'终点\r\n');
+    const last=heading(2,j).slice(0,-2);
+    const d=replace(c,2,last+gap,last+'终点');
     await save('liveSavePages',async()=>{
+      await key.press('ArrowRight');await key.press('Shift+ArrowLeft');await selected('backward');
       await key.insertText('终点');await check(parts,d);
     });
     mark('firstSave');await disk(c);await check(c,d);await history();await check(c,c);
+    await selected('backward');
     await history();await check(c,b);await disk(c);
     await history(true);await check(c,c);await history(true);await check(c,d);
     await save('liveSavePages');mark('secondSave');await disk(d);await check(d,d);

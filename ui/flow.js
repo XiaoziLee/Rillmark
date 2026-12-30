@@ -301,8 +301,9 @@ const flow=(()=>{
         // block. It must participate in the same delayed index handoff.
         const pendingEnd=waiting&&desktop&&window.__rillMac===true&&
           pos===end&&pos===state.text.length&&tail()===store.total-1;
+        const pendingRange=waiting&&desktop&&window.__rillMac===true&&pos<end&&end-pos<=8192;
         focus={start:Math.min(pos,touched[0]?.start??pos),end:Math.max(end,touched.at(-1)?.end??end),
-          kind:pendingEnd?'context-pending':'paragraph',html:'',pendingEnd};
+          kind:pendingEnd||pendingRange?'context-pending':'paragraph',html:'',pendingEnd,pendingRange};
         r.items=items.filter(b=>!touched.includes(b)).concat(focus).sort((a,b)=>a.start-b.start);
       }
     }
@@ -416,8 +417,11 @@ const flow=(()=>{
     const {field,node,block,start,end}=active;
     if(!field||block?.kind!=='context-pending'||!node.isConnected||
        field.value!==state.text.slice(start,end)||streamSelection.current)return false;
-    const next=prepareRuns();
     const from=start+field.selectionStart,to=start+field.selectionEnd,direction=field.selectionDirection;
+    // After saving, the prefix index may arrive later than an undo
+    // selection. Reconstruct both endpoints using the *current* field.
+    // Do not turn a carried fence into a Markdown fragment on the way.
+    const next=block.pendingRange?prepareRuns(from,to,true):prepareRuns();
     const atEnd=active.macEnd&&from===to&&to===end&&end===state.text.length&&
       tail()===store.total-1&&field===document.activeElement;
     const r=next.find(r=>r.start<=start&&r.end>=end)??
@@ -426,6 +430,7 @@ const flow=(()=>{
     const fragment=r.partial&&['code','table','math'].includes(r.kind);
     if(r.partial&&!fragment)return false;
     const items=parse(r,true,next);
+    if(block.pendingRange&&!fragment&&from<to)macRanges.combine(items,from,to);
     // A split table can own the first of two final newlines. The
     // remaining run is only a separator, not editable source text.
     const emptyEnd=atEnd&&!fragment&&!items.length&&start<end&&
@@ -455,6 +460,12 @@ const flow=(()=>{
     let i=items.findIndex(b=>fragment?
       (b.literal||b.gridPart)&&from>=b.start&&to<=b.end:
       b.start===start&&b.end===end&&kinds.includes(b.kind));
+    if(i<0&&!fragment&&block.pendingRange){
+      // A replacement made before the index arrived can already have
+      // joined the two paragraphs. Keep the new caret in the joined text.
+      i=items.findIndex(b=>b.start<=from&&to<=b.end&&b.end-b.start<=8192&&
+        (b.macRange||from===to&&['paragraph','heading','quote','list'].includes(b.kind)&&!b.literal));
+    }
     // Typing after a single trailing newline can turn an initially empty
     // end stop into the continuation of a paragraph. Map the selection in
     // document offsets before exposing that paragraph's preceding line.
@@ -536,7 +547,7 @@ const flow=(()=>{
     }
     return ranges;
   }
-  function prepareRuns(pos,end){
+  function prepareRuns(pos,end,wholeOnly=false){
     const body=state.text;
     const last=tail()===store.total-1;
     const ranges=rangesFor(body,last);
@@ -553,7 +564,7 @@ const flow=(()=>{
       if(!state.raw&&desktop&&window.__rillMac===true&&last>=0&&last+1<groups.length&&
          end-pos<=8192&&body[end-1]==='\n'&&groups[last].end===end&&groups[last+1].start===end&&
          !groups[last].partial&&!groups[last+1].partial)last++;
-      if(first>=0&&last>first){
+      if(first>=0&&last>first&&(!wholeOnly||!groups.slice(first,last+1).some(r=>r.partial))){
         const a=groups[first],b=groups[last];
         // Do not restart an ordered list when a selection joins render
         // requests for the same logical block. Keep its ordinal context.
