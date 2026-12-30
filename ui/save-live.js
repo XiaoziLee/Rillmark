@@ -114,6 +114,7 @@ const livePageSave=(()=>{
       // The viewport may be hundreds of MiB away. Only the original
       // keyboard owner can supply the point for the final input handoff.
       const away=flow.parkedSource();
+      if(away)job.reading=flow.readingBookmark(job.snapshot);
       job.start=job.remote?item.span.start:item?.focus??job.cell?.point??away?.point??flow.cursor();
       const field=active?.field??away?.owner.field;
       job.editing=!!field;
@@ -186,6 +187,8 @@ const livePageSave=(()=>{
       editCommands.orient(job.direction);
       pageHistory.rebase(live.patches,page,pos,end,job.direction,null,job.late);
       apply(a);
+      if(job.reading&&job.input&&!job.input.continued)
+        void flow.restoreReading(job.reading,live.positions);
       if(!job.editing&&a!=null&&a>0){
         const point=flow.store.point(Math.min(a,state.text.length));
         void flow.jump(point,point,false);

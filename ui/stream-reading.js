@@ -1,0 +1,41 @@
+// The old page start can be in the middle of a different UTF-8 page
+// after saving. A position supplied by Rust also incorporates edits made
+// after the snapshot. Otherwise use the byte shift before the old page.
+// Verify a short source sample before moving a single pixel.
+const streamReading=(()=>{
+  const encoder=new TextEncoder();
+  function bookmark(store,view,snapshot){
+    const {page,offset}=store.point(view.pos);
+    const {entry}=store.pieces.find(p=>p.page===page);
+    let byte=entry.offset;
+    for(const edit of snapshot.values()){
+      if(edit.page<page)byte+=encoder.encode(edit.text).length-(edit.next-edit.offset);
+    }
+    return {page,offset,byte,dy:view.dy,glyph:view.glyph,sample:store.text.slice(view.pos,view.pos+64)};
+  }
+  function target(mark,positions,total){
+    const mapped=positions.find(p=>p.from===mark.page);
+    const page=mark.edge?(mark.edge==='last'?total-1:0):
+      mapped?.page??Math.max(0,Math.min(total-1,Math.floor(mark.byte/PAGE)));
+    function locate(records,edits){
+      const body=records.map(p=>pagePlain(edits.get(p.page)?.text??p.text,p.page));
+      if(mark.edge)return {pos:mark.edge==='last'?body.join('').length:0,dy:0};
+      const i=records.findIndex(p=>mapped?p.page===mapped.page:p.offset<=mark.byte&&p.next>mark.byte);
+      if(i<0)return;
+      const entry=records[i];
+      let origin=mapped?.offset;
+      if(origin==null){
+        const bytes=encoder.encode(entry.text).subarray(0,mark.byte-entry.offset);
+        const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+        try{origin=pagePlain(decoder.decode(bytes),entry.page).length}
+        catch{return}
+      }
+      const pos=body.slice(0,i).join('').length+origin+mark.offset;
+      const text=body.join('');
+      if(pos>text.length||!text.startsWith(mark.sample,pos))return;
+      return {pos,dy:mark.dy,glyph:mark.glyph};
+    }
+    return {page,locate};
+  }
+  return {bookmark,target};
+})();

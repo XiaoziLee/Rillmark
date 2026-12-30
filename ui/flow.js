@@ -36,6 +36,33 @@ const flow=(()=>{
     const piece=pieces.find(p=>at<p.end)??pieces.at(-1);
     return {owner,point:{page:piece.page,offset:at-piece.start},text:pieces.map(p=>p.plain).join('')};
   }
+  // Save and restore the reading position separately from the edit range.
+  // The latter is always remapped by the native writer. This bookmark is
+  // only used for scrolling, never for inserting or removing text.
+  function readingBookmark(snapshot){
+    if(scrollPane.scrollTop<=0)return {edge:'first'};
+    if(scrollPane.scrollTop+height()>=scrollPane.scrollHeight-2)return {edge:'last'};
+    return streamReading.bookmark(store,readingPosition(),snapshot);
+  }
+  function restoreReading(mark,positions){
+    const owner=active,field=owner?.field;
+    if(!field||field!==document.activeElement||!state.large||composing||pageBusy)return;
+    const target=streamReading.target(mark,positions,store.total);
+    const [first,count]=range(target.page);
+    const top=scrollPane.scrollTop;
+    return move(first,count,records=>{
+      if(field!==document.activeElement||owner!==active||Math.abs(scrollPane.scrollTop-top)>2)return;
+      const keep=target.locate(records,pageEdits);
+      if(!keep)return;
+      streamSelection.remember();
+      parkField();
+      if(!parked)return;
+      state.text=store.bind(records);meta=null;state.caret=keep.pos;
+      plan(null,null,{},keep);
+      if(mark.edge)scrollPane.scrollTop=mark.edge==='last'?layout.extent:0;
+      paint();
+    },'locate');
+  }
   function parkField(){
     const field=active?.field;
     if(!desktop||window.__rillMac!==true||!state.large||!field||field!==document.activeElement||
@@ -86,7 +113,7 @@ const flow=(()=>{
     if(!parked||event.target!==parked.owner.field||event.defaultPrevented)return;
     if(event.type==='keydown'&&(
       ['Shift','Meta','Control','Alt','CapsLock','PageDown','PageUp'].includes(event.key)||
-      event.metaKey&&!event.ctrlKey&&!event.altKey&&['j','s','o','n','w','f','z'].includes(event.key.toLowerCase())))return;
+      (event.metaKey||event.ctrlKey)&&!event.altKey&&['j','s','o','n','w','f','z'].includes(event.key.toLowerCase())))return;
     if(!resumeField()){
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1235,6 +1262,7 @@ const flow=(()=>{
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
     resumeField,releaseField,replayWindow,parkedSource,get parkedField(){return parked?.owner.field},
+    readingBookmark,restoreReading,
     edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16

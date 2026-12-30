@@ -155,6 +155,7 @@ const macSaveInput=(()=>{
         catch{ /* Keep the final input intact even when the save point cannot be verified. */ }
       }
       const moved=a!==start||b!==end||a!==b&&dir!==direction;
+      input.continued=changed||moved;
       function recover(reason,backup=text){
         status();input.notice?.(false);
         if(changed)streamInput.recover(reason,backup);

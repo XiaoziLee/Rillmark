@@ -309,6 +309,10 @@ try{
     const {macGiBCode}=await import('./mac-gib-code.mjs');
     await macGiBCode(exercise);
     console.log(checks,'Mac code wheel edits, delayed saves, undo and full-file comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_AWAY_ONLY==='1'){
+    const {macGiBAway}=await import('./mac-gib-away.mjs');
+    await macGiBAway(exercise);
+    console.log(checks,'Mac offscreen edits after GiB wheel scrolls, live save, undo and byte checks passed');
   }else if(process.env.RILLMARK_MAC_GIB_WRITING_ONLY==='1'){
     const {macGiBWriting}=await import('./mac-gib-writing.mjs');
     await macGiBWriting(exercise);
