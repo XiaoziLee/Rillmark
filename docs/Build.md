@@ -52,16 +52,19 @@ Paste these three blocks in source mode, then press ⌘/ to return to the writin
 
 Place the caret before **Lake** and press Shift+← once. Only the break after **River** should light up. Backspace joins the words into one heading, **RiverLake**. Press ⌘Z. The checked task and the backward selection should return. Press Shift+← again to include the final **r** of **River**.
 
-Try dragging from the heading into the quotation. Type over the selection, then undo once. Check both ends of the highlight and the checkbox. For long documents, the styled selection spans up to 64 adjacent blocks and 8,192 UTF-16 code units. Tables, fences and incomplete fragments have separate editing paths.
+Select the same break again. Start typing with a Chinese input method, then dismiss the candidate before committing it. The checkmark and original selection should return. The editor updates only the preview until you commit. A save requested during composition waits for the result.
+
+Try dragging from the heading into the quotation. Type over the selection, then undo once. Check both ends of the highlight and the checkbox. For long documents, the styled selection supports up to 64 adjacent blocks, 256 rows and 8,192 UTF-16 code units. Tables, fences and incomplete fragments have separate editing paths.
 
 ```sh
 export RILLMARK_ENGINE=webkit
 node tests/run.cjs --reuse --engine=webkit mac-paragraph-shift mac-paragraph-shift-column mac-paragraph-shift-click mac-paragraph-drag mac-paragraph-range-ime mac-paragraph-range-task
+node tests/run.cjs --reuse --engine=webkit mac-cancel-replacement mac-marked-runs mac-save-cell mac-save-input
 node tests/run.cjs --reuse --engine=webkit mac-paragraph-shift-window mac-pending-paragraph-range mac-quote-mixed-range mac-quote-mixed-column
 RILLMARK_MAC_GIB_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 
-The last command uses the `document_io` example built above. It scrolls through three regions of a temporary 1 GiB manuscript and replaces a selection while a save is in flight. The native reader compares the complete file with the expected bytes after each save and on reopening.
+The last command uses the `document_io` example built above. It scrolls through three regions of a temporary 1 GiB manuscript and tests cancelling and committing a replacement while a save is in flight. The native reader compares the complete file with the expected bytes after each save and on reopening.
 
 ### Add a line inside a long quote
 
