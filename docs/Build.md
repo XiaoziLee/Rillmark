@@ -95,6 +95,21 @@ In a separate 1 GiB check, scroll through the middle of a document and start wri
 RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_WRITING_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 
+### Keep writing after scrolling away
+
+Place the caret in a heading, then scroll down until the heading is well out of view. Type or press Backspace. The heading should return with the edit at the original caret. Undo and type immediately. Then select text backwards, scroll away and save. The page should stay where you were reading until you type. Clicking a different paragraph or opening a different document retires the old selection.
+
+Drag from prose to either side of an image or link in a different paragraph. Repeat in reverse. Delete and undo, then check the complete label, title, destination and selection direction. A click still edits text and a Command-click still follows a link.
+
+The last command uses a temporary 1 GiB file and the Rust file adapter. It tests Backspace after wheel scrolling, input immediately after undo, reading during a save and typing during the final write. It compares the entire file on disk after reopening.
+
+```sh
+node --test tests/stream-reading.cjs
+node tests/run.cjs --reuse --engine=webkit mac-away-input mac-away-actions mac-away-history mac-away-save mac-away-reading
+node tests/run.cjs --reuse --engine=webkit mac-image-drag mac-link-drag mac-previous-selection
+RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_AWAY_ONLY=1 node tests/bench/history-threshold.mjs
+```
+
 ### Check a fraction and its square root
 
 Try `\frac{\sqrt{x_i^2+y_i^2}}{n}` and `\sqrt{\frac{x_i^2+y_i^2}{n}}` in inline math. Look for white space between the exponent and the bar. The first command checks the reference dimensions with pdfTeX, amsmath and amssymb. The browser tests compare four text sizes in the editor and exported HTML, then check the painted strokes in the editor.
@@ -103,11 +118,13 @@ Try `\frac{1}{\sqrt{2\pi}}`, `\frac{\sqrt{\alpha^2+\beta^2}}{n}` and `\frac{\sqr
 
 Compare `\frac{\sqrt{x\cdot z}}{2}` with `\frac{\sqrt{x/z}}{2}`. The slash reaches below the baseline and needs a taller radical. In `\frac{\sin(x/2)}{2}`, check the space between the function name and its opening parenthesis.
 
+In `\frac{1}{\sqrt{\sigma_i^2+\tau_i^2}}`, look at the right edge of each slanted letter. The index starts a little to the left of the exponent. At small sizes, check that the scripts and radical bar remain separate.
+
 ```sh
 python3 -B tests/bench/verify-fractions.py
 node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-operator-surds math-fraction-operators math-fraction-slash math-fraction-function-spacing
-node tests/run.cjs --reuse --engine=webkit math-fraction-symbol-surds math-fraction-group-surds math-fraction-factorial-surds
+node tests/run.cjs --reuse --engine=webkit math-fraction-symbol-surds math-fraction-group-surds math-fraction-factorial-surds math-fraction-greek-indices
 ```
 
 ### Add a line inside a long quote
