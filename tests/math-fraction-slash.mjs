@@ -54,5 +54,5 @@ const rows=[
   ["\\frac{(1/x+1/y)}{2}",39.79713,10.09998,3.44841],
   ["\\frac{1}{(1/x+1/y)}",39.79713,8.44843,5.19841]
 ];
-await test((p,k,f,q)=>fractionMetrics(p,q,rows,false,.08));
+await test((p,k,f,q)=>fractionMetrics(p,q,rows));
 console.log('Inline division and ratios in both fraction positions keep the 7pt slash dimensions of pdfTeX');

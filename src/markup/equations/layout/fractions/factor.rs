@@ -519,6 +519,12 @@ impl<'a> Series<'a> {
         Some(width + self.inner_advance(denom)?)
     }
 
+    fn has_slash(&self) -> bool {
+        self.0.iter().any(|(op, factor)| {
+            *op == Some('/') || matches!(factor, Factor::Group(_, row, _) if row.has_slash())
+        })
+    }
+
     fn inner_advance(&self, denom: bool) -> Option<f32> {
         let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
         let mut width = 0.;
@@ -688,12 +694,12 @@ impl<'a> InlineArgument<'a> {
             Self::Symbol(s) => s.write(denom, out),
             Self::Function(f) => f.write(None, denom, out),
             Self::Series(series) => {
-                // Keep grouped digits and compound radicals centered when
-                // a host rounds each individual advance to its layout grid.
-                let measured = series
-                    .0
-                    .iter()
-                    .any(|(sign, factor)| *sign == Some(THIN) || matches!(factor, Factor::Root(_)));
+                // Sum a quotient (including fixed groups) in TeX points
+                // before the host rounds each advance to its layout grid.
+                let measured = series.has_slash()
+                    || series.0.iter().any(|(sign, factor)| {
+                        *sign == Some(THIN) || matches!(factor, Factor::Root(_))
+                    });
                 let width = measured.then(|| series.inner_advance(denom)).flatten();
                 if let Some(w) = width {
                     write!(out, r#"<mpadded width="{:.5}em">"#, w / 7.).unwrap();
@@ -769,6 +775,29 @@ mod tests {
         assert!(h.contains("<mn>10</mn>") && h.contains("<mn>12</mn>"));
         for tex in [r"$\frac{!n}{2}$", r"$\frac{x+!}{2}$", r"$\frac{n\,!}{2}$"] {
             assert!(!render(tex, true)[0].html.contains(mark), "{tex}");
+        }
+    }
+
+    #[test]
+    fn compound_quotients_use_one_unrounded_advance_per_argument() {
+        // Subtract both 1.2pt null delimiters from the pdfTeX width.
+        for (expr, width) in [
+            ("a/b+c/d", 32.3243),
+            ("(a+b)/(c-d)", 46.97714),
+            (r"\lfloor n/2\rfloor", 22.76003),
+            ("(1/x+1/y)", 39.79713),
+        ] {
+            let tex = format!(r"$\frac{{{expr}}}{{{expr}}}$");
+            let html = &render(&tex, true)[0].html;
+            let measured: Vec<f32> = html
+                .split(r#"<mpadded width=""#)
+                .skip(1)
+                .filter_map(|s| s.split_once(r#"em"><mrow"#)?.0.parse().ok())
+                .collect();
+            assert_eq!(measured.len(), 2, "{tex} {html}");
+            for w in measured {
+                assert!((7. * w + 2.4 - width).abs() < 0.001, "{tex} {w}");
+            }
         }
     }
 

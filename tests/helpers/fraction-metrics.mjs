@@ -1,7 +1,7 @@
 import {mixedMath} from './mixed-math.mjs';
 import assert from 'node:assert/strict';
 
-export async function fractionMetrics(p,q,rows,spacing=false,widthTolerance=.04){
+export async function fractionMetrics(p,q,rows,spacing=false){
   const peak=[0,0,0],failures=new Map();
   await mixedMath(p,q,rows,(actual,ref,why)=>{
     if(spacing){
@@ -19,7 +19,7 @@ export async function fractionMetrics(p,q,rows,spacing=false,widthTolerance=.04)
       // math size, each side can gain half of the extra thickness.
       const extra=i&&actual[key]>ref[key]&&process.env.RILLMARK_ENGINE==='firefox'?
         Math.max(0,1/actual.unit-.4)/2:0;
-      if(diff>(i ? .04+extra : widthTolerance))failures.set(ref.tex,[key,actual[key],ref[key]]);
+      if(diff>.04+extra)failures.set(ref.tex,[key,actual[key],ref[key]]);
     }
   },':scope > mfrac');
   if(process.env.RILLMARK_MATH_METRICS)console.log('Maximum errors in pt',peak,'failed formulas',failures.size);
