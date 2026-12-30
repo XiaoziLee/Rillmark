@@ -113,7 +113,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
       if(!outer||visual?.next){
         const row=visual?.next??visual?.row;
         const limit=up?row?.body??0:row?.end??field.value.length;
-        const pos=pickColumn(localInline.arrowRuns(sheet,up,limit,anchor?.firstChild),up,x,origin);
+        const pos=pickColumn(localInline.arrowRuns(sheet,up,limit,anchor?.firstChild),up,x,origin,fixed!=null);
         if(pos!=null&&pos!==at){
           if(fixed!=null)return extend(active.start+pos,x-left,x);
           event.preventDefault();field.setSelectionRange(pos,pos);markCaret();styleField();showCaret();
@@ -166,7 +166,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     let pos;
     if(mac&&canMeasure(neighbor,text)){
       const row=dest?.row??{body:0,end:text.length};
-      pos=paintedColumn(neighbor,text,row,up,screenX);
+      pos=paintedColumn(neighbor,text,row,up,screenX,fixed!=null);
     }
     if(pos==null){
       if(math)return false; // Never guess an offset in unverified TeX.
@@ -190,7 +190,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   // Measure only the edge row actually painted by WebKit. A source
   // mirror would count the heading marks, checkbox and list indentation as
   // ordinary glyphs, and cannot match a mixture of font sizes or weights.
-  function paintedColumn(block,text,row,up,x){
+  function paintedColumn(block,text,row,up,x,selecting=false){
     const projection=emojiProjection(text,block),raw=i=>projection?.source(i)??i;
     const runs=[];
     for(const run of sourceRuns(block,text,projection,true)){
@@ -201,13 +201,13 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
       const end=Math.min(run.node.length,(projection?.display(row.end)??row.end)-run.from);
       runs.push({...run,start,end});
     }
-    const pos=pickColumn(up?runs.reverse():runs,up,x);
+    const pos=pickColumn(up?runs.reverse():runs,up,x,undefined,selecting);
     if(pos!=null)return block.start+raw(pos);
   }
   // The inactive block starts at the outer line. In the live editor the
   // walker starts at the caret. Skip the rest of its line before comparing
   // glyphs on the next one, in either direction.
-  function pickColumn(runs,up,x,origin){
+  function pickColumn(runs,up,x,origin,selecting=false){
     const range=document.createRange();
     let y,best,bestX,distance=Infinity,budget=1024;
     for(const {node,from,start,end,to,body,glyph} of runs){
@@ -220,7 +220,9 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
         y??=mid;
         if(Math.abs(mid-y)>rect.height*.55)return best;
         if(x>rect.left&&x<rect.right){
-          if(glyph)return x-rect.left<rect.width/2?from:to;
+          // A Shift range must not cut between an opening delimiter
+          // and the TeX body. Plain arrows still enter the expression.
+          if(glyph||selecting)return x-rect.left<rect.width/2?from:to;
           return body;
         }
         const edge=x<=rect.left?rect.left:rect.right;
