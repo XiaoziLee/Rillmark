@@ -22,6 +22,12 @@ const flow=(()=>{
     parked=null;
     old?.run.node.remove();
   }
+  // History invalidates the field and its projected selection. The file
+  // entries themselves are immutable until the document generation changes.
+  function replayWindow(){
+    if(parked&&parked.owner.field===document.activeElement)
+      return {store,entries:parked.pieces.map(p=>p.entry)};
+  }
   function parkField(){
     const field=active?.field;
     if(!desktop||window.__rillMac!==true||!state.large||!field||field!==document.activeElement||
@@ -1044,7 +1050,18 @@ const flow=(()=>{
       const pieces=restored?store.pieces.filter(p=>p.page>=first&&p.page<first+count):store.pieces;
       apply(pieces.map(p=>p.entry));return true;
     }
-    if(opt.replay&&state.large)refreshReplay();
+    if(opt.replay&&state.large){
+      const saved=opt.reader;
+      if(saved?.store===store&&count<=3){
+        const pages=saved.entries.filter(p=>p.page>=first&&p.page<first+count);
+        if(pages[0]?.page<=point.page&&pages.at(-1).page>=to.page){
+          serial++;loading=null;
+          apply(pages);
+          return true;
+        }
+      }
+      refreshReplay();
+    }
     return move(first,count,apply,edit?'edit':'locate',opt.replay);
   }
   function schedule(){if(!frame&&store)frame=requestAnimationFrame(update)}
@@ -1209,7 +1226,7 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
-    resumeField,releaseField,get parkedField(){return parked?.owner.field},
+    resumeField,releaseField,replayWindow,get parkedField(){return parked?.owner.field},
     edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16

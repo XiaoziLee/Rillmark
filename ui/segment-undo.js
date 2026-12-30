@@ -398,6 +398,7 @@ const pageHistory=(()=>{
     target.typing=false;
     to.push(from.pop());
     if(backwards)checkpoint();
+    const reader=flow.replayWindow();
     restoreEdits(pageEdits,target.changes,backwards?'before':'after');
     // Null keeps history replay out of the recorder. The affected pages
     // still tell the context index which earlier checkpoints remain valid.
@@ -406,9 +407,9 @@ const pageHistory=(()=>{
     if(span?.remote){
       await streamSelection.restore(span);
     }else if(span){
-      if(await flow.jump(span.start,span.end,true,undefined,{replay:true,historyCell:span.cell}))
+      if(await flow.jump(span.start,span.end,true,undefined,{replay:true,reader,historyCell:span.cell}))
         editCommands.orient(span.direction);
-    }else await flow.jump(backwards?target.from:target.to,undefined,true,undefined,{replay:true});
+    }else await flow.jump(backwards?target.from:target.to,undefined,true,undefined,{replay:true,reader});
   }
   hooks.key.push((e,key,mod)=>{
     if(!state.large||!mod||e.altKey||e.target.closest('dialog,input')&&!e.target.matches('.table-fragment .grid-editor :is(input,textarea.mac-grid-lines)')&&
