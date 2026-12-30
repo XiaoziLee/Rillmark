@@ -18,8 +18,22 @@ await test(async(p,k,f,q)=>{
       [a,b,back?'backward':'forward',true,true]);
     await selection();
     const original=await f.elementHandle();
+    const heading=q('.inline-sheet h3'),top=(await heading.boundingBox()).y;
+    const oldSheet=await q('.inline-sheet').elementHandle();
+    await ime.compose('shui');
+    assert.equal(await q('.inline-sheet h3 .mac-marked-text').count(),1);
+    assert.equal(await q('.inline-sheet .mac-live-task').count(),0);
+    await ime.compose('');
+    await selection();
+    assert.ok(await oldSheet.evaluate(el=>el===active.node.querySelector('.inline-sheet')));
+    assert.equal(await q('.mac-marked-text').count(),0);
     for(const spelling of ['p','ping','pingjingde']){
       await ime.compose(spelling);
+      assert.equal(await heading.textContent(),'流向 🌊'+spelling+'湖面 微光');
+      assert.equal(await heading.locator('.mac-marked-text').textContent(),spelling);
+      assert.equal(await heading.locator('strong').textContent(),'微光');
+      assert.ok(Math.abs((await heading.boundingBox()).y-top)<1);
+      assert.equal(await q('.inline-sheet .mac-text-selection').count(),0);
       assert.ok(await original.evaluate((el,text)=>el===document.activeElement&&el===active.field&&
         composing&&serialized()===text&&!dirty,text));
     }

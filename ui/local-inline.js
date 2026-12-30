@@ -272,10 +272,43 @@ const localInline=(()=>{
       }
       prose(parent,from,to);
     }
-    if(plan)macBlocks.mount(plan,view,append,marker);
+    if(plan)macBlocks.mount(plan,view,append,marker,selecting?undefined:false);
     else append(view,0,source.length);
     if(selecting?!view.querySelector('.mac-text-selection'):!caret.parentNode)return false;
     return {view,caret,formulas,pictures};
+  }
+  // Project a replacement once, before the first preedit update. The
+  // candidate is literal text at the seam, never part of a Markdown parse.
+  // The real layout stays intact for cancellation, including its hit map.
+  function markedRange(sheet){
+    const {source,start,end,runs,aliases}=sheet.layout;
+    if(start>=end||sheet.querySelector('.mac-picture-source,.inline-typeset-image,.mac-definition,.markdown-alert'))return;
+    const text=source.slice(0,start)+source.slice(end),delta=end-start;
+    const plan=macBlocks.describe(text,active.block);
+    if(!plan&&text.includes('\n')||plan?.note||plan?.alert||plan?.waiting||plan?.draft||
+       plan?.rows.some(r=>r.start<=start&&start<r.body))return;
+    // Keep complete inline tokens in the two surviving slices. If either
+    // edge cuts a delimiter pair, use the native field for this session.
+    const kept=[];
+    for(const r of runs){
+      if(r.end<=start)kept.push(r);
+      else if(r.start>=end)kept.push({...r,start:r.start-delta,body:r.body-delta,tail:r.tail-delta,end:r.end-delta});
+      else if(r.start<start||r.end>end)return;
+    }
+    const glyphs=[];
+    for(const [a,b,glyph] of aliases){
+      if(b<=start)glyphs.push([a,b,glyph]);
+      else if(a>=end)glyphs.push([a-delta,b-delta,glyph]);
+      else if(a<start||b>end)return;
+    }
+    const nodes=contents({source:text,runs:kept,aliases:glyphs},start,start,plan);
+    if(!nodes||nodes.pictures.length)return;
+    const {view,caret,formulas}=nodes;
+    for(const [box,html] of formulas)box.innerHTML=html;
+    if(formulas.size)macMathPhrases(view,offsets);
+    const span=document.createElement('span');span.className='mac-marked-text';
+    caret.before(span);sheet.replaceWith(view);
+    return {span,sheet,view};
   }
   // Retain the actual decoded image and MathML nodes, not just their
   // strings. Detaching and reinserting an image can restart decoding.
@@ -428,7 +461,7 @@ const localInline=(()=>{
     if(e.button===0&&active?.node?.classList.contains('local-format')&&!active.node.contains(e.target))
       leaving={id:e.pointerId,field:active.field};
     const sheet=e.target.closest('.inline-sheet');
-    if(!sheet||e.target.closest('.mac-live-task,.footnote-back')||e.button!==0||e.isComposing||!active?.node.contains(sheet))return;
+    if(!sheet||composing||e.target.closest('.mac-live-task,.footnote-back')||e.button!==0||e.isComposing||!active?.node.contains(sheet))return;
     const field=active.field;
     // Preserve the trusted click on the chosen link. Capturing the
     // pointer here would instead deliver that click to the whole sheet.
@@ -559,5 +592,5 @@ const localInline=(()=>{
       yield {node,from,start:0,end:node.length};
     }
   }
-  return {clear,project,schedule,origin,handoff,point,arrowRuns,cellView,multiClick};
+  return {clear,project,markedRange,schedule,origin,handoff,point,arrowRuns,cellView,multiClick};
 })();

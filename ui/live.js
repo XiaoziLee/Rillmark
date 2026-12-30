@@ -43,7 +43,8 @@ const paintLiveField=(()=>{
   function endMarked(){
     if(!marked)return;
     const {span,selection,caret}=marked;
-    if(selection){
+    if(marked.view)marked.view.replaceWith(marked.sheet);
+    else if(selection){
       // Restore the original mapped node if cancellation leaves the same
       // selection and the inline layout cache can be reused.
       span.replaceWith(selection);caret.remove();
@@ -71,6 +72,11 @@ const paintLiveField=(()=>{
           const caret=document.createElement('span');caret.className='inline-caret';
           selection.replaceWith(span,caret);
           marked={span,field,initial,start,end,selection,caret};
+          return;
+        }
+        const preview=localInline.markedRange(sheet);
+        if(preview){
+          marked={...preview,field,initial,start,end};
           return;
         }
       }
