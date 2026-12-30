@@ -37,10 +37,54 @@ impl<'a> Item<'a> {
     }
 }
 
+// The two items in -2t and 2-t have the same advances. Preserve where
+// the sign belongs when writing the adjusted MathML.
+#[derive(Clone, Copy)]
+enum Sign {
+    Prefix(char),
+    Between(char),
+}
+
+impl Sign {
+    fn read(row: &str) -> Option<(char, &str)> {
+        let op = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#)?;
+        let c = op.chars().next()?;
+        if !matches!(c, '+' | '−') {
+            return None;
+        }
+        Some((c, op[c.len_utf8()..].strip_prefix("</mo>")?))
+    }
+
+    fn symbol(self) -> char {
+        match self {
+            Self::Prefix(c) | Self::Between(c) => c,
+        }
+    }
+
+    // No implicit binary glue at this size. The 5pt minus is wider than the plus.
+    fn advance(self) -> f32 {
+        if self.symbol() == '+' {
+            5.13898
+        } else {
+            5.41673
+        }
+    }
+
+    fn write(self, out: &mut String) {
+        write!(
+            out,
+            r#"<mpadded width="{:.5}em"><mo lspace="0" rspace="0">{}</mo></mpadded>"#,
+            self.advance() / 5.,
+            self.symbol(),
+        )
+        .unwrap();
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Label<'a> {
     first: Option<Item<'a>>,
-    sign: Option<char>,
+    sign: Option<Sign>,
     last: Item<'a>,
 }
 
@@ -49,21 +93,28 @@ impl<'a> Label<'a> {
         if !input.starts_with(UPRIGHT)
             && let Some(row) = input.strip_prefix("<mrow>")
         {
-            let (first, row) = match Item::read(row) {
-                Some((item, rest)) => (Some(item), rest),
-                None => (None, row),
-            };
-            let (sign, row) = if let Some(op) = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
-                let c = op.chars().next()?;
-                if !matches!(c, '+' | '−') {
-                    return None;
+            let (prefix, row) =
+                Sign::read(row).map_or((None, row), |(c, tail)| (Some(Sign::Prefix(c)), tail));
+            let (item, row) = Item::read(row)?;
+            if prefix.is_some()
+                && let Some(rest) = row.strip_prefix("</mrow>")
+            {
+                return Some((
+                    Self {
+                        first: None,
+                        sign: prefix,
+                        last: item,
+                    },
+                    rest,
+                ));
+            }
+            let (sign, row) = match prefix {
+                Some(_) => (prefix, row),
+                None => {
+                    Sign::read(row).map_or((None, row), |(c, tail)| (Some(Sign::Between(c)), tail))
                 }
-                (Some(c), op[c.len_utf8()..].strip_prefix("</mo>")?)
-            } else if first.is_some() {
-                (None, row)
-            } else {
-                return None;
             };
+            let first = Some(item);
             let (last, rest) = Item::read(row)?;
             return Some((Self { first, sign, last }, rest.strip_prefix("</mrow>")?));
         }
@@ -78,15 +129,9 @@ impl<'a> Label<'a> {
         ))
     }
 
-    // No implicit binary glue at this size. The signs extend slightly
-    // higher than a digit and the 5pt minus is wider than the plus.
-    fn sign_advance(sign: char) -> f32 {
-        if sign == '+' { 5.13898 } else { 5.41673 }
-    }
-
     pub(super) fn width(self) -> f32 {
         self.first.map_or(0., |a| a.size().0)
-            + self.sign.map_or(0., Self::sign_advance)
+            + self.sign.map_or(0., Sign::advance)
             + self.last.size().0
     }
 
@@ -137,16 +182,14 @@ impl<'a> Label<'a> {
             };
         }
         out.push_str("<mrow>");
+        if let Some(sign @ Sign::Prefix(_)) = self.sign {
+            sign.write(out);
+        }
         if let Some(a) = self.first {
             a.write(out);
         }
-        if let Some(sign) = self.sign {
-            write!(
-                out,
-                r#"<mpadded width="{:.5}em"><mo lspace="0" rspace="0">{sign}</mo></mpadded>"#,
-                Self::sign_advance(sign) / 5.
-            )
-            .unwrap();
+        if let Some(sign @ Sign::Between(_)) = self.sign {
+            sign.write(out);
         }
         self.last.write(out);
         out.push_str("</mrow>");
@@ -170,6 +213,10 @@ mod tests {
             ("-1", 8.81956, 1.83336),
             ("+12", 11.94464, 1.83336),
             ("i+12", 14.61264, 1.83336),
+            ("-2x", 12.77792, 1.83336),
+            ("+0.5t", 17.05464, 1.83336),
+            ("-12j", 15.45825, 1.97221),
+            (r"-i\theta", 11.64363, 1.89447),
             ("i+1", 11.20966, 1.83336),
             ("i-1", 11.48741, 1.83336),
             ("j-1", 12.05542, 1.97221),
@@ -246,10 +293,30 @@ mod tests {
     }
 
     #[test]
+    fn unary_signs_precede_both_factors_and_binary_signs_stay_between_them() {
+        for (term, order) in [
+            ("-2x", ["<mo ", "<mn>2", "<mi>x"]),
+            ("2-x", ["<mn>2", "<mo ", "<mi>x"]),
+            (r"+i\theta", ["<mo ", "<mi>i", "<mi>θ"]),
+        ] {
+            let src = format!(r"$\frac{{e^{{{term}}}}}1$");
+            let html = &render(&src, true)[0].html;
+            assert!(html.contains("rm-frac-power"), "{html}");
+            let mut rest = html.as_str();
+            for token in order {
+                rest = rest.split_once(token).unwrap_or_else(|| panic!("{html}")).1;
+            }
+        }
+    }
+
+    #[test]
     fn leave_nested_labels_longer_rows_and_manual_spacing_untouched() {
         for src in [
             r"$\frac{x_{i\!j}}1$",
             r"$\frac{x_{ijk}}1$",
+            r"$\frac{x_{-ijk}}1$",
+            r"$\frac{x_{-i+j}}1$",
+            r"$\frac{x_{-i\,j}}1$",
             r"$\frac{x_{i_j}}1$",
             r"$\frac{x_{i\cdot j}}1$",
             r"$\frac{x_{i+\!12}}1$",
