@@ -29,7 +29,7 @@ fn metrics(name: &str) -> Option<(f32, f32, f32)> {
 pub(in super::super) struct Function<'a> {
     glyph: &'a str,
     size: (f32, f32, f32),
-    script: Option<(Label, bool)>,
+    script: Option<(Label<'a>, bool)>,
     argument: Input<'a>,
 }
 

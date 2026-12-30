@@ -72,9 +72,9 @@ fn deep(c: u8) -> (f32, f32) {
 }
 
 #[derive(Clone, Copy)]
-enum Script {
-    Power(Label),
-    Index(Label),
+enum Script<'a> {
+    Power(Label<'a>),
+    Index(Label<'a>),
     Pair(Glyph, Glyph),
 }
 
@@ -86,9 +86,9 @@ fn lower_advance(base: u8) -> f32 {
     }
 }
 
-struct Term {
+struct Term<'a> {
     base: u8,
-    script: Option<Script>,
+    script: Option<Script<'a>>,
 }
 
 // A superscript on a 7pt base is set in 5pt type. Use the same
@@ -97,10 +97,10 @@ fn power_extent(label: Label, denom: bool) -> f32 {
     label.height() + if denom { 1.99998 } else { 3.01779 }
 }
 
-impl Script {
+impl<'a> Script<'a> {
     // A closing delimiter takes the same MathML wrappers and labels as
     // a single variable. Consume the wrapper only if both ends match.
-    fn read<'a, T>(
+    fn read<T>(
         src: &'a str,
         base: impl FnOnce(&'a str) -> Option<(T, &'a str)>,
     ) -> Option<(T, Option<Self>, &'a str)> {
@@ -133,8 +133,8 @@ impl Script {
     }
 }
 
-impl Term {
-    fn read(src: &str) -> Option<(Self, &str)> {
+impl<'a> Term<'a> {
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
         let (base, script, tail) = Script::read(src, atom)?;
         Some((Self { base, script }, tail))
     }
@@ -217,12 +217,12 @@ fn ratio_metrics(top: &Argument, bottom: &Argument, cramped: bool) -> (f32, f32,
     (width, above, below)
 }
 
-struct Argument {
-    first: Term,
-    second: Option<(char, Term)>,
+struct Argument<'a> {
+    first: Term<'a>,
+    second: Option<(char, Term<'a>)>,
 }
-impl Argument {
-    fn read(src: &str) -> Option<(Self, &str)> {
+impl<'a> Argument<'a> {
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
         let start = src.strip_prefix("<mrow>");
         let (first, tail) = Term::read(start.unwrap_or(src))?;
         let (second, rest) = if start.is_some() {
@@ -571,7 +571,7 @@ mod tests {
             r"$\frac{x^\aleph}{y^2}$",
             r"$\frac{1}{a+b+x^{1+2+3}}$",
             r"$\frac{x\,y}{x^2}$",
-            r"$\frac{1}{x^{123}}$",
+            r"$\frac{1}{x^{1\,23}}$",
             r"$\frac{1}{x^{n+1+i}}$",
             r"$\frac{1}{x^{i\,j}}$",
             r"$\frac{1}{x^{n^2}}$",

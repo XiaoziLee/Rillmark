@@ -795,7 +795,7 @@ mod tests {
             r"$|\frac12|$",
             r"$\left|\frac12\right.$",
             r"$\left|\frac12\right\Vert$",
-            r"$\left|\frac{x^{123}}{y}\right|$",
+            r"$\left|\frac{x^{1\,23}}{y}\right|$",
             r"$x^{\left|\frac12\right|}$",
             r"$\left|\dfrac12\right|$",
             r"$$\left|\frac12\right|$$",

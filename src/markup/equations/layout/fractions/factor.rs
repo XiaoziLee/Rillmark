@@ -136,7 +136,7 @@ fn write_script(
 pub(super) struct Symbol<'a> {
     glyph: &'a str,
     nucleus: Nucleus,
-    script: Option<Script>,
+    script: Option<Script<'a>>,
 }
 impl<'a> Symbol<'a> {
     fn greek(start: &'a str) -> Option<(&'a str, Nucleus, &'a str)> {
@@ -356,13 +356,13 @@ impl<'a> Number<'a> {
 }
 
 pub(super) enum Factor<'a> {
-    Term(Term),
+    Term(Term<'a>),
     Number(Number<'a>),
     Factorial,
     Root(Root<'a>),
     Symbol(Symbol<'a>),
     Function(Box<Function<'a>>),
-    Group(Fixed, Series<'a>, Option<Script>),
+    Group(Fixed, Series<'a>, Option<Script<'a>>),
 }
 impl<'a> Factor<'a> {
     fn digits(&self) -> bool {
@@ -691,7 +691,7 @@ impl<'a> Series<'a> {
 }
 
 pub(super) enum InlineArgument<'a> {
-    Simple(Argument),
+    Simple(Argument<'a>),
     Root(Root<'a>),
     Number(Number<'a>),
     Symbol(Symbol<'a>),

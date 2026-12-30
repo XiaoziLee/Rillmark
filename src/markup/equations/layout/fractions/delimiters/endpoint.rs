@@ -6,10 +6,10 @@ use super::super::{Argument, atom, scripts};
 use super::{BoxSize, SignSize};
 use std::fmt::Write;
 
-enum Value {
+enum Value<'a> {
     Ratio {
-        top: Argument,
-        bottom: Argument,
+        top: Argument<'a>,
+        bottom: Argument<'a>,
         size: BoxSize,
     },
     Index(Index),
@@ -23,13 +23,13 @@ enum Value {
     Infinity,
 }
 
-pub(super) struct Endpoint {
+pub(super) struct Endpoint<'a> {
     unary: Option<char>,
-    value: Value,
+    value: Value<'a>,
 }
 
-impl Endpoint {
-    pub(super) fn read(s: &str) -> Option<(Self, &str)> {
+impl<'a> Endpoint<'a> {
+    pub(super) fn read(s: &'a str) -> Option<(Self, &'a str)> {
         let (unary, body) =
             if let Some(tail) = s.strip_prefix(r#"<mo lspace="0" rspace="0">−</mo>"#) {
                 (Some('−'), tail)

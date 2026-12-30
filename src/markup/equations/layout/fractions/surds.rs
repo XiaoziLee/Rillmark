@@ -410,7 +410,7 @@ mod tests {
             r"$\frac{1}{\sqrt{x_{i_j}}}$",
             r"$\frac{1}{\sqrt{x^{n^2}}}$",
             r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",
-            r"$\frac{1}{\sqrt{x^{123}}}$",
+            r"$\frac{1}{\sqrt{x^{1\,23}}}$",
         ] {
             let raw = &render(src, true)[0].html;
             assert!(

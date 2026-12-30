@@ -1,72 +1,109 @@
-//! Short 5pt lower and upper scripts on a 7pt variable in a text fraction.
-//! Keep mn groups intact and distinguish i+j, i-j and juxtaposed ij.
+//! Scripts in a text fraction use 5pt type. Preserve the source digits
+//! as one MathML number, even for signed powers and offsets like n-012.
 use super::super::variable::UPRIGHT;
 use super::Glyph;
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
-pub(super) enum Label {
+enum Item<'a> {
     Single(Glyph),
-    Pair(Glyph, Glyph),
-    Offset(Glyph, char, Glyph),
+    Digits(&'a str),
 }
 
-impl Label {
-    pub(super) fn read(input: &str) -> Option<(Self, &str)> {
+impl<'a> Item<'a> {
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some((glyph, rest)) = Glyph::read(src) {
+            return Some((Self::Single(glyph), rest));
+        }
+        let (digits, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
+        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        Some((Self::Digits(digits), rest))
+    }
+
+    fn size(self) -> (f32, f32, f32) {
+        match self {
+            Self::Single(g) => (g.width, g.height, g.depth),
+            Self::Digits(s) => {
+                let (width, height) = super::deep(b'0');
+                (width * s.len() as f32, height, 0.)
+            }
+        }
+    }
+
+    fn write(self, out: &mut String) {
+        write!(out, r#"<mpadded width="{:.5}em">"#, self.size().0 / 5.).unwrap();
+        match self {
+            Self::Single(g) => g.write(out),
+            Self::Digits(s) => write!(out, "<mn>{s}</mn>").unwrap(),
+        }
+        out.push_str("</mpadded>");
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Label<'a> {
+    first: Option<Item<'a>>,
+    sign: Option<char>,
+    last: Item<'a>,
+}
+
+impl<'a> Label<'a> {
+    pub(super) fn read(input: &'a str) -> Option<(Self, &'a str)> {
         if !input.starts_with(UPRIGHT)
             && let Some(row) = input.strip_prefix("<mrow>")
         {
-            let (first, row) = Glyph::read(row)?;
-            let (index, rest) =
-                if let Some(sign) = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
-                    let sign_char = sign.chars().next()?;
-                    if !matches!(sign_char, '+' | '−') {
-                        return None;
-                    }
-                    let (last, rest) =
-                        Glyph::read(sign[sign_char.len_utf8()..].strip_prefix("</mo>")?)?;
-                    (Self::Offset(first, sign_char, last), rest)
-                } else {
-                    let (last, rest) = Glyph::read(row)?;
-                    (Self::Pair(first, last), rest)
-                };
-            return Some((index, rest.strip_prefix("</mrow>")?));
+            let (first, row) = match Item::read(row) {
+                Some((item, rest)) => (Some(item), rest),
+                None => (None, row),
+            };
+            let (sign, row) = if let Some(op) = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
+                let c = op.chars().next()?;
+                if !matches!(c, '+' | '−') {
+                    return None;
+                }
+                (Some(c), op[c.len_utf8()..].strip_prefix("</mo>")?)
+            } else if first.is_some() {
+                (None, row)
+            } else {
+                return None;
+            };
+            let (last, rest) = Item::read(row)?;
+            return Some((Self { first, sign, last }, rest.strip_prefix("</mrow>")?));
         }
-        if let Some(input) = input.strip_prefix("<mn>")
-            && let [first, last, ..] = input.as_bytes()
-            && first.is_ascii_digit()
-            && last.is_ascii_digit()
-        {
-            return Some((
-                Self::Pair(Glyph::latin(*first), Glyph::latin(*last)),
-                input[2..].strip_prefix("</mn>")?,
-            ));
-        }
-        Glyph::read(input).map(|(c, rest)| (Self::Single(c), rest))
+        let (last, rest) = Item::read(input)?;
+        Some((
+            Self {
+                first: None,
+                sign: None,
+                last,
+            },
+            rest,
+        ))
     }
 
-    // \setbox0=\hbox{$\scriptscriptstyle i+1$}. No implicit binary
-    // glue is added at this size. The 5pt minus is wider than the plus.
+    // No implicit binary glue at this size. The signs extend slightly
+    // higher than a digit and the 5pt minus is wider than the plus.
     fn sign_advance(sign: char) -> f32 {
         if sign == '+' { 5.13898 } else { 5.41673 }
     }
 
     pub(super) fn width(self) -> f32 {
-        match self {
-            Self::Single(c) => c.width,
-            Self::Pair(a, b) => a.width + b.width,
-            Self::Offset(a, sign, b) => a.width + Self::sign_advance(sign) + b.width,
-        }
+        self.first.map_or(0., |a| a.size().0)
+            + self.sign.map_or(0., Self::sign_advance)
+            + self.last.size().0
     }
 
-    // The 5pt signs reach 3.33336pt, higher than a digit and even
-    // slightly higher than the dotted i. This affects a power such
-    // as n+1 in the numerator and the depth of its denominator.
     pub(super) fn height(self) -> f32 {
-        match self {
-            Self::Single(c) => c.height,
-            Self::Pair(a, b) => a.height.max(b.height),
-            Self::Offset(a, _, b) => a.height.max(b.height).max(3.33336),
+        let h = self
+            .first
+            .map_or(0., |a| a.size().1)
+            .max(self.last.size().1);
+        if self.sign.is_some() {
+            h.max(3.33336)
+        } else {
+            h
         }
     }
 
@@ -86,42 +123,38 @@ impl Label {
     }
 
     pub(super) fn depth(self) -> f32 {
-        match self {
-            Self::Single(c) => c.depth,
-            Self::Pair(a, b) => a.depth.max(b.depth),
-            Self::Offset(a, _, b) => a.depth.max(b.depth).max(0.83336),
+        let d = self
+            .first
+            .map_or(0., |a| a.size().2)
+            .max(self.last.size().2);
+        if self.sign.is_some() {
+            d.max(0.83336)
+        } else {
+            d
         }
-    }
-
-    fn measured_glyph(glyph: Glyph, out: &mut String) {
-        write!(out, r#"<mpadded width="{:.5}em">"#, glyph.width / 5.).unwrap();
-        glyph.write(out);
-        out.push_str("</mpadded>");
     }
 
     pub(super) fn write(self, out: &mut String) {
-        match self {
-            Self::Single(c) => c.write(out),
-            Self::Pair(a, b) if a.symbol.is_ascii_digit() && b.symbol.is_ascii_digit() => {
-                write!(
-                    out,
-                    r#"<mpadded width="{:.5}em"><mn>{}{}</mn></mpadded>"#,
-                    self.width() / 5.,
-                    a.symbol,
-                    b.symbol
-                )
-                .unwrap();
-            }
-            Self::Pair(a, b) | Self::Offset(a, _, b) => {
-                out.push_str("<mrow>");
-                Self::measured_glyph(a, out);
-                if let Self::Offset(_, sign, _) = self {
-                    write!(out,r#"<mpadded width="{:.5}em"><mo lspace="0" rspace="0">{sign}</mo></mpadded>"#,Self::sign_advance(sign)/5.).unwrap();
-                }
-                Self::measured_glyph(b, out);
-                out.push_str("</mrow>");
-            }
+        if self.first.is_none() && self.sign.is_none() {
+            return match self.last {
+                Item::Single(c) => c.write(out),
+                digits => digits.write(out),
+            };
         }
+        out.push_str("<mrow>");
+        if let Some(a) = self.first {
+            a.write(out);
+        }
+        if let Some(sign) = self.sign {
+            write!(
+                out,
+                r#"<mpadded width="{:.5}em"><mo lspace="0" rspace="0">{sign}</mo></mpadded>"#,
+                Self::sign_advance(sign) / 5.
+            )
+            .unwrap();
+        }
+        self.last.write(out);
+        out.push_str("</mrow>");
     }
 }
 
@@ -134,6 +167,10 @@ mod tests {
             ("ij", 5.9037, 1.97221),
             ("ik", 6.53941, 1.06111),
             ("12", 6.80566, 1.),
+            ("001", 10.20849, 1.),
+            ("-1", 8.81956, 1.83336),
+            ("+12", 11.94464, 1.83336),
+            ("i+12", 14.61264, 1.83336),
             ("i+1", 11.20966, 1.83336),
             ("i-1", 11.48741, 1.83336),
             ("j-1", 12.05542, 1.97221),
@@ -159,9 +196,28 @@ mod tests {
                     .unwrap();
                 assert!((7. * value - pt).abs() < 0.001, "{src} {html}");
             }
-            if index == "12" {
-                assert!(html.contains("<mn>12</mn>"), "{html}");
+            if index == "12" || index == "001" {
+                assert!(html.contains(&format!("<mn>{index}</mn>")), "{html}");
             }
+        }
+    }
+
+    #[test]
+    fn signed_and_long_labels_require_complete_numeric_tokens() {
+        for src in [
+            r"$\frac{x^{-1}}{x^{123}}$",
+            r"$\frac{1}{\sqrt{x^{123}}}$",
+            r"$\left|\frac{x^{123}}{y}\right|$",
+        ] {
+            let html = &render(src, true)[0].html;
+            assert!(
+                html.contains("rm-frac-power") && html.contains("<mn>123</mn>"),
+                "{src} {html}"
+            );
+        }
+        for data in ["", "1.", "1x", "-1", "3 4", "1<mi>i</mi>"] {
+            let input = format!(r#"<mrow><mo lspace="0" rspace="0">−</mo><mn>{data}</mn></mrow>"#);
+            assert!(super::Label::read(&input).is_none(), "{input}");
         }
     }
 
@@ -172,8 +228,8 @@ mod tests {
             r"$\frac{x_{ijk}}1$",
             r"$\frac{x_{i_j}}1$",
             r"$\frac{x_{i\cdot j}}1$",
-            r"$\frac{x_{i+12}}1$",
-            r"$\frac{x_{123}}1$",
+            r"$\frac{x_{i+\!12}}1$",
+            r"$\frac{x_{1\,23}}1$",
             r"$\frac{x_{\text{ij}}}1$",
         ] {
             let html = &render(src, true)[0].html;
