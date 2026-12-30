@@ -323,10 +323,79 @@ const macRanges=(()=>{
     if(block.listPart)return !!(other?.listPart&&(up?block.listPart.previous:block.listPart.after));
     return !!(other&&(up?adjacent(other,block):adjacent(block,other))&&section(block)&&section(other));
   }
+  // When only the moving end is mounted, keep the remote anchor in file
+  // coordinates. Measure just this visible reader row. All positions in
+  // runs are display offsets until the result is mapped back to source.
+  function readerRow(block,text,row){
+    const projection=emojiProjection(text,block);
+    const raw=i=>projection?.source(i)??i,display=i=>projection?.display(i)??i;
+    const runs=[];
+    for(const run of sourceRuns(block,text,projection,true)){
+      if(runs.length===512)return;
+      if(raw(run.to)<=row.body||raw(run.from)>=row.end)continue;
+      if(run.node.nodeType!==3){runs.push(run);continue}
+      const start=Math.max(run.skip??0,display(row.body)-run.from);
+      const end=Math.min(run.node.length,display(row.end)-run.from);
+      if(start<end)runs.push({...run,start,end});
+    }
+    if(runs.length)return {runs,raw,display};
+  }
+  function readerEdge(item){
+    const pos=item.store.local(item.focus);
+    if(pos==null)return;
+    const block=blocks.find(b=>b.start<=pos&&pos<=b.end);
+    if(!block?.node?.isConnected||!supports(block))return;
+    const plan=section(block),offset=pos-block.start;
+    const row=plan&&macBlocks.visible(plan).find(r=>r.body<=offset&&offset<=r.end);
+    if(!row)return;
+    const text=state.text.slice(block.start,block.end);
+    if(/[\u0590-\u08ff\u202a-\u202e\u2066-\u2069]/.test(text)||getComputedStyle(block.node).direction!=='ltr')return;
+    const line=readerRow(block,text,row);
+    if(!line)return;
+    const {runs,raw,display}=line,at=display(offset);
+    if(raw(at)!==offset)return;
+    const range=document.createRange();
+    let box;
+    for(const {node,from,to,start,end} of runs){
+      if(node.nodeType===3){
+        const i=at-from;
+        if(i<start||i>end)continue;
+        range.setStart(node,i);range.collapse(true);
+        box=Array.from(range.getClientRects()).at(-1);
+      }else if(at===from||at===to){
+        const r=node.getBoundingClientRect();
+        box={top:r.top,height:r.height,left:at===from?r.left:r.right};
+      }else if(from<at&&at<to)return;
+      if(box?.height)break;
+    }
+    // Hidden opening and closing emphasis markers share the visible
+    // boundary of the first or last painted glyph.
+    if(!box&&(offset===row.body||offset===row.end)){
+      const first=offset===row.body,{node,start,end}=runs.at(first?0:-1);
+      if(node.nodeType===3){
+        range.setStart(node,first?start:end);range.collapse(true);
+        box=Array.from(range.getClientRects()).at(-1);
+      }
+    }
+    if(!box?.height)return;
+    function* walk(left){
+      for(const run of left?runs.slice().reverse():runs){
+        if(run.node.nodeType!==3){
+          if(left?run.to<=at:run.from>=at)yield run;
+          continue;
+        }
+        const i=at-run.from;
+        const start=left?run.start:Math.max(i,run.start),end=left?Math.min(i,run.end):run.end;
+        if(start<end)yield {...run,start,end};
+      }
+      return display(left?row.body:row.end);
+    }
+    return {item,block,plan,row,text,box,at,raw,walk};
+  }
   // A disk drag normally lives on a separate clipboard field. For a
   // painted-line command, promote only a fully verified, mounted range.
-  // Unmounted content, a pending edit or a raw marker stays untouched.
-  function streamMove(event,move){
+  // A long range stays in the reader. Do not create a giant textarea.
+  function streamMove(event,move,remote){
     const item=streamSelection.current;
     if(!enabled||!state.large||state.raw||state.readOnly||active||!event.cancelable||
        event.defaultPrevented||event.target.id!=='stream-selection'||!event.shiftKey||
@@ -334,8 +403,18 @@ const macRanges=(()=>{
        !item?.data?.text||item.preview||item.store!==flow.store||streamInput.pending)return false;
     const {start,end,direction}=item.span;
     const a=item.store.local(start),b=item.store.local(end);
-    if(a==null||b==null||a>=b||b-a>8192||state.text.slice(a,b)!==item.data.text)return false;
-    const path=blocks.filter(it=>it.end>=a&&it.start<=b);
+    const local=a!=null&&b!=null&&b-a<=8192;
+    if(local&&(a>=b||state.text.slice(a,b)!==item.data.text))return false;
+    const path=local?blocks.filter(it=>it.end>=a&&it.start<=b):[];
+    if(!local||path.length>64||!path.length||path[0].start>a||path.at(-1).end<b){
+      const edge=remote&&readerEdge(item);
+      if(!edge)return false;
+      const pos=remote(edge);
+      if(pos==null)return false;
+      event.preventDefault();
+      if(streamSelection.moveFocus(item,pos))flow.revealSelection(Math.max(0,pos-(pos===edge.block.end?1:0)));
+      return true;
+    }
     if(path.length===1){
       const block=path[0],plan=section(block);
       if(!plan||![a,b].every(pos=>macBlocks.visible(plan).some(r=>
@@ -375,7 +454,7 @@ const macRanges=(()=>{
     if(!info)return streamMove(event,f=>{
       const plan=layout(active.block,f.value);
       return !!plan&&line(event,{f,plan},left);
-    });
+    },({block,at,box,raw,walk})=>block.start+raw(linePosition(at,box,left,walk(left))));
     if(!event.cancelable||active.inlineEquation||info.plan.draft)return false;
     return endpoint(info.plan,(anchor,at,row)=>{
       const box=projectedCaretBox(active.field);
@@ -383,43 +462,46 @@ const macRanges=(()=>{
       const sheet=active.node.querySelector('.inline-sheet');
       if(!sheet?.querySelector('.inline-caret'))return false;
       const limit=left?row.body:row.end;
-      const center=box.top+box.height/2;
-      const here=r=>r.height&&r.top<=center&&r.bottom>=center;
-      const range=document.createRange();
-      const runs=localInline.arrowRuns(sheet,left,limit);
-      let pos=at;
-      while(true){
-        const {value,done}=runs.next();
-        // At the real edge include hidden delimiters and link targets.
-        // At a soft wrap stop at the last glyph we measured.
-        if(done){pos=value??pos;break}
-        const {node,from,to,start,end}=value;
-        if(node.nodeType!==3){
-          if(!here(node.getBoundingClientRect()))break;
-          pos=left?from:to;
-          continue;
-        }
-        // If a text node wraps, find the first or last glyph on this
-        // line. An empty range at a wrap can report both lines.
-        const extent=end-start;
-        let lo=0,hi=extent;
-        while(lo<hi){
-          const n=Math.ceil((lo+hi)/2);
-          const i=left?end-n:start+n-1;
-          range.setStart(node,i);range.setEnd(node,i+1);
-          if(here(range.getBoundingClientRect()))lo=n;
-          else hi=n-1;
-        }
-        if(!lo)break;
-        pos=from+(left?end-lo:start+lo);
-        if(lo<extent){
-          const span=graphemeAt(node.data,left?end-lo:start+lo-1);
-          if(span)pos=from+span[left?0:1];
-          break;
-        }
-      }
+      const pos=linePosition(at,box,left,localInline.arrowRuns(sheet,left,limit));
       return select(event,anchor,active.start+pos);
     });
+  }
+  function linePosition(at,box,left,runs){
+    const center=box.top+box.height/2;
+    const here=r=>r.height&&r.top<=center&&r.bottom>=center;
+    const range=document.createRange();
+    let pos=at;
+    while(true){
+      const {value,done}=runs.next();
+      // At the real edge include hidden delimiters and link targets.
+      // At a soft wrap stop at the last glyph we measured.
+      if(done){pos=value??pos;break}
+      const {node,from,to,start,end}=value;
+      if(node.nodeType!==3){
+        if(!here(node.getBoundingClientRect()))break;
+        pos=left?from:to;
+        continue;
+      }
+      // If a text node wraps, find the first or last glyph on this
+      // line. An empty range at a wrap can report both lines.
+      const extent=end-start;
+      let lo=0,hi=extent;
+      while(lo<hi){
+        const n=Math.ceil((lo+hi)/2);
+        const i=left?end-n:start+n-1;
+        range.setStart(node,i);range.setEnd(node,i+1);
+        if(here(range.getBoundingClientRect()))lo=n;
+        else hi=n-1;
+      }
+      if(!lo)break;
+      pos=from+(left?end-lo:start+lo);
+      if(lo<extent){
+        const span=graphemeAt(node.data,left?end-lo:start+lo-1);
+        if(span)pos=from+span[left?0:1];
+        break;
+      }
+    }
+    return pos;
   }
   function endpoint(plan,move){
     const {field:f,start}=active;
@@ -439,5 +521,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();

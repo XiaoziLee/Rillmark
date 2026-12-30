@@ -191,16 +191,9 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   // mirror would count the heading marks, checkbox and list indentation as
   // ordinary glyphs, and cannot match a mixture of font sizes or weights.
   function paintedColumn(block,text,row,up,x,selecting=false){
-    const projection=emojiProjection(text,block),raw=i=>projection?.source(i)??i;
-    const runs=[];
-    for(const run of sourceRuns(block,text,projection,true)){
-      if(runs.length===512)return;
-      if(raw(run.to)<=row.body||raw(run.from)>=row.end)continue;
-      if(run.node.nodeType!==3){runs.push(run);continue}
-      const start=Math.max(run.skip??0,(projection?.display(row.body)??row.body)-run.from);
-      const end=Math.min(run.node.length,(projection?.display(row.end)??row.end)-run.from);
-      runs.push({...run,start,end});
-    }
+    const line=macRanges.readerRow(block,text,row);
+    if(!line)return;
+    const {runs,raw}=line;
     const pos=pickColumn(up?runs.reverse():runs,up,x,undefined,selecting);
     if(pos!=null)return block.start+raw(pos);
   }
