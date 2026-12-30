@@ -49,9 +49,13 @@ const flow=(()=>{
     if(!field||field!==document.activeElement||!state.large||composing||pageBusy)return;
     const target=streamReading.target(mark,positions,store.total);
     const [first,count]=range(target.page);
-    const top=scrollPane.scrollTop;
+    // Settling a provisional heading can shift the whole layout while
+    // pinning the same field to the same screen row. Cancel for a new
+    // scroll, not for that internal height compensation.
+    const top=scrollPane.scrollTop,fieldY=field.getBoundingClientRect().top;
     return move(first,count,records=>{
-      if(field!==document.activeElement||owner!==active||Math.abs(scrollPane.scrollTop-top)>2)return;
+      if(field!==document.activeElement||owner!==active)return;
+      if(Math.abs(scrollPane.scrollTop-top)>2&&Math.abs(field.getBoundingClientRect().top-fieldY)>2)return;
       const keep=target.locate(records,pageEdits);
       if(!keep)return;
       streamSelection.remember();
