@@ -28,6 +28,14 @@ const flow=(()=>{
     if(parked&&parked.owner.field===document.activeElement)
       return {store,entries:parked.pieces.map(p=>p.entry)};
   }
+  function parkedSource(){
+    if(!parked||parked.store!==store||state.raw!==parked.raw||active)return;
+    const {owner,pieces}=parked;
+    if(owner.field!==document.activeElement||pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return;
+    const at=owner.start+owner.field.selectionStart;
+    const piece=pieces.find(p=>at<p.end)??pieces.at(-1);
+    return {owner,point:{page:piece.page,offset:at-piece.start},text:pieces.map(p=>p.plain).join('')};
+  }
   function parkField(){
     const field=active?.field;
     if(!desktop||window.__rillMac!==true||!state.large||!field||field!==document.activeElement||
@@ -1168,7 +1176,7 @@ const flow=(()=>{
       for(const type of ['keydown','beforeinput','input','compositionstart','paste','cut','copy'])
         window.addEventListener(type,resumeInput,true);
       document.addEventListener('focusin',e=>{
-        if(parked&&e.target!==parked.owner.field)releaseField();
+        if(parked&&e.target!==parked.owner.field&&e.target.id!=='mac-save-input')releaseField();
       },true);
     }
     pageReset.push(()=>{reset();state.dense=false});
@@ -1226,7 +1234,7 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
-    resumeField,releaseField,replayWindow,get parkedField(){return parked?.owner.field},
+    resumeField,releaseField,replayWindow,parkedSource,get parkedField(){return parked?.owner.field},
     edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16

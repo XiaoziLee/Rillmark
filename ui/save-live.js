@@ -111,15 +111,18 @@ const livePageSave=(()=>{
       if(item?.data?.text)job.remote={text:item.data.text,direction:item.span.direction};
       job.cell=item?null:streamGridPath.capture(true);
       if(!item)job.late=pageHistory.lateEdit(patches);
-      job.start=job.remote?item.span.start:item?.focus??job.cell?.point??flow.cursor();
-      const field=active?.field;
+      // The viewport may be hundreds of MiB away. Only the original
+      // keyboard owner can supply the point for the final input handoff.
+      const away=flow.parkedSource();
+      job.start=job.remote?item.span.start:item?.focus??job.cell?.point??away?.point??flow.cursor();
+      const field=active?.field??away?.owner.field;
       job.editing=!!field;
       job.length=field?field.selectionEnd-field.selectionStart:0;
       job.direction=field?.selectionDirection;
       job.raw=state.raw;
       flushDraft();
       job.locked=true;
-      job.input=macSaveInput.begin(job.cell,item?(job.remote??{}):null);
+      job.input=macSaveInput.begin(job.cell,item?(job.remote??{}):null,away);
       lockPage(true);
       send('finishLiveSave',{id:job.id,page:job.start.page,patches,checkpoint:job.checkpoint});
       job.phase='committing';

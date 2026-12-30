@@ -4,8 +4,9 @@
 // page, so apply the changes relative to the trusted selection, not a search.
 const macSaveInput=(()=>{
   let current;
-  function begin(cell,remote){
-    const original=cell||remote?document.activeElement:active?.field;
+  function begin(cell,remote,away){
+    const owner=away?.owner??active;
+    const original=cell||remote?document.activeElement:owner?.field;
     if(window.__rillMac!==true||state.readOnly||!original||original!==document.activeElement||
        !original.matches(cell?'.grid-editor :is(input,textarea.mac-grid-lines)':'textarea')||original.readOnly||original.disabled)return;
     // The selection control contains a sentinel, never the selected source.
@@ -13,9 +14,9 @@ const macSaveInput=(()=>{
     // not be interpreted as a request to delete a multi-page selection.
     if(remote&&original.id!=='stream-selection')return;
     const value=remote?'':original.value,start=remote?0:original.selectionStart,end=remote?0:original.selectionEnd;
-    if(!remote&&value!==(cell?cell.value:state.text.slice(active.start,active.end)))return;
-    const direction=original.selectionDirection,at=remote?0:active.start+start;
-    const literal=remote||state.raw||['code','metadata'].includes(active.block.kind);
+    if(!remote&&value!==(cell?cell.value:(away?.text??state.text).slice(owner.start,owner.end)))return;
+    const direction=original.selectionDirection,at=remote?0:owner.start+start;
+    const literal=remote||state.raw||['code','metadata'].includes(owner.block.kind);
     let deleteSelection=false;
     const f=document.createElement(original.localName);
     f.autocomplete='off';
@@ -28,7 +29,7 @@ const macSaveInput=(()=>{
       padding:style.padding,letterSpacing:style.letterSpacing,textIndent:style.textIndent,
       whiteSpace:style.whiteSpace,overflowWrap:style.overflowWrap,tabSize:style.tabSize,
       color:'var(--ink)',background:'var(--paper)',zIndex:'4',opacity:'0'});
-    if(remote)Object.assign(f.style,{left:'max(1em, calc(50% - 14em))',top:'auto',bottom:'3em',
+    if(remote||away)Object.assign(f.style,{left:'max(1em, calc(50% - 14em))',top:'auto',bottom:'3em',
       width:'min(28em, 90vw)',height:'3em',border:'1px solid var(--line)',padding:'.5em'});
     f.value=value;
     let marked=null,finish;
@@ -181,6 +182,11 @@ const macSaveInput=(()=>{
       if(!changed&&!moved){
         if(!ok&&original.isConnected)original.focus({preventScroll:true});
         return done();
+      }
+      if(away&&!ok){
+        if(original.isConnected)original.focus({preventScroll:true});
+        if(original!==flow.parkedField||!flow.resumeField())
+          return recover('无法确认保存前的输入位置，已保留编辑段落',text||value);
       }
       if(cell){
         // Always pass decoded values back through the normal Rust cell
