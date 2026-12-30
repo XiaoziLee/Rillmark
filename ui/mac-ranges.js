@@ -113,6 +113,63 @@ const macRanges=(()=>{
     const at=sourceOffset(b,node,local);
     if(at!=null)return {node,local,at};
   }
+  // Plain paragraphs use the native textarea. Its selection stops at
+  // the field edge. Extend only the visual highlight during the gesture
+  // and verify the actual source range once the pointer is released.
+  if(enabled){
+    const key='mac-prose-drag',paint=typeof Highlight==='function'&&globalThis.CSS?.highlights;
+    let drag;
+    function stop(){
+      if(!drag)return;
+      if(paint)paint.delete(key);
+      drag=null;
+    }
+    paper.addEventListener('pointerdown',event=>{
+      stop();
+      const f=active?.field;
+      if(!f||event.target!==f||event.button||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||
+         event.defaultPrevented||!['mouse','pen'].includes(event.pointerType)||state.large||state.raw||
+         state.readOnly||composing||switching||pageBusy||active.inlineEquation||active.block.kind!=='paragraph'||
+         active.node.matches('.local-format,.live')||!section(active.block))return;
+      drag={id:event.pointerId,f,source:state.text};
+    },true);
+    function hit(event){
+      const {f,source}=drag;
+      if(f!==active?.field||f!==document.activeElement||source!==state.text||
+         f.value!==source.slice(active.start,active.end))return;
+      // The first move is after native mousedown but before the field
+      // extends its range. WebKit reports direction "none" even backwards.
+      if(drag.anchor==null){
+        if(f.selectionStart!==f.selectionEnd)return;
+        drag.anchor=active.start+f.selectionStart;
+      }
+      return readerHit(event);
+    }
+    document.addEventListener('pointermove',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      if(!(event.buttons&1))return stop();
+      const edge=hit(event);
+      if(!paint)return;
+      if(!edge||Math.abs(drag.anchor-edge.at)>8192){paint.delete(key);return}
+      const range=document.createRange();
+      if(edge.at<drag.anchor){
+        range.setStart(edge.node,edge.local);range.setEndBefore(active.node);
+      }else{
+        range.setStartAfter(active.node);range.setEnd(edge.node,edge.local);
+      }
+      paint.set(key,new Highlight(range));
+    },true);
+    document.addEventListener('pointerup',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      const edge=hit(event),anchor=drag.anchor;
+      stop();
+      if(edge)take(event,anchor,edge.at);
+    },true);
+    for(const name of ['pointercancel','dragstart','compositionstart','input','keydown'])
+      document.addEventListener(name,stop,true);
+    window.addEventListener('blur',stop);
+    hooks.start.push(()=>resetHooks.push(stop));
+  }
   if(enabled)paper.addEventListener('pointerdown',event=>{
     const f=active?.field;
     if(!event.shiftKey||event.button||event.ctrlKey||event.metaKey||event.altKey||!f||
