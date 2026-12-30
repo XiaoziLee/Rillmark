@@ -15,7 +15,14 @@ const macRanges=(()=>{
   }
   function section(block){
     if(!block||block.listPart||block.quotePart||block.end-block.start>8192||
-       /<(?:img|video|audio|pre|table|button)\b|image-missing|footnote-ref/.test(block.html||''))return;
+       /<(?:video|audio|pre|table|button)\b|footnote-ref/.test(block.html||''))return;
+    // A range spanning an illustration must reproject the same picture
+    // for every occurrence. Never treat the missing-file label as text.
+    if(/<img\b|image-missing/.test(block.html||'')){
+      if(!supports(block)||sourceFragment(block)||block.node?.querySelector('a :is(img,.image-missing)'))return;
+      const text=state.text.slice(block.start,block.end);
+      if(block.node?.isConnected&&!verifiedMacPictures(block,text)?.length)return;
+    }
     const plan=layout(block,state.text.slice(block.start,block.end));
     if(plan&&!plan.alert&&!plan.note&&!plan.waiting&&!plan.draft&&!plan.suffix&&
        !plan.rows.some(row=>row.draft))return plan;
@@ -126,6 +133,26 @@ const macRanges=(()=>{
     const node=math.parentNode,local=Array.prototype.indexOf.call(node.childNodes,math)+Number(right);
     return {node,local,at:block.start+offset};
   }
+  function pictureHit(block,slot,x){
+    if(state.raw||!supports(block)||!block.node?.contains(slot)||slot.closest('a,button')||
+       block.end-block.start>8192)return;
+    const rect=slot.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const text=state.text.slice(block.start,block.end);
+    let run;
+    if(active?.block===block){
+      const box=slot.closest('.inline-typeset-image');
+      const layout=box?.closest('.inline-sheet')?.layout;
+      if(layout?.source!==text||active.field?.value!==text||!layout.runs.includes(box.picture))return;
+      const img=slot.restoreImage??slot;
+      run=box.picture;
+      if(run.image.path!==img.dataset.path||run.image.alt!==img.alt)return;
+    }else run=verifiedMacPictures(block,text)?.find(p=>p.node===slot)?.run;
+    if(!run)return;
+    const right=x-rect.left>=rect.width/2,node=slot.parentNode;
+    return {node,local:Array.prototype.indexOf.call(node.childNodes,slot)+Number(right),
+      at:block.start+(right?run.end:run.start)};
+  }
   function readerHit(event){
     if(!enabled||state.large||state.raw||state.readOnly||composing||switching||pageBusy)return;
     const {clientX:x,clientY:y}=event;
@@ -133,9 +160,11 @@ const macRanges=(()=>{
     // is over another block. Use the actual glyph under the pointer.
     const target=document.elementFromPoint(x,y);
     if(!target||!paper.contains(target)||active?.node.contains(target)||
-       target.closest('input,button,a,img,textarea,.grid-editor'))return;
+       target.closest('input,button,a,textarea,.grid-editor'))return;
     const b=blocks.find(it=>it.node?.contains(target));
     if(!section(b))return;
+    const slot=target.closest('img,.image-missing');
+    if(slot)return pictureHit(b,slot,x);
     const math=hitMacInline(target,x,y);
     if(math)return formulaHit(b,math,x);
     if(target.closest('math'))return;
@@ -149,7 +178,9 @@ const macRanges=(()=>{
     const f=active?.field;
     if(!enabled||!f||active.inlineEquation||f.value!==state.text.slice(active.start,active.end)||
        event.target!==f&&(!event.target.closest('.inline-sheet')||
-         event.target.closest('input,button,a,img,.mac-picture-source,.inline-mark')))return;
+         event.target.closest('input,button,a,.mac-picture-source,.inline-mark')))return;
+    const slot=event.target.closest('img,.image-missing');
+    if(slot)return pictureHit(active.block,slot,event.clientX)?.at;
     const math=hitMacInline(event.target,event.clientX,event.clientY);
     if(math)return formulaHit(active.block,math,event.clientX)?.at;
     if(event.target.closest('math'))return;
@@ -178,11 +209,13 @@ const macRanges=(()=>{
       // Keep the verified side of the equation from the actual press.
       // A stationary click still opens the TeX body via pickMacInline.
       const {clientX:x,clientY:y}=event;
-      const math=state.inline&&hitMacInline(event.target,x,y);
-      if(math&&!math.closest('.editing,a,button')){
-        const block=blocks.find(b=>b.node?.contains(math));
-        const edge=section(block)&&formulaHit(block,math,x);
-        if(edge)drag={id:event.pointerId,source:state.text,block,math,x,y,anchor:edge.at};
+      const picture=event.target.closest('img,.image-missing');
+      const atom=picture||state.inline&&hitMacInline(event.target,x,y);
+      if(atom&&!atom.closest('.editing,a,button')){
+        const block=blocks.find(b=>b.node?.contains(atom));
+        const resolve=picture?pictureHit:formulaHit;
+        const edge=section(block)&&resolve(block,atom,x);
+        if(edge)drag={id:event.pointerId,source:state.text,block,atom,resolve,x,y,anchor:edge.at};
         return;
       }
       if(!f||event.target!==f||active.block.kind!=='paragraph'||
@@ -204,7 +237,7 @@ const macRanges=(()=>{
     document.addEventListener('pointermove',event=>{
       if(!drag||event.pointerId!==drag.id)return;
       if(!(event.buttons&1))return stop();
-      if(drag.math)return;
+      if(drag.atom)return;
       const edge=hit(event);
       if(!paint)return;
       if(!edge||Math.abs(drag.anchor-edge.at)>8192){paint.delete(key);return}
@@ -218,13 +251,13 @@ const macRanges=(()=>{
     },true);
     document.addEventListener('pointerup',event=>{
       if(!drag||event.pointerId!==drag.id)return;
-      if(drag.math){
-        const {source,block,math,x,y,anchor}=drag;
+      if(drag.atom){
+        const {source,block,atom,resolve,x,y,anchor}=drag;
         stop();
-        if(source!==state.text||!math.isConnected||!blocks.includes(block)||
-           Math.hypot(event.clientX-x,event.clientY-y)<4||formulaHit(block,math,x)?.at!==anchor)return;
+        if(source!==state.text||!atom.isConnected||!blocks.includes(block)||
+           Math.hypot(event.clientX-x,event.clientY-y)<4||resolve(block,atom,x)?.at!==anchor)return;
         const target=document.elementFromPoint(event.clientX,event.clientY);
-        if(!target||!paper.contains(target)||hitMacInline(target,event.clientX,event.clientY)===math)return;
+        if(!target||!paper.contains(target)||atom.contains(target)||hitMacInline(target,event.clientX,event.clientY)===atom)return;
         const at=active?.node.contains(target)?
           editingHit({target,clientX:event.clientX,clientY:event.clientY}):readerHit(event)?.at;
         take(event,anchor,at);
@@ -262,11 +295,13 @@ const macRanges=(()=>{
     const f=active?.field;
     // A native selection may report the last text node before MathML
     // even when the pointer was released inside the denominator.
+    const picture=event.target.closest('img,.image-missing');
     const math=hitMacInline(event.target,event.clientX,event.clientY);
-    if(math){
-      const target=blocks.find(it=>it.node?.contains(math));
+    if(picture||math){
+      const target=blocks.find(it=>it.node?.contains(picture??math));
       if(!section(a)||!section(target))return;
-      return take(event,sourceOffset(a,from,s.anchorOffset),formulaHit(target,math,event.clientX)?.at);
+      const hit=picture?pictureHit(target,picture,event.clientX):formulaHit(target,math,event.clientX);
+      return take(event,sourceOffset(a,from,s.anchorOffset),hit?.at);
     }
     if(f&&active.node.contains(to)&&active.node.contains(event.target)){
       // A native drag into the editor ends on its projected text or
@@ -592,5 +627,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,formulaHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,formulaHit,pictureHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();
