@@ -94,19 +94,12 @@ function createStreamStore(info,edits=pageEdits,reader=null){
     if(/[\udc00-\udfff]/.test(old.charAt(prefix)))prefix--;
     while(suffix<Math.min(value.length,old.length)-prefix&&value.at(-1-suffix)===old.at(-1-suffix))suffix++;
     if(suffix&&/[\udc00-\udfff]/.test(value.charAt(value.length-suffix)))suffix--;
-    // A run of identical letters admits several equal diffs. Use the real
-    // field caret only if deleting/inserting there explains the full edit.
-    // This also leaves the untouched page side and its raw EOLs in place.
-    const field=active?.field,n=Math.min(old.length,value.length);
+    // Keep the untouched side on its original page, with its raw EOLs.
     let a=start,b=end,insert=value;
-    if(field&&active.start===start&&active.end===end&&field.value===value&&
-       prefix+suffix===n&&field.selectionStart===field.selectionEnd&&old.length!==value.length){
-      const tail=field.selectionStart,head=tail-(value.length-n);
-      if(head>=0&&head<=prefix&&!/[\udc00-\udfff]/.test(old.charAt(head))&&
-        !/[\udc00-\udfff]/.test(value.charAt(tail))&&old.slice(head+old.length-n)===value.slice(tail)){
-        prefix=head;suffix=n-head;
-        a=start+head;b=end-suffix;insert=value.slice(head,tail);
-      }
+    const head=editCommands.spliceStart(start,old,value,prefix,suffix);
+    if(head!=null){
+      prefix=head;suffix=Math.min(old.length,value.length)-head;
+      a=start+head;b=end-suffix;insert=value.slice(head,value.length-suffix);
     }
     const startAt=point(a),endAt=point(b);
     const group=pieces.filter(p=>p.page>=startAt.page&&p.page<=endAt.page);

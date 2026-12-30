@@ -26,16 +26,9 @@ const ordinaryHistory=(()=>{
     const n=Math.min(old.length,next.length);
     while(a<n&&old[a]===next[a])a++;
     while(z<n-a&&old[old.length-1-z]===next[next.length-1-z])z++;
-    // Native input can insert a newline immediately before an identical
-    // one. Use its caret to disambiguate a pure insertion or deletion.
-    if(fileInfo.endings!==undefined&&a+z===n&&old.length!==next.length){
-      const field=active?.field;
-      if(field&&field.selectionStart===field.selectionEnd&&field.value===next){
-        const caret=field.selectionStart,offset=caret-(next.length-n);
-        if(offset>=0&&offset<a&&old.slice(offset+old.length-n)===next.slice(caret)){
-          a=offset;z=n-a;
-        }
-      }
+    if(fileInfo.endings!==undefined){
+      const head=editCommands.spliceStart(start,old,next,a,z);
+      if(head!=null){a=head;z=n-head}
     }
     const cut=old.slice(a,old.length-z), add=next.slice(a,next.length-z), at=start+a;
     hooks.splice.forEach(fn=>fn(at,cut.length,add.length));

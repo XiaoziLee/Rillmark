@@ -24,6 +24,23 @@ const editCommands=(()=>{
     recording={before:Array.isArray(before)?capture(...before):before,after};
     try{return run()}finally{recording=previous}
   }
+  // A break between two identical list prefixes can match on either
+  // side of the cut. A command may not have updated the textarea yet.
+  // Use its intended caret only if that exact splice reproduces the text.
+  function spliceStart(start,old,next,prefix,suffix){
+    const n=Math.min(old.length,next.length);
+    if(old.length===next.length||prefix+suffix!==n||
+       active?.start!==start||active.end!==start+old.length)return;
+    const f=active.field,after=recording?.after;
+    let tail;
+    if(f&&f.selectionStart===f.selectionEnd&&f.value===next)tail=f.selectionStart;
+    else if(after&&after[0]===after[1]&&!after[3])tail=after[0]-start;
+    else return;
+    const head=tail-(next.length-n);
+    if(head>=0&&head<=prefix&&!/[\udc00-\udfff]/.test(old.charAt(head))&&
+       !/[\udc00-\udfff]/.test(next.charAt(tail))&&old.slice(head+old.length-n)===next.slice(tail))
+      return head;
+  }
   function orient(direction){
     const field=active?.field;
     // WebKit can revive an explicit forward range as undirected after
@@ -243,5 +260,5 @@ const editCommands=(()=>{
     if(!event.repeat)command();
     return true;
   });
-  return {execute,reveal,open,history,orient,record};
+  return {execute,reveal,open,history,orient,record,spliceStart};
 })();
