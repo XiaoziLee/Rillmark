@@ -48,5 +48,13 @@ export async function macWideRange(p,k,q,extra=[]){
     await replace(...bounds(a,b),value);
     await check(a,b);
   };
-  return {start,ready,check,change,n,rows,head,pages,plain};
+  async function away(){
+    await p.evaluate(()=>{
+      window.priorRecords=streamSelection.current.data.records;
+      scrollPane.scrollTop=scrollPane.scrollHeight;
+    });
+    await p.waitForFunction(()=>!flow.reading&&flow.store.pieces.at(-1).page===flow.store.total-1);
+    assert.equal(await p.evaluate(()=>flow.store.local(streamSelection.current.focus)),null);
+  }
+  return {start,ready,check,change,n,rows,head,pages,plain,away};
 }

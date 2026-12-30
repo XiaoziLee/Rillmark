@@ -29,10 +29,11 @@ export async function wideSelection(exercise){
     await ready();
     await p.evaluate(point=>flow.jump(point),anchor);
     await p.waitForFunction(()=>active?.field===document.activeElement);
-    for(const bottom of [!back,back,!back]){
+    const scroll=async bottom=>{
       await p.evaluate(end=>{scrollPane.scrollTop=end?scrollPane.scrollHeight:0},bottom);
       await p.waitForFunction(end=>!flow.reading&&flow.store.pieces.at(end?-1:0).page===(end?flow.store.total-1:0),bottom);
-    }
+    };
+    for(const bottom of [!back,back,!back])await scroll(bottom);
     await p.waitForFunction(()=>!!paper.querySelector('blockquote')&&!flow.reading&&!active);
     const hit=await macTextPoint(p,title,3);
     await key.down('Shift');
@@ -47,9 +48,18 @@ export async function wideSelection(exercise){
       const left=rawIndex(a),right=rawIndex(b);
       assert.ok(value===normalized(source.slice(Math.min(left,right),Math.max(left,right))));
     };
+    const away=async()=>{
+      await scroll(back);
+      assert.ok(await p.evaluate(()=>{
+        const {store,focus,anchor}=streamSelection.current;
+        return store.local(focus)==null&&store.local(anchor)==null;
+      }));
+    };
     await selection(point(first+3));
+    await away();
     await key.press('Meta+Shift+ArrowRight');await selection(point(first+title.length));
     await key.press('Shift+ArrowDown');await selection(point(plain.indexOf('> x')+3));
+    await away();
     await key.press('Shift+ArrowDown');await selection(finish);
     await key.press('Shift+ArrowLeft');await key.press('Shift+ArrowRight');
     if(replacement)await key.insertText(replacement);

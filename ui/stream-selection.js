@@ -90,6 +90,21 @@ const streamSelection=(()=>{
     if(!data)streamClipboard.prepare(chosen);
     else documentStats.schedule();
   }
+  // Scrolling may evict even the moving end. Repaint just its immediate
+  // neighbours from the verified source pages before measuring a line.
+  // This also supersedes an in-flight scroll to a different disk window.
+  function mountFocus(item){
+    if(!mac||item!==chosen||!enabled()||active||item.preview||item.store!==flow.store||
+       state.raw||state.readOnly||streamInput.pending||!item.data)return;
+    const {store,focus}=item;
+    const pos=store.local(focus);
+    if(pos==null||flow.reading){
+      if(!streamSpan.current(item,pageEdits))return;
+      flow.afterSpan(focus,item.data.records.map(r=>r.entry),false);
+    }else if(!blocks.some(b=>b.start<=pos&&pos<=b.end&&b.node?.isConnected)){
+      flow.revealSelection(pos);
+    }
+  }
   function moveFocus(item,pos){
     if(item!==chosen||!enabled()||item.store!==flow.store||item.preview||streamInput.pending)return false;
     const {anchor,store}=item;
@@ -232,5 +247,5 @@ const streamSelection=(()=>{
     pageReset.push(clear);
     pageChanged.push(clear);
   });
-  return {remember,reveal,rejectCommand,handleCommand,acceptsShortcut,clear,paint,point,select,moveFocus,restore,pending,resolved,get current(){return chosen}};
+  return {remember,reveal,rejectCommand,handleCommand,acceptsShortcut,clear,paint,point,select,mountFocus,moveFocus,restore,pending,resolved,get current(){return chosen}};
 })();

@@ -436,8 +436,9 @@ const macRanges=(()=>{
     const item=streamSelection.current;
     if(!enabled||!state.large||state.raw||state.readOnly||active||!event.cancelable||
        event.defaultPrevented||event.target.id!=='stream-selection'||!event.shiftKey||
-       event.isComposing||event.keyCode===229||composing||switching||pageBusy||flow.reading||
+       event.isComposing||event.keyCode===229||composing||switching||pageBusy||
        !item?.data?.text||item.preview||item.store!==flow.store||streamInput.pending)return false;
+    streamSelection.mountFocus(item);
     const {start,end,direction}=item.span;
     const a=item.store.local(start),b=item.store.local(end);
     const local=a!=null&&b!=null&&b-a<=8192;

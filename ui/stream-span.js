@@ -46,18 +46,22 @@ const streamSpan=(()=>{
     }
     return {add,finish};
   }
+  function current(item,edits){
+    const {data,span}=item;
+    if(!data||compare(span.start,data.span.start)||compare(span.end,data.span.end)||
+       span.direction!==data.span.direction)return false;
+    return data.records.every(({entry,before})=>{
+      const edit=edits.get(entry.page);
+      return (edit?.text??entry.text)===before&&(!edit||edit.original===entry.text);
+    });
+  }
   // Reuse a verified selection as the moving end advances. A single key
   // must not read or encode all the intervening pages again. A changed
   // edit, a rebound file or an unknown endpoint goes through prepare().
   function resize(item,edits,span){
     const {store,data,focus}=item,size=sizes.get(data);
-    if(size?.store!==store||compare(item.span.start,data.span.start)||
-       compare(item.span.end,data.span.end)||span.direction!==item.span.direction)return;
+    if(size?.store!==store||span.direction!==item.span.direction||!current(item,edits))return;
     const {records,text}=data;
-    for(const {entry,before} of records){
-      const edit=edits.get(entry.page);
-      if((edit?.text??entry.text)!==before||edit&&edit.original!==entry.text)return;
-    }
     const back=span.direction==='backward',next=back?span.start:span.end;
     if(compare(item.anchor,back?span.end:span.start))return;
     if(next.page!==focus.page){
@@ -162,5 +166,5 @@ const streamSpan=(()=>{
     result.add(entries.filter(e=>e.page>=span.start.page&&e.page<=span.end.page));
     return result.finish();
   }
-  return {compare,ordered,resize,mounted,read,remap,project};
+  return {compare,ordered,current,resize,mounted,read,remap,project};
 })();
