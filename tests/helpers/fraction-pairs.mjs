@@ -31,18 +31,24 @@ export async function checkFractionPairs(q,expected){
       // TeX Live \frac{x_i^2}{x_i^2} has script vbox shifts 1.99998
       // and 2.28116pt. Changing i to k or a digit changes the second
       // shift. Changing the exponent to j can raise the whole pair.
+      const [base,index,power]=Array.from(term);
       let d=1.99998,r=denom?1.99998:3.01779;
-      if(term[2]==='j'&&term[1]!=='n'){d=2.28116;r=3.38332}
-      else if(denom&&term[2]==='j'){d=1.10160;r=3.38332}
-      else if(denom&&'ij'.includes(term[1])){d=2.28116;r=2.41111}
-      else if(denom&&term[1]==='k'){d=2.42104;r=2.41111}
-      else if(denom&&/\d/.test(term[1])){d=2.17104;r=2.41111}
+      if(power==='j'&&index!=='n'){d=2.28116;r=3.38332}
+      else if(denom&&power==='j'){d=1.10160;r=3.38332}
+      else if(denom&&'ij'.includes(index)){d=2.28116;r=2.41111}
+      else if(denom&&index==='k'){d=2.42104;r=2.41111}
+      else if(denom&&/\d/.test(index)){d=2.17104;r=2.41111}
       const why=JSON.stringify({actual,d,r});
       peak[0]=Math.max(peak[0],Math.abs(drop-d));
       peak[1]=Math.max(peak[1],Math.abs(rise-r));
       assert.ok(Math.abs(drop-d)<.025&&Math.abs(rise-r)<.025,why);
       assert.ok(Math.abs(lo-5)<.01&&Math.abs(hi-5)<.01,why);
-      const reference={x:[4.53473,4.53473],f:[3.89936,4.68408],T:[4.72327,5.79965]}[term[0]];
+      const reference={
+        x:[4.53473,4.53473],f:[3.89936,4.68408],T:[4.72327,5.79965],
+        σ:[4.63394,4.88510],τ:[3.68787,4.49690],Δ:[6.56947,6.56947],
+        β:[4.53441,4.89413],γ:[4.20052,4.63107],π:[4.67632,4.92747],
+        ω:[5.03777,5.28893],'𝜕':[4.27048,4.70103]
+      }[base];
       if(reference){
         assert.ok(Math.abs(lowerX-reference[0])<.025,why);
         assert.ok(Math.abs(upperX-reference[1])<.025,why);

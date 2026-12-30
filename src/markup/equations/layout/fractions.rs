@@ -97,15 +97,6 @@ fn power_extent(label: Label, denom: bool) -> f32 {
     label.height() + if denom { 1.99998 } else { 3.01779 }
 }
 
-// A lone subscript uses the uncorrected advance of the base. Its
-// minimum 1pt shift is independent of the side of the fraction rule.
-fn subscript(base: u8, index: Label, depth: f32) -> (f32, f32) {
-    (
-        lower_advance(base),
-        depth.max(index.lowering().0 + index.depth()),
-    )
-}
-
 impl Script {
     // A closing delimiter takes the same MathML wrappers and labels as
     // a single variable. Consume the wrapper only if both ends match.
@@ -169,52 +160,27 @@ impl Term {
         }
     }
 
-    // The top-level 7pt terms and the 5pt scripts have different
-    // advances. One half point follows each 5pt script.
-    fn measure(&self, next: Option<u8>, cramped: bool) -> (f32, f32, f32) {
-        let (mut w, mut h, mut d) = self.metrics();
-        match self.script {
-            None => w += self.kern(next),
-            Some(Script::Power(c)) => {
-                h = h.max(power_extent(c, cramped));
-                w += c.width() + 0.5;
-            }
-            Some(Script::Index(c)) => {
-                (w, d) = subscript(self.base, c, d);
-                w += c.width() + 0.5;
-            }
-            Some(Script::Pair(low, high)) => {
-                let metrics = pair::metrics(self.base, w, low, high, cramped);
-                w = metrics.width;
-                h = h.max(metrics.height);
-                d = d.max(metrics.depth);
-            }
+    fn nucleus(&self, next: Option<u8>) -> Nucleus {
+        let mut size = self.metrics();
+        if self.script.is_none() {
+            size.0 += self.kern(next);
         }
-        (w, h, d)
+        Nucleus {
+            size,
+            lower: lower_advance(self.base),
+        }
+    }
+
+    fn measure(&self, next: Option<u8>, cramped: bool) -> (f32, f32, f32) {
+        self.nucleus(next).measure(self.script, cramped)
     }
 
     fn write_factor(&self, next: Option<u8>, denom: bool, out: &mut String) {
-        let (mut base, height, mut depth) = self.metrics();
         let glyph = char::from(self.base);
         let tag = if glyph.is_ascii_digit() { "mn" } else { "mi" };
-        let script = match self.script {
-            None => {
-                base += self.kern(next);
-                None
-            }
-            Some(Script::Power(c)) => Some(Attachment::Power(c)),
-            Some(Script::Index(c)) => {
-                (base, depth) = subscript(self.base, c, depth);
-                Some(Attachment::Index(c))
-            }
-            Some(Script::Pair(low, high)) => {
-                return pair::write(self.base, base, low, high, denom, out);
-            }
-        };
-        write_atom(
-            (base, height, depth),
+        self.nucleus(next).write(
             format_args!("<{tag}>{glyph}</{tag}>"),
-            script,
+            self.script,
             denom,
             out,
         );
@@ -297,7 +263,7 @@ impl Argument {
 }
 
 mod factor;
-use factor::{Attachment, InlineArgument, write_atom};
+use factor::{InlineArgument, Nucleus};
 
 // A lone variable on the other side of a sign still owns its full
 // italic advance. Limit this to the formula edges. An explicit space,

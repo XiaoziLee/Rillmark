@@ -211,6 +211,60 @@ mod tests {
     }
 
     #[test]
+    fn greek_subscripts_and_pairs_choose_the_sign_by_cramped_ink() {
+        for (atom, width, height, depth, tall) in [
+            (
+                "<msub><mi>σ</mi><mi>i</mi></msub>",
+                14.37126,
+                5.2294,
+                2.11057,
+                false,
+            ),
+            (
+                "<msub><mi>τ</mi><mi>j</mi></msub>",
+                13.9932,
+                4.74329,
+                2.59668,
+                false,
+            ),
+            (
+                "<msubsup><mi>σ</mi><mi>i</mi><mn>2</mn></msubsup>",
+                17.12129,
+                7.48853,
+                2.91144,
+                true,
+            ),
+            (
+                "<msubsup><mi>τ</mi><mi>j</mi><mn>2</mn></msubsup>",
+                16.7331,
+                7.00243,
+                3.39754,
+                true,
+            ),
+        ] {
+            let src = format!("<msqrt>{atom}</msqrt>tail");
+            let (root, rest) = Root::read(&src).unwrap();
+            assert_eq!(rest, "tail");
+            assert_eq!(root.tall, tall);
+            let (w, h, d) = root.sign;
+            assert!(
+                (w - width).abs() < 0.001
+                    && (h - height).abs() < 0.001
+                    && (d - depth).abs() < 0.001,
+                "{atom} {w} {h} {d}"
+            );
+        }
+        let html = &render(
+            r"$\frac{\sqrt{\sigma_i^2+\tau_i^2}}{\sqrt{\Delta_n}}$",
+            true,
+        )[0]
+        .html;
+        assert_eq!(html.matches("rm-frac-pair").count(), 2, "{html}");
+        assert_eq!(html.matches("rm-frac-index").count(), 1, "{html}");
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+    }
+
+    #[test]
     fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
         // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
         let space = r#"<mspace width="0.16666667em"/>"#;

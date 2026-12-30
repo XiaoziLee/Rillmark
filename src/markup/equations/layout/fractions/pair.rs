@@ -1,6 +1,6 @@
 //! Combined scripts in a text-style fraction. All measurements here are
 //! in TeX points for a 10pt document with 7pt arguments and 5pt scripts.
-use super::{Glyph, lower_advance};
+use super::Glyph;
 use std::fmt::{Display, Write};
 
 // Match the TeX Live 2026 script boxes checked below. Two scripts
@@ -21,12 +21,6 @@ fn shifts(low: Glyph, high: Glyph, denom: bool) -> (f32, f32) {
     (rise, drop)
 }
 
-fn token(c: u8, out: &mut String) {
-    let tag = if c.is_ascii_digit() { "mn" } else { "mi" };
-    let glyph = char::from(c);
-    write!(out, "<{tag}>{glyph}</{tag}>").unwrap();
-}
-
 pub(super) struct Metrics {
     pub(super) width: f32,
     pub(super) height: f32,
@@ -35,52 +29,18 @@ pub(super) struct Metrics {
     drop: f32,
 }
 
-pub(super) fn metrics(base: u8, advance: f32, low: Glyph, high: Glyph, denom: bool) -> Metrics {
-    let (rise, drop) = shifts(low, high, denom);
-    let x = lower_advance(base);
-    let (upper_width, upper_height) = (high.width, high.height);
-    // Only the exponent gets the base's italic correction. Either
-    // script can determine the right edge of the argument.
-    let width = (x + low.width).max(advance + upper_width) + 0.5;
-    Metrics {
-        width,
-        height: rise + upper_height,
-        depth: drop + low.depth,
-        rise,
-        drop,
-    }
-}
-
-pub(super) fn write(
-    base: u8,
-    advance: f32,
-    low: Glyph,
-    high: Glyph,
-    denom: bool,
-    out: &mut String,
-) {
-    let x = lower_advance(base);
-    paint(
-        metrics(base, advance, low, high, denom),
-        (x, advance),
-        (low, high),
-        denom,
-        out,
-        |o| token(base, o),
-    );
-}
-
-// Both scripts start at the end of a fixed sign. The sign may be
-// taller or deeper than the scripts, especially below the fraction bar.
-pub(super) fn fixed_metrics(
+// Only the exponent starts after the italic correction. The base itself
+// can be taller or deeper than the pair, especially for fixed signs.
+pub(super) fn metrics(
     (advance, h, d): (f32, f32, f32),
+    lower: f32,
     low: Glyph,
     high: Glyph,
     denom: bool,
 ) -> Metrics {
     let (rise, drop) = shifts(low, high, denom);
     Metrics {
-        width: advance + low.width.max(high.width) + 0.5,
+        width: (lower + low.width).max(advance + high.width) + 0.5,
         height: h.max(rise + high.height),
         depth: d.max(drop + low.depth),
         rise,
@@ -88,17 +48,17 @@ pub(super) fn fixed_metrics(
     }
 }
 
-pub(super) fn fixed(
-    metrics: (f32, f32, f32),
+pub(super) fn write(
+    size: (f32, f32, f32),
+    lower: f32,
     glyph: impl Display,
     low: Glyph,
     high: Glyph,
     denom: bool,
     out: &mut String,
 ) {
-    let advance = metrics.0;
-    let m = fixed_metrics(metrics, low, high, denom);
-    paint(m, (advance, advance), (low, high), denom, out, |o| {
+    let m = metrics(size, lower, low, high, denom);
+    paint(m, (lower, size.0), (low, high), denom, out, |o| {
         write!(o, "{glyph}").unwrap()
     });
 }

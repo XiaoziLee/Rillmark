@@ -4,37 +4,103 @@ use super::super::{flat_script::greek_points, variable::UPRIGHT};
 use super::{Argument, Label, Script, Term, power_extent, surds::Root};
 use std::fmt::{Display, Write};
 
-pub(super) enum Attachment {
-    Power(Label),
-    Index(Label),
+// A script-style base has two advances. The superscript receives
+// the italic correction. The subscript starts at the bare glyph edge.
+#[derive(Clone, Copy)]
+pub(super) struct Nucleus {
+    pub(super) size: (f32, f32, f32),
+    pub(super) lower: f32,
 }
 
-pub(super) fn write_atom(
-    (base, height, depth): (f32, f32, f32),
+impl Nucleus {
+    fn fixed(size: (f32, f32, f32)) -> Self {
+        Self {
+            size,
+            lower: size.0,
+        }
+    }
+
+    fn symbol(size: (f32, f32, f32), c: char) -> Self {
+        // pdfTeX 10pt article, scriptstyle. Subtract the 3.40283pt
+        // width of a 5pt zero and .5pt script space from each x_0.
+        let lower = match c {
+            'β' => 4.53441,
+            'γ' => 4.20052,
+            'δ' => 3.63474,
+            'ζ' => 3.63890,
+            'η' => 4.12018,
+            'θ' => 3.80901,
+            'ν' => 4.00928,
+            'ξ' => 3.63890,
+            'π' => 4.67632,
+            'ϖ' => 6.64971,
+            'σ' => 4.63394,
+            'ς' => 3.07467,
+            'τ' => 3.68787,
+            'υ' => 4.43059,
+            'ψ' => 5.29170,
+            'ω' => 5.03777,
+            '𝜕' => 4.27048,
+            _ => size.0,
+        };
+        Self { size, lower }
+    }
+
+    pub(super) fn measure(self, script: Option<Script>, cramped: bool) -> (f32, f32, f32) {
+        let (w, h, d) = self.size;
+        match script {
+            None => self.size,
+            Some(Script::Power(c)) => (w + c.width() + 0.5, h.max(power_extent(c, cramped)), d),
+            Some(Script::Index(c)) => (
+                self.lower + c.width() + 0.5,
+                h,
+                d.max(c.lowering().0 + c.depth()),
+            ),
+            Some(Script::Pair(low, high)) => {
+                let m = super::pair::metrics(self.size, self.lower, low, high, cramped);
+                (m.width, m.height, m.depth)
+            }
+        }
+    }
+
+    pub(super) fn write(
+        self,
+        glyph: impl Display,
+        script: Option<Script>,
+        denom: bool,
+        out: &mut String,
+    ) {
+        let (base, height, depth) = self.size;
+        match script {
+            None => {
+                let (w, h, d) = (base / 7., height / 7., depth / 7.);
+                write!(out,r#"<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em">{glyph}</mpadded>"#).unwrap();
+            }
+            Some(Script::Power(label)) => {
+                let rise = if denom { "-.0046" } else { ".09536" };
+                let h = height.max(power_extent(label, denom));
+                write_script((base, h, depth), glyph, label, true, rise, out);
+            }
+            Some(Script::Index(label)) => {
+                let (drop, shift) = label.lowering();
+                let d = depth.max(drop + label.depth());
+                write_script((self.lower, height, d), glyph, label, false, shift, out);
+            }
+            Some(Script::Pair(low, high)) => {
+                super::pair::write(self.size, self.lower, glyph, low, high, denom, out)
+            }
+        }
+    }
+}
+
+fn write_atom(
+    size: (f32, f32, f32),
     glyph: impl Display,
-    script: Option<Attachment>,
+    script: Option<Script>,
     denom: bool,
     out: &mut String,
 ) {
-    let Some(script) = script else {
-        let (w, h, d) = (base / 7., height / 7., depth / 7.);
-        write!(
-            out,
-            r#"<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em">{glyph}</mpadded>"#
-        )
-        .unwrap();
-        return;
-    };
-    let (h, label, upper, vpos) = match script {
-        Attachment::Power(c) => {
-            // TeX lifts by 3.01779pt in script style and 1.99998pt
-            // in cramped style. Offsets below use the 5pt label's em.
-            let rise = if denom { "-.0046" } else { ".09536" };
-            (height.max(power_extent(c, denom)), c, true, rise)
-        }
-        Attachment::Index(c) => (height, c, false, c.lowering().1),
-    };
-    write_script((base, h, depth), glyph, label, upper, vpos, out);
+    Nucleus::fixed(size).write(glyph, script, denom, out);
 }
 
 fn write_script(
@@ -69,11 +135,11 @@ fn write_script(
 
 pub(super) struct Symbol<'a> {
     glyph: &'a str,
-    metrics: (f32, f32, f32),
-    power: Option<Label>,
+    nucleus: Nucleus,
+    script: Option<Script>,
 }
 impl<'a> Symbol<'a> {
-    fn greek(start: &'a str) -> Option<(&'a str, (f32, f32, f32), &'a str)> {
+    fn greek(start: &'a str) -> Option<(&'a str, Nucleus, &'a str)> {
         let (body, end, upright) = match start.strip_prefix(UPRIGHT) {
             Some(body) => (body, "</mi></mrow>", true),
             None => (start.strip_prefix("<mi>")?, "</mi>", false),
@@ -84,50 +150,47 @@ impl<'a> Symbol<'a> {
         }
         let metrics = greek_points(c)?;
         let rest = body[c.len_utf8()..].strip_prefix(end)?;
-        Some((&start[..start.len() - rest.len()], metrics, rest))
+        Some((
+            &start[..start.len() - rest.len()],
+            Nucleus::symbol(metrics, c),
+            rest,
+        ))
     }
 
-    fn read(src: &'a str) -> Option<(Self, &'a str)> {
-        let sup = src.strip_prefix("<msup>");
-        let start = sup.unwrap_or(src);
+    fn base(start: &'a str) -> Option<((&'a str, Nucleus), &'a str)> {
         // TeX Live 2026, 10pt article, \hbox{$\scriptstyle ...$}.
         // Only the exact generated atoms may be copied into the output.
-        let (glyph, metrics, rest) = [
+        let (glyph, nucleus, rest) = [
             (
                 r#"<mo lspace="0" rspace="0">𝜕</mo>"#,
-                (4.70103, 4.86110, 0.),
+                Nucleus::symbol((4.70103, 4.86110, 0.), '𝜕'),
             ),
-            ("<mo>𝜕</mo>", (4.70103, 4.86110, 0.)),
+            ("<mo>𝜕</mo>", Nucleus::symbol((4.70103, 4.86110, 0.), '𝜕')),
             (
                 r#"<mrow><mspace/><mi mathvariant="normal">d</mi></mrow>"#,
-                (4.41669, 4.86110, 0.),
+                Nucleus::fixed((4.41669, 4.86110, 0.)),
             ),
         ]
         .into_iter()
         .find_map(|(g, m)| start.strip_prefix(g).map(|tail| (g, m, tail)))
         .or_else(|| Self::greek(start))?;
-        let (power, rest) = if sup.is_some() {
-            let (c, tail) = Label::read(rest)?;
-            (Some(c), tail.strip_prefix("</msup>")?)
-        } else {
-            (None, rest)
-        };
+        Some(((glyph, nucleus), rest))
+    }
+
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        let ((glyph, nucleus), script, rest) = Script::read(src, Self::base)?;
         Some((
             Self {
                 glyph,
-                metrics,
-                power,
+                nucleus,
+                script,
             },
             rest,
         ))
     }
 
     fn measure(&self, cramped: bool) -> (f32, f32, f32) {
-        let (w, h, d) = self.metrics;
-        match self.power {
-            Some(c) => (w + c.width() + 0.5, h.max(power_extent(c, cramped)), d),
-            None => self.metrics,
-        }
+        self.nucleus.measure(self.script, cramped)
     }
 
     fn write(&self, denom: bool, out: &mut String) {
@@ -137,13 +200,7 @@ impl<'a> Symbol<'a> {
             "<mo>𝜕</mo>" => r#"<mo lspace="0" rspace="0">𝜕</mo>"#,
             other => other,
         };
-        write_atom(
-            self.metrics,
-            glyph,
-            self.power.map(Attachment::Power),
-            denom,
-            out,
-        );
+        self.nucleus.write(glyph, self.script, denom, out);
     }
 }
 
@@ -227,38 +284,7 @@ impl Fixed {
     // Only the closing glyph takes scripts. Fixed fences do not grow
     // to the height of an enclosed index or exponent.
     fn closing(self, script: Option<Script>, cramped: bool) -> (f32, f32, f32) {
-        let (w, h, d) = self.metrics();
-        match script {
-            None => (w, h, d),
-            Some(Script::Power(c)) => (w + c.width() + 0.5, h.max(power_extent(c, cramped)), d),
-            Some(Script::Index(c)) => (w + c.width() + 0.5, h, d.max(c.lowering().0 + c.depth())),
-            Some(Script::Pair(low, high)) => {
-                let m = super::pair::fixed_metrics(self.metrics(), low, high, cramped);
-                (m.width, m.height, m.depth)
-            }
-        }
-    }
-
-    fn write_sign(
-        metrics: (f32, f32, f32),
-        glyph: impl Display,
-        script: Option<Script>,
-        denom: bool,
-        out: &mut String,
-    ) {
-        let (width, height, mut depth) = metrics;
-        let attachment = match script {
-            None => None,
-            Some(Script::Index(c)) => {
-                depth = depth.max(c.lowering().0 + c.depth());
-                Some(Attachment::Index(c))
-            }
-            Some(Script::Power(c)) => Some(Attachment::Power(c)),
-            Some(Script::Pair(low, high)) => {
-                return super::pair::fixed(metrics, glyph, low, high, denom, out);
-            }
-        };
-        write_atom((width, height, depth), glyph, attachment, denom, out);
+        Nucleus::fixed(self.metrics()).measure(script, cramped)
     }
 
     fn paint(self, c: char, right: bool, script: Option<Script>, denom: bool, out: &mut String) {
@@ -279,7 +305,7 @@ impl Fixed {
                 Self::Absolute | Self::Norm => r#" form="prefix""#,
                 _ => "",
             };
-            Self::write_sign(
+            write_atom(
                 metrics,
                 format_args!(
                     r#"<mpadded lspace="{pad:.5}em"><mo stretchy="false"{form} lspace="0" rspace="0">{c}</mo></mpadded>"#
@@ -289,7 +315,7 @@ impl Fixed {
                 out,
             );
         } else {
-            Self::write_sign(
+            write_atom(
                 metrics,
                 format_args!(r#"<mo stretchy="false" lspace="0" rspace="0">{c}</mo>"#),
                 script,
@@ -558,24 +584,13 @@ impl<'a> Series<'a> {
     }
 
     fn inner_advance(&self, denom: bool) -> Option<f32> {
-        let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
         let mut width = 0.;
         for (i, (sign, factor)) in self.0.iter().enumerate() {
             if let Some(op) = sign {
                 width += Self::operator_box(*op)?.0;
             }
             width += match factor {
-                Factor::Term(t) => {
-                    let base = t.metrics().0;
-                    match t.script {
-                        None => base + t.kern(self.next_base(i)),
-                        Some(Script::Power(c)) => base + extra(Some(c)),
-                        Some(Script::Index(c)) => super::lower_advance(t.base) + extra(Some(c)),
-                        Some(Script::Pair(lo, hi)) => {
-                            super::pair::metrics(t.base, base, lo, hi, denom).width
-                        }
-                    }
-                }
+                Factor::Term(t) => t.measure(self.next_base(i), denom).0,
                 Factor::Number(n) => n.width,
                 Factor::Factorial => FACTORIAL.0,
                 Factor::Symbol(s) => s.measure(denom).0,
@@ -754,6 +769,63 @@ impl<'a> InlineArgument<'a> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn lower_and_upper_indices_do_not_share_a_greek_italic_correction() {
+        // pdfTeX scriptstyle. The tau correction is large enough to
+        // change which script defines the rightmost visible edge.
+        for (input, width, height, depth) in [
+            ("<msub><mi>σ</mi><mi>i</mi></msub>", 7.80179, 3.01389, 1.),
+            (
+                "<msub><mi>τ</mi><mi>j</mi></msub>",
+                7.42372,
+                3.01389,
+                1.97221,
+            ),
+            (
+                "<msub><mi>β</mi><mi>i</mi></msub>",
+                7.70226,
+                4.86110,
+                1.3611,
+            ),
+            ("<msub><mo>𝜕</mo><mi>i</mi></msub>", 7.43832, 4.86110, 1.),
+            (
+                "<msubsup><mi>τ</mi><mi>j</mi><mn>2</mn></msubsup>",
+                8.39973,
+                6.2400,
+                2.9722,
+            ),
+        ] {
+            let (base, tail) = super::Symbol::read(input).unwrap();
+            assert!(tail.is_empty());
+            let (w, h, d) = base.measure(false);
+            assert!(
+                (w - width).abs() < 0.001
+                    && (h - height).abs() < 0.001
+                    && (d - depth).abs() < 0.001,
+                "{input} {w} {h} {d}"
+            );
+        }
+    }
+
+    #[test]
+    fn unsupported_symbol_scripts_keep_the_complete_native_expression() {
+        for invalid in [
+            "<msub><mi>σ</mi><mi>i</mi></msup>",
+            "<msub><mi>σ</mi><mo>+</mo></msub>",
+            "<msubsup><mi>τ</mi><mi>j</mi></msubsup>",
+            "<msubsup><mi>σ</mi><mi>i</mi><mn>12</mn></msubsup>",
+            "<msub><mi>Δ</mi><mn>2</mn></msub>",
+        ] {
+            assert!(super::Symbol::read(invalid).is_none(), "{invalid}");
+        }
+        let html = &render(r"$\frac{\sqrt{\sigma_i^{n+1}}}{\tau_i}$", true)[0].html;
+        assert!(
+            html.contains("<msubsup>") && html.contains('σ') && html.contains('τ'),
+            "{html}"
+        );
+        assert!(!html.contains("rm-script-root"), "{html}");
+    }
 
     #[test]
     fn thin_digit_groups_preserve_precision_and_do_not_restyle_other_spaces() {

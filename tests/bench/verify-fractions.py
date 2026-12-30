@@ -7,7 +7,7 @@ import tempfile
 
 TESTS = Path(__file__).resolve().parents[1]
 SUITES = (
-    "products", "variables", "differentials", "greek-bases", "chains",
+    "products", "variables", "differentials", "greek-bases", "greek-indices", "chains",
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
     "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "number-spacing", "surd-products", "tall-surds",
@@ -17,7 +17,8 @@ COMMANDS = {
     "frac", "tfrac", "thinspace", "sqrt", "partial", "mathrm", "alpha", "beta", "gamma", "delta",
     "epsilon", "varepsilon", "zeta", "eta", "theta", "kappa", "lambda", "mu",
     "nu", "xi", "pi", "rho", "sigma", "tau", "phi", "varphi", "chi", "psi",
-    "omega", "Gamma", "Delta", "Pi", "Sigma", "Phi", "Psi", "Omega",
+    "omega", "vartheta", "iota", "varpi", "varrho", "varsigma", "upsilon",
+    "Theta", "Lambda", "Xi", "Upsilon", "Gamma", "Delta", "Pi", "Sigma", "Phi", "Psi", "Omega",
     "sin", "cos", "tan", "sec", "cot", "csc", "sinh", "cosh", "tanh", "coth",
     "arctan", "arcsin", "arccos", "log", "ln", "exp",
     "times", "cdot", "div", "pm", "mp", "ast", "circ", "lbrack", "rbrack",
