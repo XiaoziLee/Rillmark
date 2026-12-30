@@ -65,7 +65,7 @@ function page(zh) {
       <a class="jump" href="#examples">${t('Examples','示例')}</a>
       <a href="#install">${t('Install', '安装')}</a>
       <a href="${repository}">GitHub ${icon('up')}</a>
-      <a class="language" href="${t('zh.html','./')}" hreflang="${t('zh-CN','en')}" lang="${t('zh-CN','en')}">${icon('globe')}${t('中文','English')}</a>
+      <a class="language" href="${t('zh.html','index.html')}" hreflang="${t('zh-CN','en')}" lang="${t('zh-CN','en')}">${icon('globe')}${t('中文','English')}</a>
     </nav>
   </header>
   <main>

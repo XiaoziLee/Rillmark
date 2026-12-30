@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, lstatSync} from 'node:fs';
 import {join, resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {browserType} from '../browser.mjs';
@@ -111,13 +112,29 @@ try {
     await page.locator('.language').click();
     await page.waitForLoadState('load');
   }
-  assert.equal(page.url(),url);
+  assert.equal(page.url().replace(/\/index\.html$/, '/'),url);
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),homepage);
   assert.deepEqual(errors,[]);
   const plain=await browser.newPage({javaScriptEnabled:false});
   await plain.goto(url);
   assert.equal(await plain.locator('.download:visible').count(),2);
   assert.equal(await plain.locator('button:visible').count(),0);
   assert(await plain.locator('blockquote').first().isVisible());
+  if (!live) {
+    // Double-clicking a local directory link can open a file listing.
+    // Verify both language links without a server, network or script.
+    const copy=await browser.newPage({offline:true,javaScriptEnabled:false});
+    const file=name=>pathToFileURL(resolve(input,name)).href;
+    await copy.goto(file('zh.html'));
+    for (const [name,lang] of [['index.html','en'],['zh.html','zh-CN']]) {
+      await copy.locator('.language').click();
+      await copy.waitForLoadState('load');
+      assert.equal(copy.url(),file(name));
+      assert.equal(await copy.locator('html').getAttribute('lang'),lang);
+      assert.deepEqual(await copy.locator('.download').evaluateAll(as=>as.map(a=>a.href)),downloads.map(d=>d.url));
+    }
+  }
   console.log(browserType.name(),live?'live':'local','both languages, 11 viewport widths, samples, keyboard, downloads and no-JS fallback passed');
 } finally {
   await browser?.close();
