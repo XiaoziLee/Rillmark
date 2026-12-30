@@ -10,10 +10,10 @@ SUITES = (
     "products", "variables", "differentials", "greek-bases", "chains",
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
-    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "surd-products",
+    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "number-spacing", "surd-products",
 )
 COMMANDS = {
-    "frac", "tfrac", "sqrt", "partial", "mathrm", "alpha", "beta", "gamma", "delta",
+    "frac", "tfrac", "thinspace", "sqrt", "partial", "mathrm", "alpha", "beta", "gamma", "delta",
     "epsilon", "varepsilon", "zeta", "eta", "theta", "kappa", "lambda", "mu",
     "nu", "xi", "pi", "rho", "sigma", "tau", "phi", "varphi", "chi", "psi",
     "omega", "Gamma", "Delta", "Pi", "Sigma", "Phi", "Psi", "Omega",
@@ -32,7 +32,7 @@ def references():
         for tex, width, height, depth in rows:
             # These suites contain only these math commands and simple
             # arithmetic. Refuse file operations or extra TeX primitives.
-            rest = re.sub(r"\\([a-zA-Z]+|[{}|])", lambda m: "" if m[1] in COMMANDS or m[1] in "{}|" else m[0], tex)
+            rest = re.sub(r"\\([a-zA-Z]+|[{},|])", lambda m: "" if m[1] in COMMANDS or m[1] in "{},|" else m[0], tex)
             if not re.fullmatch(r"[a-zA-Z0-9 /!().,{}|\[\]_=+^-]+", rest):
                 raise ValueError(f"Unexpected expression in {suite}: {tex}")
             yield tex, (width, height, depth)

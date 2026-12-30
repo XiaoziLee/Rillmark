@@ -312,6 +312,11 @@ pub(super) enum Factor<'a> {
     Group(Fixed, Series<'a>, Option<Script>),
 }
 impl<'a> Factor<'a> {
+    fn digits(&self) -> bool {
+        matches!(self, Self::Number(_))
+            || matches!(self, Self::Term(t) if t.base.is_ascii_digit() && t.script.is_none())
+    }
+
     fn read(src: &'a str) -> Option<(Self, &'a str)> {
         if let Some((t, rest)) = Term::read(src) {
             return Some((Self::Term(t), rest));
@@ -385,6 +390,12 @@ impl<'a> Factor<'a> {
 mod function;
 use function::Function;
 
+// Explicit \, and \thinspace between runs of digits are 3mu in cmsy7,
+// not one sixth of a scaled text em. Keep both original mn tokens.
+const THIN: char = '\u{2009}';
+const THREE_MU: f32 = 1.36574;
+const SCRIPT_SPACE: &str = r#"<mspace width="0.19511em"/>"#;
+
 // One script-style list. There is no binary-operator glue in this style.
 // Only the fixed zero-space operators from the MathML writer qualify.
 pub(super) struct Series<'a>(Vec<(Option<char>, Factor<'a>)>);
@@ -412,6 +423,7 @@ impl<'a> Series<'a> {
                 width += match op {
                     '+' => 6.1389,
                     '−' => 6.25,
+                    &THIN => THREE_MU,
                     _ => return None,
                 };
                 h = h.max(4.33334);
@@ -434,7 +446,7 @@ impl<'a> Series<'a> {
         depth: u8,
         mut done: impl FnMut(&'a str) -> bool,
     ) -> Option<(Self, &'a str)> {
-        let mut terms = Vec::new();
+        let mut terms: Vec<(Option<char>, Factor<'a>)> = Vec::new();
         // A fourth mixed partial has four pairs of adjacent factors.
         // Reject longer lists in their entirety, never style a prefix.
         while terms.len() < 8 {
@@ -446,6 +458,10 @@ impl<'a> Series<'a> {
                     || !terms.is_empty() && matches!(op, '×' | '⋅' | '÷' | '∗' | '∘' | '/'))
             {
                 (Some(op), t[op.len_utf8()..].strip_prefix("</mo>")?)
+            } else if let Some(tail) = src.strip_prefix(r#"<mspace width="0.16666667em"/>"#)
+                && terms.last().is_some_and(|(_, f)| f.digits())
+            {
+                (Some(THIN), tail)
             } else if depth > 0
                 && !terms.is_empty()
                 && let Some(tail) = src.strip_prefix(r#"<mo rspace="0">,</mo>"#)
@@ -466,6 +482,9 @@ impl<'a> Series<'a> {
             } else {
                 Factor::product(rest, terms.is_empty() && sign.is_none(), depth)?
             };
+            if sign == Some(THIN) && !factor.digits() {
+                return None;
+            }
             terms.push((sign, factor));
             if done(tail) {
                 return Some((Self(terms), tail));
@@ -479,17 +498,23 @@ impl<'a> Series<'a> {
     // boxes. Give the enclosing pair one advance computed in TeX points
     // so the bar stays centered at small text sizes.
     fn advance(&self, pair: Fixed, script: Option<Script>, denom: bool) -> Option<f32> {
-        let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
-        let mut width = 2. * pair.width()
+        let width = 2. * pair.width()
             + match script {
                 None => 0.,
-                Some(Script::Index(c) | Script::Power(c)) => extra(Some(c)),
+                Some(Script::Index(c) | Script::Power(c)) => c.width() + 0.5,
                 Some(Script::Pair(lo, hi)) => lo.width.max(hi.width) + 0.5,
             };
+        Some(width + self.inner_advance(denom)?)
+    }
+
+    fn inner_advance(&self, denom: bool) -> Option<f32> {
+        let extra = |label: Option<Label>| label.map_or(0., |c| c.width() + 0.5);
+        let mut width = 0.;
         for (i, (sign, factor)) in self.0.iter().enumerate() {
             width += match sign {
                 None => 0.,
                 Some('+') => 6.1389,
+                Some(THIN) => THREE_MU,
                 Some('⋅' | ',') => 2.375,
                 Some('∗' | '∘' | '/') => 4.09723,
                 _ => 6.25,
@@ -532,7 +557,7 @@ impl<'a> Series<'a> {
         let close = if self
             .0
             .iter()
-            .any(|(_, factor)| matches!(factor, Factor::Group(..)))
+            .any(|(sign, factor)| *sign == Some(THIN) || matches!(factor, Factor::Group(..)))
             && let Some(width) = self.advance(pair, script, denom)
         {
             write!(
@@ -565,6 +590,7 @@ impl<'a> Series<'a> {
                 // cmsy7 dots are much narrower and shallower than the
                 // other binary operators. No inter-atom glue in 7pt type.
                 match s {
+                    &THIN => out.push_str(SCRIPT_SPACE),
                     // The 7pt slash spans both sides of the baseline and
                     // never stretches to the height of an adjacent group.
                     '/' => write_atom(
@@ -596,7 +622,7 @@ impl<'a> Series<'a> {
                     _ => Argument::write_sign(*s, out),
                 }
             } else if i != 0 && matches!(factor, Factor::Function(_)) {
-                out.push_str(r#"<mspace width="0.19511em"/>"#);
+                out.push_str(SCRIPT_SPACE);
             }
             // Italic kern pairs never cross an operator.
             factor.write(self.next_base(i), denom, out);
@@ -655,6 +681,13 @@ impl<'a> InlineArgument<'a> {
             Self::Symbol(s) => s.write(denom, out),
             Self::Function(f) => f.write(None, denom, out),
             Self::Series(series) => {
+                // Keep long grouped numbers centered even when the host
+                // rounds every digit group and every thin space down.
+                let spacing = series.0.iter().any(|(sign, _)| *sign == Some(THIN));
+                let width = spacing.then(|| series.inner_advance(denom)).flatten();
+                if let Some(w) = width {
+                    write!(out, r#"<mpadded width="{:.5}em">"#, w / 7.).unwrap();
+                }
                 out.push_str(if series.0.iter().any(|(sign, _)| sign.is_some()) {
                     r#"<mrow class="rm-frac-series">"#
                 } else {
@@ -662,6 +695,9 @@ impl<'a> InlineArgument<'a> {
                 });
                 series.write(denom, out);
                 out.push_str("</mrow>");
+                if width.is_some() {
+                    out.push_str("</mpadded>");
+                }
             }
         }
     }
@@ -670,6 +706,30 @@ impl<'a> InlineArgument<'a> {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn thin_digit_groups_preserve_precision_and_do_not_restyle_other_spaces() {
+        let html = &render(r"$\frac{-1\,234.560\,00}{\sqrt{10\thinspace 000}}$", true)[0].html;
+        assert_eq!(html.matches(super::SCRIPT_SPACE).count(), 3, "{html}");
+        for digits in ["1", "234.560", "00", "10", "000"] {
+            assert!(html.contains(&format!("<mn>{digits}</mn>")), "{html}");
+        }
+        assert!(html.contains("rm-script-root"));
+        for tex in [
+            r"$\frac{1\,x}{2}$",
+            r"$\frac{a\,2}{b}$",
+            r"$\frac{1\,\,000}{2}$",
+            r"$\frac{1\;000}{2}$",
+            r"$\frac{1\,2^2}{3}$",
+            r"$\frac{4\,000}{a\,c}$",
+        ] {
+            let raw = &render(tex, true)[0].html;
+            assert!(
+                raw.contains("<mspace") && !raw.contains(super::SCRIPT_SPACE),
+                "{tex} {raw}"
+            );
+        }
+    }
 
     #[test]
     fn decimal_and_integer_runs_keep_the_original_digits_and_one_number_box() {
