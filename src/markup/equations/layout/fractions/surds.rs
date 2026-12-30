@@ -163,6 +163,33 @@ mod tests {
     }
 
     #[test]
+    fn a_group_inside_a_radical_keeps_the_closing_script() {
+        let fixed =
+            r#"<mo stretchy="false">(</mo><mi>x</mi><mo lspace="0" rspace="0">+</mo><mi>y</mi>"#;
+        let close = r#"<mo stretchy="false">)</mo>"#;
+        let src = format!(
+            "<msqrt><mrow>{fixed}<msubsup>{close}<mi>i</mi><mn>2</mn></msubsup></mrow></msqrt>"
+        );
+        let root = Root::read(&src).unwrap().0;
+        let (w, h, d) = root.sign;
+        assert!(root.tall);
+        assert!(
+            (w - 33.46661).abs() < 0.001
+                && (h - 7.48853).abs() < 0.001
+                && (d - 2.91144).abs() < 0.001,
+            "{w} {h} {d}"
+        );
+        let html = &render(r"$\frac{\sqrt{(x-a)^2+(y-b)^2}}{\sqrt{p(1-p)}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches("rm-frac-parens").count(), 3);
+        assert_eq!(html.matches("rm-frac-power").count(), 2);
+        for bad in [r"\sqrt{(x]}", r"\sqrt{((((x))))}", r"\sqrt{(a=b)}"] {
+            let src = format!(r"$\frac{{1}}{{{bad}}}$");
+            assert!(!render(&src, true)[0].html.contains("rm-script-root"));
+        }
+    }
+
+    #[test]
     fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
         // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
         let space = r#"<mspace width="0.16666667em"/>"#;

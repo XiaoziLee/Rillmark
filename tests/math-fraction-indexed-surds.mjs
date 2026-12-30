@@ -8,6 +8,12 @@ import {radicalInk} from './helpers/radical-ink.mjs';
 // Each index appears on both sides of the rule. The radical always
 // forces cramped style, even when it is in the numerator.
 const rows=[
+  ["\\frac{\\sqrt{(x+y)_i^2}}{n}",35.86661,13.49994,3.44841],
+  ["\\frac{1}{\\sqrt{(x+y)_i^2}}",35.86661,8.44843,8.49994],
+  ["\\frac{\\sqrt{[x-y]_j^2}}{n}",34.25548,13.49994,3.44841],
+  ["\\frac{1}{\\sqrt{[x-y]_j^2}}",34.25548,8.44843,8.49994],
+  ["\\frac{\\sqrt{\\lVert u\\rVert_2^2}}{n}",27.5587,13.49994,3.44841],
+  ["\\frac{1}{\\sqrt{\\lVert u\\rVert_2^2}}",27.5587,8.44843,8.49994],
   ["\\frac{\\sqrt{x_i}}{n}",16.67204,10.43994,3.44841],
   ["\\frac{1}{\\sqrt{x_i}}",16.67204,8.44843,5.55898],
   ["\\frac{\\sqrt{y_j}}{n}",16.76091,10.43994,3.44841],

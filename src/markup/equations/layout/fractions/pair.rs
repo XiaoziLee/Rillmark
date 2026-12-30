@@ -72,22 +72,32 @@ pub(super) fn write(
 
 // Both scripts start at the end of a fixed sign. The sign may be
 // taller or deeper than the scripts, especially below the fraction bar.
-pub(super) fn fixed(
+pub(super) fn fixed_metrics(
     (advance, h, d): (f32, f32, f32),
+    low: Glyph,
+    high: Glyph,
+    denom: bool,
+) -> Metrics {
+    let (rise, drop) = shifts(low, high, denom);
+    Metrics {
+        width: advance + low.width.max(high.width) + 0.5,
+        height: h.max(rise + high.height),
+        depth: d.max(drop + low.depth),
+        rise,
+        drop,
+    }
+}
+
+pub(super) fn fixed(
+    metrics: (f32, f32, f32),
     glyph: impl Display,
     low: Glyph,
     high: Glyph,
     denom: bool,
     out: &mut String,
 ) {
-    let (rise, drop) = shifts(low, high, denom);
-    let m = Metrics {
-        width: advance + low.width.max(high.width) + 0.5,
-        height: h.max(rise + high.height),
-        depth: d.max(drop + low.depth),
-        rise,
-        drop,
-    };
+    let advance = metrics.0;
+    let m = fixed_metrics(metrics, low, high, denom);
     paint(m, (advance, advance), (low, high), denom, out, |o| {
         write!(o, "{glyph}").unwrap()
     });

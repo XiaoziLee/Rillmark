@@ -220,6 +220,25 @@ impl Fixed {
         }
     }
 
+    fn metrics(self) -> (f32, f32, f32) {
+        (self.width(), 5.25, 1.75)
+    }
+
+    // Only the closing glyph takes scripts. Fixed fences do not grow
+    // to the height of an enclosed index or exponent.
+    fn closing(self, script: Option<Script>, cramped: bool) -> (f32, f32, f32) {
+        let (w, h, d) = self.metrics();
+        match script {
+            None => (w, h, d),
+            Some(Script::Power(c)) => (w + c.width() + 0.5, h.max(power_extent(c, cramped)), d),
+            Some(Script::Index(c)) => (w + c.width() + 0.5, h, d.max(c.lowering().0 + c.depth())),
+            Some(Script::Pair(low, high)) => {
+                let m = super::pair::fixed_metrics(self.metrics(), low, high, cramped);
+                (m.width, m.height, m.depth)
+            }
+        }
+    }
+
     fn write_sign(
         metrics: (f32, f32, f32),
         glyph: impl Display,
@@ -243,7 +262,7 @@ impl Fixed {
     }
 
     fn paint(self, c: char, right: bool, script: Option<Script>, denom: bool, out: &mut String) {
-        let metrics = (self.width(), 5.25, 1.75);
+        let metrics = self.metrics();
         // Centre the Latin Modern Math outlines inside the wider cmsy7
         // boxes. Read the original advances from the font's hmtx table.
         let advance = match c {
@@ -454,6 +473,11 @@ impl<'a> Series<'a> {
                 Factor::Term(t) => t.measure(self.next_base(i), true),
                 Factor::Number(n) => (n.width, 4.51111, 0.),
                 Factor::Symbol(s) => s.measure(true),
+                Factor::Group(pair, row, script) => {
+                    let (inner, h, d) = row.root_metrics()?;
+                    let (w, up, down) = pair.closing(*script, true);
+                    (pair.width() + inner + w, h.max(up), d.max(down))
+                }
                 _ => return None,
             };
             width += w;
@@ -520,12 +544,7 @@ impl<'a> Series<'a> {
     // boxes. Give the enclosing pair one advance computed in TeX points
     // so the bar stays centered at small text sizes.
     fn advance(&self, pair: Fixed, script: Option<Script>, denom: bool) -> Option<f32> {
-        let width = 2. * pair.width()
-            + match script {
-                None => 0.,
-                Some(Script::Index(c) | Script::Power(c)) => c.width() + 0.5,
-                Some(Script::Pair(lo, hi)) => lo.width.max(hi.width) + 0.5,
-            };
+        let width = pair.width() + pair.closing(script, denom).0;
         Some(width + self.inner_advance(denom)?)
     }
 
