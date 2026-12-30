@@ -7,7 +7,7 @@ const macBlocks=(()=>{
   // surface needs caret stops for extra Returns, never the exported HTML.
   // Stream runs own the separators following their last block. A run edge
   // in the middle of the file is not a document edge.
-  function paragraphs(parsed,start=0,end=state.text.length,first=true,last=true,run=null){
+  function paragraphs(parsed,selection=null,start=0,end=state.text.length,first=true,last=true,run=null){
     if(!enabled||state.raw||state.readOnly||end-start<2)return parsed;
     const result=[];
     let left=start,leading=first&&start===0;
@@ -41,7 +41,7 @@ const macBlocks=(()=>{
           if(row?.continuation)block.end=stop;
         }
       }
-      if(block.kind==='list')result.push(...macLists.sections(block,run));
+      if(block.kind==='list')result.push(...macLists.sections(block,run,selection));
       else if(block.kind==='quote')result.push(...macQuotes.sections(block,run));
       else result.push(block);
       left=block.end;leading=false;
@@ -401,6 +401,17 @@ const macBlocks=(()=>{
       writingNotes.returns(container,plan.note);
       return;
     }
+    // Give an otherwise invisible selected break a highlight without a
+    // text node. Its prefix stays out of both the display and native IME.
+    const f=active.field;
+    const nextBody=f.selectionEnd>f.selectionStart&&plan.rows.find(row=>row.body===f.selectionEnd);
+    function appendLabel(element,row){
+      append(element,row.body,row.end);
+      if(nextBody&&row.end===f.selectionStart&&nextBody.start>=row.end){
+        const marker=document.createElement('span');
+        marker.className='mac-text-selection mac-list-break';element.append(marker);
+      }
+    }
     function appendItem(row,levels){
       while(levels.length>row.level+(row.restart?0:1))levels.pop();
       if(levels.length===row.level){
@@ -411,14 +422,14 @@ const macBlocks=(()=>{
       if(row.continuation){
         const text=document.createElement('div');
         text.className=row.loose?'mac-list-follow':'mac-list-soft';levels.at(-1).lastElementChild.append(text);
-        append(text,row.body,row.end);
+        appendLabel(text,row);
         return;
       }
       const item=document.createElement('li');
       if(row.loose)item.className='mac-list-loose';
       levels.at(-1).append(item);
       if(row.task!=null)item.append(taskBox(row));
-      append(item,row.body,row.end);
+      appendLabel(item,row);
     }
     const levels=[container];
     let listLevels;
@@ -648,7 +659,7 @@ const macBlocks=(()=>{
       if(key==='arrowright'||key==='end'||key==='arrowleft'||key==='home'){
         const info=current(event,true);
         if(event.shiftKey&&!event.altKey&&!mod&&(key==='arrowleft'||key==='arrowright')&&
-           macQuotes.extend(event,info,key==='arrowleft'))return true;
+           macRanges.extend(event,info,key==='arrowleft'))return true;
         if(info?.plan.suffix&&info.at>=info.row.body&&info.f.selectionEnd<=info.row.end){
           const {f,row,at}=info;
           const left=key==='arrowleft'||key==='home';

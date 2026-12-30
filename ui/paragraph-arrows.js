@@ -72,7 +72,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     const field=active.field,at=field.selectionStart;
     const mac=desktop&&window.__rillMac===true&&!sourceFragment(active.block);
     function extend(pos,x,screenX){
-      macQuotes.select(event,fixed,pos);
+      macRanges.select(event,fixed,pos);
       if(active?.field)goal={field:active.field,at:pos-active.start,x,screenX};
       return true;
     }

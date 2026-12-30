@@ -82,7 +82,7 @@ const macLists=(()=>{
     }
     if(!depth&&from===body.length)return items;
   }
-  function sections(block,run){
+  function sections(block,run,selection){
     const context=run?.list&&run.start===block.start&&run.list.length===block.end-block.start?run.list:null;
     if(!context&&block.end-block.start<128*3)return [block];
     const text=state.text.slice(block.start,block.end);
@@ -93,11 +93,23 @@ const macLists=(()=>{
     const tag=head.length===1?'ul':'ol';
     const items=rendered(block.html,tag);
     if(items?.length!==rows.length)return [block];
+    // Keep both endpoints in one real list field. If a cut would fall
+    // inside the selection, end the preceding section just before the
+    // first selected item. Unselected sibling rows retain their own HTML.
+    let first=-1,last=-1;
+    if(selection&&selection.pos<selection.end&&block.start<=selection.pos&&selection.end<=block.end){
+      first=rows.findLastIndex(m=>m.index<=selection.pos-block.start);
+      last=rows.findLastIndex(m=>m.index<=selection.end-block.start);
+    }
     const result=[];
     for(let begin=0;begin<rows.length;){
       const from=rows[begin].index;
       let limit=begin+1;
       while(limit<rows.length&&limit-begin<64&&(rows[limit+1]?.index??text.length)-from<=4096)limit++;
+      if(begin<=first&&first<limit&&limit<=last){
+        if(begin<first)limit=first;
+        else if((rows[last+1]?.index??text.length)-from<=8192)limit=last+1;
+      }
       const next=rows[limit]?.index??text.length;
       let stop=next;
       while(stop>from&&text[stop-1]==='\n')stop--;

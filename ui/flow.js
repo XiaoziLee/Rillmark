@@ -214,7 +214,7 @@ const flow=(()=>{
     else if(a.y!==y)scrollPane.scrollTop=top+a.y-y;
     schedule();
   }
-  function parse(r,editing,resolved=null){
+  function parse(r,editing,resolved=null,selection=null){
     const text=state.text.slice(r.start,r.end);
     if(state.raw){
       // A fragment may start after a fence opener. Keep its provenance
@@ -248,7 +248,7 @@ const flow=(()=>{
     const parsed=typeof renderMathRun==='function'?renderMathRun(r,resolved??runs,store,meta):
       call({op:'render',text,inline:state.inline,tags:equationTags});
     for(const b of parsed){b.start+=r.start;b.end+=r.start}
-    return macBlocks.paragraphs(parsed,r.start,r.end,head()===0,tail()===store.total-1,r);
+    return macBlocks.paragraphs(parsed,selection,r.start,r.end,head()===0,tail()===store.total-1,r);
   }
   function inspectBlock(pos){
     if(pos==null)return;
@@ -274,7 +274,7 @@ const flow=(()=>{
     if(r.partial&&r.kind==='paragraph'&&r.end<r.blockEnd&&state.text[r.end-1]!=='\n')
       node.classList.add('continued-line');
     node.style.top=r.y+'px';
-    const items=r.items??=parse(r,!!selection);
+    const items=r.items??=parse(r,!!selection,null,selection);
     let focus=null;
     if(selection){
       const {pos,end}=selection;
@@ -544,7 +544,14 @@ const flow=(()=>{
     if(pos!=null&&end>pos){
       const first=groups.findIndex(r=>r.end>pos);
       const last=groups.findIndex(r=>r.end>=end);
-      if(first>=0&&last>first)groups.splice(first,last-first+1,{...groups[first],end:groups[last].end,kind:'markdown',partial:false});
+      if(first>=0&&last>first){
+        const a=groups[first],b=groups[last];
+        // Do not restart an ordered list when a selection joins render
+        // requests for the same logical block. Keep its ordinal context.
+        const list=!state.raw&&desktop&&window.__rillMac===true&&a.partial&&b.partial&&
+          a.kind==='list'&&b.kind==='list'&&a.blockStart===b.blockStart&&a.blockEnd===b.blockEnd;
+        groups.splice(first,last-first+1,{...a,end:b.end,kind:list?'list':'markdown',partial:!!list});
+      }
     }
     const {columns,lineHeight}=dimensions();
     const planned=!state.raw&&desktop&&window.__rillMac===true?macLists.prepare(groups,body,meta,last):groups;

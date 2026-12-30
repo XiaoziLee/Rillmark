@@ -41,8 +41,8 @@
   body.mac-writing #paper .markdown-alert-title + div.mac-quote-line{margin-top:.5em}
   body.mac-writing #paper .mac-quote-heading{min-height:1lh}
   body.mac-writing #paper .mac-quote-gap{min-height:.5em}
-  body.mac-writing #paper .mac-quote-break{position:relative}
-  body.mac-writing #paper .mac-quote-break::after{content:"";position:absolute;left:0;top:0;width:.36em;height:1.15em;background:inherit}
+  body.mac-writing #paper :is(.mac-quote-break,.mac-list-break){position:relative}
+  body.mac-writing #paper :is(.mac-quote-break,.mac-list-break)::after{content:"";position:absolute;left:0;top:0;width:.36em;height:1.15em;background:inherit}
   /* In the reader the paragraph owns this margin. ATX headings can
      follow it immediately and two adjacent headings have no gap. */
   body.mac-writing #paper .mac-quote-heading + div.mac-quote-line{margin-top:.5em}

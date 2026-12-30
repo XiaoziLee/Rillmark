@@ -541,7 +541,7 @@ function draw(pos=null,end=pos,opt={}){
     state.dense=true;
     return flow.draw(pos,end,opt);
   }
-  blocks=macBlocks.paragraphs(parsed);
+  blocks=macBlocks.paragraphs(parsed,opt.keepRange?{pos,end}:null);
   paragraphView={text:state.text,blocks};
   let target=null;
   if(!state.readOnly&&(pos!==null||!blocks.length)){

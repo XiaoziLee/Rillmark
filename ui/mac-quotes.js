@@ -132,44 +132,6 @@ const macQuotes=(()=>{
     if(!macBlocks.describe(state.text.slice(block.start,block.end),block))return;
     items.splice(a,b-a+1,block);
   }
-  function select(event,anchor,focus){
-    event.preventDefault();
-    const left=Math.min(anchor,focus),right=Math.max(anchor,focus);
-    const direction=focus<anchor?'backward':'forward';
-    if(left<active.start||right>active.end)draw(left,right,{keepRange:true,direction,still:true});
-    const f=active?.field;
-    if(!f||left<active.start||right>active.end)return true;
-    f.setSelectionRange(left-active.start,right-active.start,direction);
-    markCaret();styleField();
-    const highlights=active.node.querySelectorAll('.mac-text-selection');
-    const target=direction==='backward'?highlights[0]:highlights[highlights.length-1];
-    if(target)target.scrollIntoView({block:'nearest'});
-    else if(left===right)showCaret();
-    return true;
-  }
-  function extend(event,info,left){
-    if(info?.plan.tag!=='blockquote'||active.inlineEquation)return false;
-    const {f,plan}=info,back=f.selectionDirection==='backward';
-    const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
-    const at=back?f.selectionStart:f.selectionEnd;
-    const rows=macBlocks.visible(plan),i=rows.findIndex(r=>(left?r.body:r.end)===at);
-    const plain=r=>r?.depth===1&&!r.heading&&!r.list;
-    if(!plain(rows[i]))return false;
-    const step=left?-1:1;
-    let next=rows[i+step],base=active.start;
-    if(!next){
-      if(!(left?active.block.quotePart?.before:active.block.quotePart?.after))return false;
-      const b=state.large||state.dense?flow.adjacent(active.block,left):blocks[blocks.indexOf(active.block)+step];
-      if(!b?.quotePart)return false;
-      const other=macBlocks.describe(state.text.slice(b.start,b.end),b);
-      if(!other)return false;
-      base=b.start;next=macBlocks.visible(other).at(left?-1:0);
-    }
-    if(!plain(next))return false;
-    const pos=base+(left?next.end:next.body),here=active.start+at;
-    if(!/^\n(?:> ?\n)?> $/.test(state.text.slice(Math.min(pos,here),Math.max(pos,here))))return false;
-    return select(event,anchor,pos);
-  }
   // Reuse the ordinary vertical arrow's measured column, including soft
   // wraps. Temporarily project the moving endpoint as a caret. No native
   // input or history record is created during this synchronous measurement.
@@ -193,5 +155,5 @@ const macQuotes=(()=>{
       }
     }
   }
-  return {sections,decorate,join,openGap,combine,extend,vertical,select};
+  return {sections,decorate,join,openGap,combine,vertical};
 })();
