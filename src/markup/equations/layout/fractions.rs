@@ -75,7 +75,7 @@ fn deep(c: u8) -> (f32, f32) {
 enum Script<'a> {
     Power(Label<'a>),
     Index(Label<'a>),
-    Pair(Glyph, Glyph),
+    Pair(Label<'a>, Label<'a>),
 }
 
 fn lower_advance(base: u8) -> f32 {
@@ -106,8 +106,8 @@ impl<'a> Script<'a> {
     ) -> Option<(T, Option<Self>, &'a str)> {
         if let Some(start) = src.strip_prefix("<msubsup>") {
             let (base, rest) = base(start)?;
-            let (lower, rest) = Glyph::read(rest)?;
-            let (upper, rest) = Glyph::read(rest)?;
+            let (lower, rest) = Label::read(rest)?;
+            let (upper, rest) = Label::read(rest)?;
             return Some((
                 base,
                 Some(Self::Pair(lower, upper)),
@@ -495,8 +495,8 @@ mod tests {
         for src in [
             r"$\frac{x_{ijk}}{y_j}$",
             r"$\frac{x_{\aleph}}{1}$",
-            r"$\frac{x_{ij}^2}{y_j}$",
-            r"$\frac{x_i^{n+1}}{y_j}$",
+            r"$\frac{x_{ijk}^2}{y_j}$",
+            r"$\frac{x_i^{n+1+k}}{y_j}$",
             r"$$\frac{x_i}{x_j}$$",
             r"$\dfrac{x_i}{y_j}$",
             r"$\frac{x_i}{\sqrt[3]{2}}$",

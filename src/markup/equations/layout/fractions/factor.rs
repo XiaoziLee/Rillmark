@@ -833,12 +833,12 @@ mod tests {
             "<msub><mi>σ</mi><mi>i</mi></msup>",
             "<msub><mi>σ</mi><mo>+</mo></msub>",
             "<msubsup><mi>τ</mi><mi>j</mi></msubsup>",
-            "<msubsup><mi>σ</mi><mi>i</mi><mn>12</mn></msubsup>",
+            "<msubsup><mi>σ</mi><mi>i</mi><mn>1.2</mn></msubsup>",
             "<msub><mi>Δ</mi><mn>2</mn></msub>",
         ] {
             assert!(super::Symbol::read(invalid).is_none(), "{invalid}");
         }
-        let html = &render(r"$\frac{\sqrt{\sigma_i^{n+1}}}{\tau_i}$", true)[0].html;
+        let html = &render(r"$\frac{\sqrt{\sigma_i^{n+1+m}}}{\tau_i}$", true)[0].html;
         assert!(
             html.contains("<msubsup>") && html.contains('σ') && html.contains('τ'),
             "{html}"
@@ -988,7 +988,7 @@ mod tests {
             r"$\frac{\left|x\right|_2}{2}$",
             r"$\frac{\lvert x\rVert_2^2}{2}$",
             r"$\frac{|x|_{abcd}}{2}$",
-            r"$\frac{|x|_{ij}^2}{2}$",
+            r"$\frac{|x|_{ijk}^2}{2}$",
         ] {
             let h = &render(src, true)[0].html;
             assert!(

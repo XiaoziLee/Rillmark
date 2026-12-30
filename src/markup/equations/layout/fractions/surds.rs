@@ -1,13 +1,20 @@
 //! TeX first tries cmsy7 in a text fraction. A descending letter under
-//! a power can require the full cmsy10 sign. In both cases the enclosed
-//! expression keeps its original cramped script size.
+//! a power can require cmsy10, and a pair of compound scripts may need
+//! cmex7. The enclosed expression keeps its cramped script size.
 use super::factor::Series;
 use std::fmt::Write;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Radical {
+    Script,
+    Text,
+    Extended,
+}
 
 pub(super) struct Root<'a> {
     arg: Series<'a>,
     sign: (f32, f32, f32),
-    tall: bool,
+    variant: Radical,
 }
 
 impl<'a> Root<'a> {
@@ -19,11 +26,15 @@ impl<'a> Root<'a> {
         // chooses the next sign. The bar then inherits that sign's
         // thickness and half the unused depth goes above the argument.
         let gap = 1.25 * 0.33998;
-        let tall = h + d + gap + 0.33998 > 7.;
-        let (size, width, rule) = if tall {
-            (10., 8.33336, 0.39998)
+        let needed = h + d + gap + 0.33998;
+        let (variant, size, width, rule) = if needed <= 7. {
+            (Radical::Script, 7., 6.56947, 0.33998)
+        } else if needed <= 10. {
+            (Radical::Text, 10., 8.33336, 0.39998)
         } else {
-            (7., 6.56947, 0.33998)
+            // TeX Live 2026, \showbox0 for \scriptstyle\sqrt{x_{i-1}^{n+1}}:
+            // OMX/cmex/m/n/7 q, (0.33998+12.26013) x 7.86115.
+            (Radical::Extended, 12.60011, 7.86115, 0.33998)
         };
         let extra = (size - h - d - rule - gap) / 2.;
         if extra < 0. {
@@ -31,7 +42,7 @@ impl<'a> Root<'a> {
         }
         let above = h + 2. * rule + gap + extra;
         let sign = (width + advance, above, size + rule - above);
-        Some((Self { arg, sign, tall }, rest))
+        Some((Self { arg, sign, variant }, rest))
     }
 
     pub(super) fn advance(&self) -> f32 {
@@ -41,7 +52,17 @@ impl<'a> Root<'a> {
     pub(super) fn write(&self, out: &mut String) {
         let (w, h, d) = self.sign;
         let (w, h, d) = (w / 7., h / 7., d / 7.);
-        if self.tall {
+        if self.variant == Radical::Extended {
+            // Select the stretched 7pt radical without rescaling the
+            // scripts. Account for LM Math's .129em headroom only once.
+            let inner = h - 0.129;
+            let depth = d - 0.11;
+            write!(out,r#"<mpadded class="rm-script-root" width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em"><msqrt><mpadded height="{inner:.5}em" depth="{depth:.5}em">"#).unwrap();
+            self.arg.write(true, out);
+            out.push_str("</mpadded></msqrt></mpadded>");
+            return;
+        }
+        if self.variant == Radical::Text {
             // The outer box is in 7pt units. Inside the enlarged sign the
             // shift back to the text baseline is measured in 10pt units.
             let shift = h - 0.869 / 0.7;
@@ -88,6 +109,23 @@ mod tests {
     }
 
     #[test]
+    fn compound_scripts_use_the_extended_script_radical() {
+        let sign = r#"<mo lspace="0" rspace="0">−</mo>"#;
+        let s = format!(
+            "<msqrt><msubsup><mi>σ</mi><mrow><mi>n</mi>{sign}<mn>1</mn></mrow><mrow>{sign}<mn>1</mn></mrow></msubsup></msqrt>"
+        );
+        let (root, end) = Root::read(&s).unwrap();
+        assert!(end.is_empty() && root.variant == Radical::Extended);
+        let (w, h, d) = root.sign;
+        assert!(
+            (w - 26.21864).abs() < 0.001
+                && (h - 8.75366).abs() < 0.001
+                && (d - 4.18643).abs() < 0.001,
+            "{w} {h} {d}"
+        );
+    }
+
+    #[test]
     fn operators_set_the_clearance_of_a_cramped_radicand() {
         // pdfTeX, \scriptstyle\sqrt{x <op> z}. The slash alone needs
         // cmsy10, while the point operators are shallower than a plus.
@@ -106,7 +144,7 @@ mod tests {
             );
             let root = Root::read(&src).unwrap().0;
             let (aw, ah, ad) = root.sign;
-            assert_eq!(root.tall, op == '/');
+            assert_eq!(root.variant == Radical::Text, op == '/');
             assert!(
                 (aw - w).abs() < 0.001 && (ah - h).abs() < 0.001 && (ad - d).abs() < 0.001,
                 "{op} {aw} {ah} {ad}"
@@ -150,7 +188,7 @@ mod tests {
             let input = format!("<msqrt>{src}</msqrt>");
             let (root, _) = Root::read(&input).unwrap();
             let (aw, ah, ad) = root.sign;
-            assert_eq!(root.tall, tall);
+            assert_eq!(root.variant == Radical::Text, tall);
             assert!(
                 (aw - w).abs() < 0.001 && (ah - h).abs() < 0.001 && (ad - d).abs() < 0.001,
                 "{src} {aw} {ah} {ad}"
@@ -172,7 +210,7 @@ mod tests {
         );
         let root = Root::read(&src).unwrap().0;
         let (w, h, d) = root.sign;
-        assert!(root.tall);
+        assert!(root.variant == Radical::Text);
         assert!(
             (w - 33.46661).abs() < 0.001
                 && (h - 7.48853).abs() < 0.001
@@ -196,7 +234,7 @@ mod tests {
             let src = format!("<msqrt><mrow><mi>n</mi>{suffix}</mrow></msqrt>");
             let root = Root::read(&src).unwrap().0;
             let (w, h, d) = root.sign;
-            assert!(!root.tall);
+            assert!(root.variant == Radical::Script);
             assert!(
                 (width - w).abs() < 0.001
                     && (h - 6.653).abs() < 0.001
@@ -245,7 +283,7 @@ mod tests {
             let src = format!("<msqrt>{atom}</msqrt>tail");
             let (root, rest) = Root::read(&src).unwrap();
             assert_eq!(rest, "tail");
-            assert_eq!(root.tall, tall);
+            assert_eq!(root.variant == Radical::Text, tall);
             let (w, h, d) = root.sign;
             assert!(
                 (w - width).abs() < 0.001
@@ -322,7 +360,10 @@ mod tests {
         let src = r#"<msqrt><mrow><msup><mi>x</mi><mn>2</mn></msup><mo lspace="0" rspace="0">+</mo><msup><mi>y</mi><mn>2</mn></msup></mrow></msqrt>"#;
         let root = Root::read(src).unwrap().0;
         let (w, h, d) = root.sign;
-        assert!(root.tall && (w - 31.11942).abs() < 0.001, "{w}");
+        assert!(
+            root.variant == Radical::Text && (w - 31.11942).abs() < 0.001,
+            "{w}"
+        );
         assert!(
             (h - 7.743).abs() < 0.001 && (d - 2.65697).abs() < 0.001,
             "{h} {d}"
@@ -366,7 +407,7 @@ mod tests {
             let src = format!("<msqrt>{arg}</msqrt>");
             let root = Root::read(&src).unwrap().0;
             let (w, h, d) = root.sign;
-            assert_eq!(root.tall, above + below > 8.);
+            assert_eq!(root.variant == Radical::Text, above + below > 8.);
             assert!(
                 (w - width).abs() < 0.001 && (h - above).abs() < 0.001 && (d - below).abs() < 0.001,
                 "{arg} {w} {h} {d}"
@@ -406,7 +447,7 @@ mod tests {
         // a different advance for plus and minus in the radicand.
         assert_eq!(html.matches(r#"height="0.91670em""#).count(), 2, "{html}");
         for src in [
-            r"$\frac{1}{\sqrt{x^2+y_{ij}^2}}$",
+            r"$\frac{1}{\sqrt{x^2+y_{ijk}^2}}$",
             r"$\frac{1}{\sqrt{x_{i_j}}}$",
             r"$\frac{1}{\sqrt{x^{n^2}}}$",
             r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",

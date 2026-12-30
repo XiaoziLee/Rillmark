@@ -525,8 +525,8 @@ mod tests {
         let html = &render(r"$\left(\frac{x_i^2}{y_j^2}\right)^2$", true)[0].html;
         assert!(html.contains(r#"depth="0.69867em""#), "{html}");
         for src in [
-            r"$\left(\frac{x_i^{n+1}}{y_j^2}\right)$",
-            r"$\left(\frac{1}{x_{i+1}^2}\right)$",
+            r"$\left(\frac{x_i^{n^2}}{y_j^2}\right)$",
+            r"$\left(\frac{1}{x_{i+1+j}^2}\right)$",
             r"$$\left(\frac{x_i^2}{y_j^2}\right)$$",
         ] {
             let html = &render(src, true)[0].html;

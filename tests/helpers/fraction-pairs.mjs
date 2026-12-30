@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // A 7pt base and 5pt labels have the same spacing inside a fenced and
 // an unfenced fraction. Probe the real baseline of each script.
-export async function checkFractionPairs(q,expected){
+export async function checkFractionPairs(q,expected,shifts=null){
   const scripts=await q('#paper .rm-frac-pair > msubsup').evaluateAll(async terms=>{
     const rect=n=>n.getBoundingClientRect();
     const mark=n=>n.appendChild(document.createElementNS(n.namespaceURI,'mspace'));
@@ -33,7 +33,8 @@ export async function checkFractionPairs(q,expected){
       // shift. Changing the exponent to j can raise the whole pair.
       const [base,index,power]=Array.from(term);
       let d=1.99998,r=denom?1.99998:3.01779;
-      if(power==='j'&&index!=='n'){d=2.28116;r=3.38332}
+      if(shifts)[d,r]=shifts(term,denom);
+      else if(power==='j'&&index!=='n'){d=2.28116;r=3.38332}
       else if(denom&&power==='j'){d=1.10160;r=3.38332}
       else if(denom&&'ij'.includes(index)){d=2.28116;r=2.41111}
       else if(denom&&index==='k'){d=2.42104;r=2.41111}
