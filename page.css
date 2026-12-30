@@ -1,0 +1,228 @@
+:root {
+  color-scheme: light;
+  --ink: #1b1a18;
+  --muted: #645f58;
+  --border: #24201022;
+  --paper: #fbf8f2;
+  --book: "Baskerville", "Baskerville Old Face", "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --type: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.55 var(--type);
+  -webkit-font-smoothing: antialiased;
+  scroll-padding-top: 36px;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body,h1,h2,h3,p,blockquote,pre,ol { margin: 0 }
+body { position: relative; isolation: isolate }
+a,button { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent }
+button,summary { cursor: pointer }
+button { font: inherit; border: 0; padding: 0; background: none }
+a:focus-visible,button:focus-visible,summary:focus-visible { outline: 3px solid #99613c; outline-offset: 4px }
+a,button { transition: background-color .17s, box-shadow .17s, transform .17s, color .17s }
+svg { flex-shrink: 0 }
+::selection { background: #ecd5b9 }
+.mast { display: flex; margin: auto; width: min(88%, 1190px); align-items: center; justify-content: space-between; min-height: 88px }
+.brand,nav,nav a,.external { display: inline-flex; align-items: center }
+.brand { font: 600 26px/1 var(--book); letter-spacing: -.045em; gap: 7px; margin-left: -5px }
+.brand img,.summary img { filter: drop-shadow(0 1px 1px #25150712) }
+nav { gap: 32px; font-size: 14px; font-weight: 500 }
+nav a { gap: 5px; min-height: 40px }
+nav a:hover,.meta a:hover,.external:hover,.files a:hover { color: #99512c }
+.up { width: .92em; height: .92em; stroke-width: 2 }
+.language { position: relative; gap: 7px; margin-left: 1px; padding-left: 26px }
+.language::before { content: ""; position: absolute; left: 0; height: 17px; border-left: 1px solid var(--border) }
+.globe { width: 17px; height: 17px }
+.scene { pointer-events: none; position: absolute; inset: 0 0 auto; overflow: hidden; z-index: -1; padding-top: clamp(126px, 13vw, 208px) }
+.scene img {
+  width: 100%; height: auto; display: block;
+  mask-image: linear-gradient(transparent, #000 18%, #000 86%, transparent 100%);
+}
+.intro { text-align: center; padding: clamp(30px, 3.8vw, 65px) 15px 0 }
+.intro h1 { font: 400 clamp(90px, 9.1vw, 150px)/.95 var(--book); letter-spacing: -.048em; padding-right: .06em }
+.subtitle { margin-top: 17px; font-size: clamp(20px, 1.55vw, 25px); line-height: 1.4; letter-spacing: -.02em; font-weight: 400; color: #45423e }
+.downloads { display: flex; justify-content: center; gap: 14px; margin-top: 34px }
+.download {
+  display: flex; align-items: center; justify-content: center; gap: 15px; min-width: 196px;
+  padding: 12px 20px 13px; text-align: left; font-size: 19px; font-weight: 600; letter-spacing: -.025em;
+  line-height: 1.18; border-radius: 14px; border: 1px solid #241e182e;
+  box-shadow: 0 3px 5px #291e1210, 0 1px 1px #291e120d;
+}
+.download small { display: block; font-size: 12px; font-weight: 500; letter-spacing: .004em; margin-bottom: 2px }
+.download .icon { width: 25px; height: 25px; stroke-width: 1.8 }
+.apple { color: #fff; background: #1b1b1a; border-color: #161614; box-shadow: 0 1px 0 #ffffff30 inset,0 3px 6px #231c1426 }
+.apple small { color: #e1ded9 }
+.intel { background: #fffefbf2 }
+.intel small { color: #56534f }
+.download:hover { transform: translateY(-2px); box-shadow: 0 6px 16px #36281822 }
+.apple:hover { background: #302e2a }
+.intel:hover { background: #fff }
+.download:active { transform: translateY(0) }
+.meta { display: flex; justify-content: center; align-items: center; font-size: 13px; color: #57534e; gap: 12px; margin-top: 18px }
+.meta span { display: inline-flex; gap: inherit; align-items: center }
+.meta b { font-weight: inherit; margin-left: -9px }
+.meta span::before,.meta span::after { content: ""; background: #867e72; width: 3px; height: 3px; border-radius: 50% }
+.chip-help,.instructions p a { text-decoration: underline; text-decoration-color: #817769aa; text-underline-offset: 3px }
+#examples { width: min(800px, 72%); margin: clamp(48px, 4vw, 76px) auto 0; scroll-margin-top: 16px }
+.window {
+  background: #fff; border-radius: 17px; overflow: hidden;
+  box-shadow: 0 32px 68px -23px #2a211440, 0 5px 19px -6px #1e1a1321, 0 0 0 1px #261d111c;
+}
+.titlebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 50px; padding: 0 13px 0 19px; border-bottom: 1px solid #0000000e; background: linear-gradient(#fff, #fafafa) }
+.lights,.filename,#toggle span,.switcher,.switcher button { display: flex; align-items: center }
+.lights { gap: 8px }
+.lights i { background: #ff5f57; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0001 }
+.lights i:nth-child(2) { background: #ffbd2e }
+.lights i:last-child { background: #28c840 }
+.filename { font-size: 13px; font-weight: 550; gap: 5px; color: #464644 }
+.file { width: 15px; height: 15px; color: #787878 }
+#toggle { justify-self: end; font-size: 13px; font-weight: 500; border-radius: 7px; padding: 8px 9px; color: #52524f }
+#toggle span { gap: 7px }
+#toggle[aria-pressed=false] span:last-child,#toggle[aria-pressed=true] span:first-child { display: none }
+#toggle .icon,.switcher .icon { width: 17px; height: 17px }
+#toggle:hover,.switcher button:hover { background: #f3f2ef }
+#pages { padding: 42px 9.2% 32px; min-height: 380px; color: #262726 }
+#pages article { font: 18px/1.66 var(--book); overflow-wrap: anywhere }
+.rendered h1 { font: 600 38px/1.2 var(--book); letter-spacing: -.034em; padding-bottom: 11px; border-bottom: 1px solid #e8e7e5; color: #151615 }
+.rendered>*+* { margin-top: 18px }
+.rendered h3 { font: 600 24px/1.3 var(--book); letter-spacing: -.02em; margin-top: 26px }
+.rendered h3+p { margin-top: 8px }
+.rendered blockquote { border-left: 3px solid #b1aca3; padding: 0 0 0 17px; color: #6b6761; font-style: italic }
+.rendered math { font-size: 1.35em; padding: .55em 0 }
+.rendered table { font: 15px/1.4 var(--type); width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+.rendered td,.rendered th { padding: 7px 12px; border: 1px solid #dedcd8 }
+.rendered th { background: #f8f8f7 }
+.left { text-align: left }
+.right { text-align: right }
+pre { white-space: pre-wrap; line-height: 1.45 }
+code,kbd { font: 14px/1.5 "SFMono-Regular", Menlo, Consolas, monospace }
+.switcher { border-top: 1px solid #0001; padding: 12px 16px; justify-content: center; gap: 5px }
+.switcher button { font-weight: 500; font-size: 14px; color: #646360; padding: 9px 17px; border-radius: 8px; gap: 8px }
+.switcher .math { stroke-width: 2.3 }
+.switcher button[aria-pressed=true] { background: #f0efec; color: var(--ink) }
+.hint { text-align: center; font-size: 14px; color: var(--muted); margin-top: 28px; min-height: 32px }
+kbd { display: inline-block; font-size: 12px; letter-spacing: .02em; border-radius: 5px; box-shadow: 0 1px 0 #0002; padding: 1px 6px; border: 1px solid #241c151f; background: #fffdfa; color: #504c46 }
+#install {
+  display: grid; grid-template-columns: 1fr 1.6fr; gap: 11%; align-items: start;
+  width: min(980px, 84%); margin: 90px auto 118px; padding-top: 74px; border-top: 1px solid var(--border);
+}
+.summary img { margin: -8px 0 12px -9px; display: block }
+h2 { font: 500 48px/1.1 var(--book); letter-spacing: -.05em }
+#install p { color: #5d5954; line-height: 1.72; font-size: 15px; margin-top: 9px }
+.summary p { margin: 18px 0 }
+.external { font-size: 15px; font-weight: 550; gap: 5px }
+ol { list-style: none; padding: 0; counter-reset: step }
+li { counter-increment: step; position: relative; padding-left: 50px; margin-bottom: 32px }
+li::before { content: counter(step); position: absolute; left: 0; top: -3px; width: 31px; height: 31px; border: 1px solid #251f1733; border-radius: 50%; display: grid; place-items: center; font: 16px/1 var(--book) }
+li h3 { font-size: 19px; letter-spacing: -.025em; line-height: 1.4; font-weight: 600 }
+.files { display: flex; gap: 8px 22px; flex-wrap: wrap; margin-top: 12px }
+.files a { display: inline-flex; gap: 7px; align-items: center; font-size: 14px; font-weight: 600; padding: 4px 0 }
+.files small { color: #665e57; font-weight: 400; font-size: 12px }
+.files .down { width: 16px; height: 16px }
+details { border-block: 1px solid var(--border); padding: 2px 0 }
+summary { display: flex; align-items: center; padding: 16px 0; font-size: 15px; font-weight: 500; gap: 8px; list-style: none }
+summary::-webkit-details-marker { display: none }
+summary span { font-size: 12px; color: var(--muted) }
+summary .plus { margin-left: auto; width: 17px }
+details[open] .plus { transform: rotate(45deg) }
+.digest { margin: 18px 0; overflow-wrap: anywhere }
+.digest code { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; user-select: all }
+.digest .external { font-size: 14px }
+footer { border-top: 1px solid var(--border); padding-block: 28px 42px }
+footer .brand { font-size: 22px }
+footer .brand img { width: 38px; height: 38px }
+:lang(zh-CN) .rendered blockquote { font-style: normal }
+@media (min-width: 2140px) {
+  .scene img { width: 2140px; margin: auto; mask-image: linear-gradient(transparent, #000 18%, #000 86%, transparent 100%), linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); mask-composite: intersect }
+}
+@media (max-width: 1000px) {
+  .mast { width: 91% }
+  #examples { width: 78% }
+  #pages { min-height: 360px; padding: 36px 7% 28px }
+  #install { width: 86%; gap: 7%; grid-template-columns: 1fr 1.55fr }
+  h2 { font-size: 42px }
+  .scene { padding-top: 225px }
+  .scene img { width: 114%; margin-left: -7% }
+}
+@media (max-width: 760px) {
+  .mast { min-height: 72px }
+  nav { gap: 18px; font-size: 13px }
+  .language { padding-left: 16px; margin: 0 }
+  .brand { font-size: 23px; gap: 4px }
+  .brand img { width: 42px; height: 42px }
+  .intro h1 { font-size: 84px }
+  .subtitle { font-size: 19px }
+  .scene { padding-top: 288px }
+  .scene img { width: 100%; margin-left: 0; mask-image: linear-gradient(transparent,#000 25%, #000 84%, transparent) }
+  #examples { width: 89%; margin-top: 96px }
+  #pages { min-height: 350px; padding-inline: 6% }
+  .rendered h1 { font-size: 33px }
+  .rendered table { font-size: 14px }
+  #install { display: block; margin: 58px auto 68px; padding-top: 50px }
+  .summary { margin-bottom: 42px }
+  .summary img { width: 72px; height: 72px }
+  .summary p { margin: 13px 0 }
+}
+@media (max-width: 560px) {
+  .jump { display: none }
+  .mast { width: 92%; min-height: 62px }
+  .brand { font-size: 21px }
+  .brand img { width: 37px; height: 37px }
+  nav { gap: 14px }
+  .language { padding-left: 12px; gap: 4px }
+  .globe { width: 15px; height: 15px }
+  .intro { padding: 42px 7px 0 }
+  .intro h1 { font-size: clamp(66px, 18vw, 82px) }
+  .subtitle { font-size: clamp(15px, 4.2vw, 18px); margin: 14px auto 0; line-height: 1.55 }
+  .downloads { gap: 10px; margin-top: 27px }
+  .download { gap: 10px; padding: 11px 10px; min-width: min(43vw,172px); font-size: 16px; border-radius: 12px }
+  .download .icon { width: 20px; height: 20px }
+  .download small { font-size: 11px }
+  .meta b { display: none }
+  .meta { font-size: 12px; gap: 8px; margin-top: 16px }
+  .scene { padding-top: 302px }
+  .scene img { width: 115%; margin-left: -7.5% }
+  #examples { width: 92%; margin-top: clamp(109px, 30vw, 144px) }
+  .window { border-radius: 13px }
+  .titlebar { height: 44px; padding-inline: 13px 6px }
+  .lights { gap: 5px }
+  .lights i { width: 9px; height: 9px }
+  .filename,#toggle { font-size: 12px }
+  #toggle span { gap: 4px }
+  #toggle .icon { width: 15px }
+  #pages { min-height: 298px; padding: 27px 6% 21px }
+  #pages article { font-size: 16px; line-height: 1.52 }
+  .rendered h1 { font-size: 27px; letter-spacing: -.04em }
+  .rendered h3 { font-size: 20px; margin-top: 18px }
+  .rendered>*+* { margin-top: 14px }
+  .rendered blockquote { padding-left: 11px }
+  .rendered table { font-size: 13px }
+  .rendered td,.rendered th { padding: 6px }
+  code { font-size: 12px }
+  pre { line-height: 1.22 }
+  .switcher { padding: 8px 4px; gap: 1px }
+  .switcher button { font-size: 12px; padding: 10px 11px; gap: 6px }
+  .switcher .icon { width: 15px; height: 15px }
+  .hint { font-size: 13px; margin-top: 23px; padding: 0 10px; min-height: 46px }
+  li { padding-left: 42px }
+  .digest .external { font-size: 13px }
+  footer.mast { flex-direction: column; align-items: start; padding-inline: 3%; gap: 9px }
+  footer nav { gap: 24px }
+}
+@media (max-width: 374px) {
+  header nav { gap: 10px }
+  header .globe,header nav a[href="#install"] { display: none }
+  .meta { gap: 6px; font-size: 11px }
+  .download { gap: 7px; font-size: 15px; min-width: 44vw }
+  .switcher button { padding-inline: 7px }
+  .intro { padding-top: 32px }
+  .scene { padding-top: 287px }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important }
+}
+@media (forced-colors: active) {
+  a,button { text-decoration: underline }
+  button[aria-pressed=true] { outline: 2px solid Highlight }
+}

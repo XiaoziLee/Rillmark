@@ -1,0 +1,25 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Rillmark — ink and river</title>
+  <defs>
+    <linearGradient id="paper" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".58" stop-color="#fdfdfd"/>
+      <stop offset="1" stop-color="#f4f4f4"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#ececec"/>
+      <stop offset="1" stop-color="#c8c8c8"/>
+    </linearGradient>
+    <path id="tile" d="M366 100H658C755 100 800 109 846 143C875 165 897 197 909 234C921 271 924 306 924 365V653C924 750 915 795 881 841C859 870 827 892 790 904C753 916 718 919 659 919H365C268 919 223 910 177 876C148 854 126 822 114 785C102 748 100 713 100 654V366C100 269 109 224 143 178C165 149 197 127 234 115C271 103 306 100 366 100Z"/>
+  </defs>
+  <use xlink:href="#tile" fill="#000" opacity=".07" y="10"/>
+  <use xlink:href="#tile" fill="url(#paper)" stroke="url(#edge)" stroke-width="3"/>
+  <g fill="#101010">
+    <circle cx="628" cy="296" r="54"/>
+    <!-- The paper between the two banks becomes the nib. -->
+    <path d="M225 394C342 337 458 426 545 424C444 433 372 440 372 470C372 508 527 493 527 543C527 590 335 605 335 678C335 729 426 784 512 792A300 300 0 0 1 225 394Z"/>
+    <path d="M545 424C626 416 695 342 789 370A300 300 0 0 1 512 792C587 688 674 661 674 585C674 478 418 500 418 463C418 445 488 433 545 424Z"/>
+    <circle cx="512" cy="661" r="24"/>
+    <path d="M501 671H523L514 792H510Z"/>
+  </g>
+</svg>

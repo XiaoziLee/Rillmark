@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Rillmark — Live Markdown editor for Mac</title>
+  <meta name="description" content="Write Markdown and see headings, equations and tables as you type. Download Rillmark for Apple silicon or Intel Macs running macOS 13 or later.">
+  <meta name="theme-color" content="#fbf7f0">
+  <meta property="og:title" content="Rillmark — Live Markdown editor for Mac">
+  <meta property="og:description" content="Write Markdown and see headings, equations and tables as you type. Download Rillmark for Apple silicon or Intel Macs running macOS 13 or later.">
+  <meta property="og:image" content="https://xiaozilee.github.io/Rillmark/river.webp">
+  <meta property="og:url" content="https://xiaozilee.github.io/Rillmark/">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://xiaozilee.github.io/Rillmark/">
+  <link rel="alternate" hreflang="en" href="https://xiaozilee.github.io/Rillmark/">
+  <link rel="alternate" hreflang="zh-CN" href="https://xiaozilee.github.io/Rillmark/zh.html">
+  <link rel="alternate" hreflang="x-default" href="https://xiaozilee.github.io/Rillmark/">
+  <link rel="icon" href="icon.png" type="image/png" sizes="64x64">
+  <link rel="stylesheet" href="page.css">
+  <script src="examples.js" defer></script>
+</head>
+<body>
+  <div class="scene" aria-hidden="true"><img src="river.webp" width="2022" height="778" alt="" fetchpriority="high"></div>
+  <header class="mast">
+    <a href="#top" class="brand"><img width="48" height="48" src="mark.svg" alt="">Rillmark</a>
+    <nav aria-label="Main">
+      <a class="jump" href="#examples">Examples</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/XiaoziLee/Rillmark">GitHub <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a class="language" href="zh.html" hreflang="zh-CN" lang="zh-CN"><svg class="icon globe" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="3.8" ry="9"/><path d="M3 12h18"/></svg>中文</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="name">
+      <h1 id="name">Rillmark</h1>
+      <p class="subtitle">Markdown for Mac, formatted as you type.</p>
+      <div class="downloads" id="download">
+        <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.dmg" download="Rillmark-0.33.37-macOS-arm64.dmg" class="download apple">
+          <svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg><span><small>Download for</small>Apple silicon</span>
+        </a>
+        <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.dmg" download="Rillmark-0.33.37-macOS-x86_64.dmg" class="download intel">
+          <svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg><span><small>Download for</small>Intel Mac</span>
+        </a>
+      </div>
+      <div class="meta">
+        <a href="https://github.com/XiaoziLee/Rillmark/releases">v0.33.37 Preview</a>
+        <span>macOS 13+<b> · DMG</b></span>
+        <a class="chip-help" href="#install">Which chip?</a>
+      </div>
+    </section>
+
+    <section id="examples" aria-label="Markdown examples">
+      <div class="window">
+        <div class="titlebar">
+          <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="filename"><svg class="icon file" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M6 3h8l5 5v13H6ZM14 3v6h5M9 13h7M9 17h5"/></svg><span id="file">Valley.md</span></span>
+          <button id="toggle" aria-pressed="false" aria-controls="pages" hidden>
+            <span><svg class="icon code" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 4l-4 16"/></svg>Source</span><span><svg class="icon eye" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>Preview</span>
+          </button>
+        </div>
+        <div id="pages">
+          <article id="note-0" data-file="Valley.md" aria-label="Writing">
+            <div class="rendered"><h1>Echo in the Valley</h1>
+
+<p>I clap once. <strong>Two seconds later</strong>, the cliff claps back.</p>
+
+<blockquote>
+<p>One sound here, another on the far side of the river.</p>
+</blockquote>
+
+<h3>Field notes</h3>
+
+<p>Walk downstream to the wooden bridge and listen again.</p></div>
+            <pre hidden><code># Echo in the Valley
+
+I clap once. **Two seconds later**, the cliff claps back.
+
+&gt; One sound here, another on the far side of the river.
+
+### Field notes
+
+Walk downstream to the wooden bridge and listen again.</code></pre>
+          </article>
+          <article id="note-1" data-file="Echo.md" aria-label="Equations" hidden>
+            <div class="rendered"><h1>How far is the cliff?</h1>
+
+<p>The echo takes <strong>two seconds</strong> to return. Sound travels at 340 m/s.</p>
+
+<math display="block"><mi>d</mi><mo>=</mo><mfrac><mrow><mn>340</mn><mo lspace="0.2222em" rspace="0.2222em">×</mo><mn>2</mn></mrow><mn>2</mn></mfrac><mo>=</mo><mn>340</mn><mspace width="0.16666667em"/><mrow><mspace/><mi mathvariant="normal">m</mi></mrow></math>
+<p>Divide by two because the sound makes the trip twice.</p></div>
+            <pre hidden><code># How far is the cliff?
+
+The echo takes **two seconds** to return. Sound travels at 340 m/s.
+
+$$
+d = \frac{340 \times 2}{2} = 340\,\mathrm{m}
+$$
+
+Divide by two because the sound makes the trip twice.</code></pre>
+          </article>
+          <article id="note-2" data-file="Distances.md" aria-label="Tables" hidden>
+            <div class="rendered"><h1>Along the river</h1>
+
+<p>We timed the echo at three stops along the bank.</p>
+
+<table><thead><tr><th class="left">Location</th><th class="right">Echo time</th><th class="right">Distance</th></tr></thead><tbody>
+<tr><td class="left">Bridge</td><td class="right">1 s</td><td class="right">170 m</td></tr>
+<tr><td class="left">Riverbank</td><td class="right">2 s</td><td class="right">340 m</td></tr>
+<tr><td class="left">Ferry</td><td class="right">3 s</td><td class="right">510 m</td></tr>
+</tbody></table></div>
+            <pre hidden><code># Along the river
+
+We timed the echo at three stops along the bank.
+
+| Location | Echo time | Distance |
+| :--- | ---: | ---: |
+| Bridge | 1 s | 170 m |
+| Riverbank | 2 s | 340 m |
+| Ferry | 3 s | 510 m |</code></pre>
+          </article>
+        </div>
+        <div class="switcher" role="group" aria-label="Choose an example" hidden>
+          <button aria-controls="note-0" aria-pressed="true"><svg class="icon lines" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M4 5h16M4 10h11M4 15h16M4 20h9"/></svg>Writing</button>
+          <button aria-controls="note-1" aria-pressed="false"><svg class="icon math" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M18 3h-2q-3 0-4 6l-1 6q-1 6-4 6H5m2-11h10"/></svg>Equations</button>
+          <button aria-controls="note-2" aria-pressed="false"><svg class="icon table" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>Tables</button>
+        </div>
+      </div>
+      <div class="hint" aria-live="polite"><p>Type <kbd>###</kbd> and press <kbd>Space</kbd> to start a heading.</p><p hidden>Click the fraction in Rillmark to edit its TeX in place.</p><p hidden>Press <kbd>Tab</kbd> in the last cell to add a row.</p></div>
+    </section>
+
+    <section id="install" aria-labelledby="guide">
+      <div class="summary">
+        <img src="mark.svg" width="94" height="94" alt="">
+        <h2 id="guide">Install on Mac</h2>
+        <p>Requires macOS 13 or later. The app interface is currently in Simplified Chinese.</p>
+        <a class="external" href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/Quickstart.md">Quick start <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      </div>
+      <div class="instructions">
+        <ol>
+          <li>
+            <h3>Check your chip</h3>
+            <p>Open the Apple menu and choose <strong>About This Mac</strong>. If “Chip” shows an Apple M series, choose Apple silicon. If “Processor” shows Intel, choose Intel Mac.</p>
+            <div class="files"><a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.dmg" download="Rillmark-0.33.37-macOS-arm64.dmg"><svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg> Apple silicon <small>6.1 MB</small></a><a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.dmg" download="Rillmark-0.33.37-macOS-x86_64.dmg"><svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg> Intel Mac <small>6.4 MB</small></a></div>
+          </li>
+          <li><h3>Drag Rillmark to Applications</h3>
+            <p>Open the downloaded .dmg file. Drag Rillmark onto the Applications folder, then eject the disk image.</p>
+          </li>
+          <li><h3>Open Rillmark</h3>
+            <p>Launch Rillmark from Applications. Apple hasn’t notarized this preview, so macOS may block the first launch. You can also <a href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/Build.md">build from source</a>. Try a copy of your document first.</p>
+          </li>
+        </ol>
+        <details>
+          <summary>Verify the downloads <span>SHA-256</span> <svg class="icon plus" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M4 12h16M12 4v16"/></svg></summary>
+          <p>Compare the SHA-256 of your DMG with the value below or on its release page. Both apps are ad hoc signed. The Intel build was tested under Rosetta on Apple silicon.</p>
+          <div class="digest"><a class="external" href="https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-arm64">Rillmark-0.33.37-macOS-arm64.dmg <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a><code>70539687307f04c870b7d53d803991b798a39c2b44412a05a311607ebdddde1d</code></div>
+          <div class="digest"><a class="external" href="https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-x86_64">Rillmark-0.33.37-macOS-x86_64.dmg <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a><code>d9ccb03f121d8a44fefc52bfc59acee26348b6d80fa00f699455b84cd18fa5d9</code></div>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <a href="#top" class="brand"><img width="48" height="48" src="mark.svg" alt="">Rillmark</a>
+    <nav aria-label="Resources">
+      <a href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/Quickstart.md">Quick start</a>
+      <a href="https://github.com/XiaoziLee/Rillmark/releases">Releases</a>
+      <a href="https://github.com/XiaoziLee/Rillmark">GitHub <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </nav>
+  </footer>
+</body>
+</html>

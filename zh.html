@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN" id="top">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Rillmark 溪墨 · Mac 上的实时 Markdown 编辑器</title>
+  <meta name="description" content="在 Mac 上边写边看 Markdown 排版，支持标题、公式和表格。下载适用于 Apple 芯片或 Intel 芯片的 Rillmark 溪墨，需 macOS 13 或更高版本。">
+  <meta name="theme-color" content="#fbf7f0">
+  <meta property="og:title" content="Rillmark 溪墨 · Mac 上的实时 Markdown 编辑器">
+  <meta property="og:description" content="在 Mac 上边写边看 Markdown 排版，支持标题、公式和表格。下载适用于 Apple 芯片或 Intel 芯片的 Rillmark 溪墨，需 macOS 13 或更高版本。">
+  <meta property="og:image" content="https://xiaozilee.github.io/Rillmark/river.webp">
+  <meta property="og:url" content="https://xiaozilee.github.io/Rillmark/zh.html">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="https://xiaozilee.github.io/Rillmark/zh.html">
+  <link rel="alternate" hreflang="en" href="https://xiaozilee.github.io/Rillmark/">
+  <link rel="alternate" hreflang="zh-CN" href="https://xiaozilee.github.io/Rillmark/zh.html">
+  <link rel="alternate" hreflang="x-default" href="https://xiaozilee.github.io/Rillmark/">
+  <link rel="icon" href="icon.png" type="image/png" sizes="64x64">
+  <link rel="stylesheet" href="page.css">
+  <script src="examples.js" defer></script>
+</head>
+<body>
+  <div class="scene" aria-hidden="true"><img src="river.webp" width="2022" height="778" alt="" fetchpriority="high"></div>
+  <header class="mast">
+    <a href="#top" class="brand"><img width="48" height="48" src="mark.svg" alt="">Rillmark</a>
+    <nav aria-label="导航">
+      <a class="jump" href="#examples">示例</a>
+      <a href="#install">安装</a>
+      <a href="https://github.com/XiaoziLee/Rillmark">GitHub <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a class="language" href="./" hreflang="en" lang="en"><svg class="icon globe" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="3.8" ry="9"/><path d="M3 12h18"/></svg>English</a>
+    </nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="name">
+      <h1 id="name">Rillmark</h1>
+      <p class="subtitle">溪墨 · 在 Mac 上写 Markdown，边写边排版。</p>
+      <div class="downloads" id="download">
+        <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.dmg" download="Rillmark-0.33.37-macOS-arm64.dmg" class="download apple">
+          <svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg><span><small>下载 Mac 版</small>Apple 芯片</span>
+        </a>
+        <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.dmg" download="Rillmark-0.33.37-macOS-x86_64.dmg" class="download intel">
+          <svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg><span><small>下载 Mac 版</small>Intel 芯片</span>
+        </a>
+      </div>
+      <div class="meta">
+        <a href="https://github.com/XiaoziLee/Rillmark/releases">v0.33.37 预览版</a>
+        <span>macOS 13+<b> · DMG</b></span>
+        <a class="chip-help" href="#install">该选哪一个？</a>
+      </div>
+    </section>
+
+    <section id="examples" aria-label="Markdown 示例">
+      <div class="window">
+        <div class="titlebar">
+          <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="filename"><svg class="icon file" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M6 3h8l5 5v13H6ZM14 3v6h5M9 13h7M9 17h5"/></svg><span id="file">山谷.md</span></span>
+          <button id="toggle" aria-pressed="false" aria-controls="pages" hidden>
+            <span><svg class="icon code" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 4l-4 16"/></svg>源码</span><span><svg class="icon eye" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/></svg>预览</span>
+          </button>
+        </div>
+        <div id="pages">
+          <article id="note-0" data-file="山谷.md" aria-label="写作">
+            <div class="rendered"><h1>山谷里的回声</h1>
+
+<p>我在溪边拍了一下手。<strong>两秒后</strong>，对岸的石壁也拍了一下。</p>
+
+<blockquote>
+<p>一声在这里，另一声在河的那边。</p>
+</blockquote>
+
+<h3>溪边笔记</h3>
+
+<p>站到下游的木桥上，再听一次回声。</p></div>
+            <pre hidden><code># 山谷里的回声
+
+我在溪边拍了一下手。**两秒后**，对岸的石壁也拍了一下。
+
+&gt; 一声在这里，另一声在河的那边。
+
+### 溪边笔记
+
+站到下游的木桥上，再听一次回声。</code></pre>
+          </article>
+          <article id="note-1" data-file="回声.md" aria-label="公式" hidden>
+            <div class="rendered"><h1>石壁有多远？</h1>
+
+<p>声音来回用了 <strong>2 秒</strong>。按声速每秒 340 米估算，</p>
+
+<math display="block"><mi>d</mi><mo>=</mo><mfrac><mrow><mn>340</mn><mo lspace="0.2222em" rspace="0.2222em">×</mo><mn>2</mn></mrow><mn>2</mn></mfrac><mo>=</mo><mn>340</mn><mspace width="0.16666667em"/><mrow><mspace/><mi mathvariant="normal">m</mi></mrow></math>
+<p>从岸边到石壁是单程，所以要除以二。</p></div>
+            <pre hidden><code># 石壁有多远？
+
+声音来回用了 **2 秒**。按声速每秒 340 米估算，
+
+$$
+d = \frac{340 \times 2}{2} = 340\,\mathrm{m}
+$$
+
+从岸边到石壁是单程，所以要除以二。</code></pre>
+          </article>
+          <article id="note-2" data-file="记录.md" aria-label="表格" hidden>
+            <div class="rendered"><h1>沿溪测量</h1>
+
+<p>在三个地方停下来，记下听到回声的时间。</p>
+
+<table><thead><tr><th class="left">地点</th><th class="right">回声用时</th><th class="right">距离</th></tr></thead><tbody>
+<tr><td class="left">木桥</td><td class="right">1 秒</td><td class="right">170 米</td></tr>
+<tr><td class="left">河岸</td><td class="right">2 秒</td><td class="right">340 米</td></tr>
+<tr><td class="left">渡口</td><td class="right">3 秒</td><td class="right">510 米</td></tr>
+</tbody></table></div>
+            <pre hidden><code># 沿溪测量
+
+在三个地方停下来，记下听到回声的时间。
+
+| 地点 | 回声用时 | 距离 |
+| :--- | ---: | ---: |
+| 木桥 | 1 秒 | 170 米 |
+| 河岸 | 2 秒 | 340 米 |
+| 渡口 | 3 秒 | 510 米 |</code></pre>
+          </article>
+        </div>
+        <div class="switcher" role="group" aria-label="切换示例" hidden>
+          <button aria-controls="note-0" aria-pressed="true"><svg class="icon lines" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M4 5h16M4 10h11M4 15h16M4 20h9"/></svg>写作</button>
+          <button aria-controls="note-1" aria-pressed="false"><svg class="icon math" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M18 3h-2q-3 0-4 6l-1 6q-1 6-4 6H5m2-11h10"/></svg>公式</button>
+          <button aria-controls="note-2" aria-pressed="false"><svg class="icon table" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 10v10"/></svg>表格</button>
+        </div>
+      </div>
+      <div class="hint" aria-live="polite"><p>输入 <kbd>###</kbd> 再按空格，开始写三级标题。</p><p hidden>在 Rillmark 里点一下分式，就能修改 TeX 公式。</p><p hidden>在最后一个单元格按 <kbd>Tab</kbd>，表格会多出一行。</p></div>
+    </section>
+
+    <section id="install" aria-labelledby="guide">
+      <div class="summary">
+        <img src="mark.svg" width="94" height="94" alt="">
+        <h2 id="guide">在 Mac 上安装</h2>
+        <p>需要 macOS 13 或更高版本。当前预览版的界面语言为简体中文。</p>
+        <a class="external" href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/开始使用.md">使用指南 <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      </div>
+      <div class="instructions">
+        <ol>
+          <li>
+            <h3>查看芯片型号</h3>
+            <p>点开左上角的苹果菜单，选择<strong>关于本机</strong>。如果“芯片”一栏显示 Apple M 系列，选 Apple 芯片版。如果“处理器”一栏显示 Intel，选 Intel 芯片版。</p>
+            <div class="files"><a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.dmg" download="Rillmark-0.33.37-macOS-arm64.dmg"><svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg> Apple 芯片 <small>6.1 MB</small></a><a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.dmg" download="Rillmark-0.33.37-macOS-x86_64.dmg"><svg class="icon down" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-4"/></svg> Intel 芯片 <small>6.4 MB</small></a></div>
+          </li>
+          <li><h3>拖入“应用程序”</h3>
+            <p>双击下载的 .dmg 文件，将 Rillmark 拖到右侧的“应用程序”文件夹，然后推出磁盘映像。</p>
+          </li>
+          <li><h3>打开溪墨</h3>
+            <p>从“应用程序”打开 Rillmark。此预览版未经 Apple 公证，macOS 可能会阻止首次打开。你也可以<a href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/Build.md">从源码构建</a>。建议先用文档副本试用。</p>
+          </li>
+        </ol>
+        <details>
+          <summary>核对安装包 <span>SHA-256</span> <svg class="icon plus" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M4 12h16M12 4v16"/></svg></summary>
+          <p>请将 DMG 的 SHA-256 与下方或发布页上的校验值比对。两个版本均为临时签名。Intel 版已在 Apple 芯片的 Mac 上通过 Rosetta 测试。</p>
+          <div class="digest"><a class="external" href="https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-arm64">Rillmark-0.33.37-macOS-arm64.dmg <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a><code>70539687307f04c870b7d53d803991b798a39c2b44412a05a311607ebdddde1d</code></div>
+          <div class="digest"><a class="external" href="https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-x86_64">Rillmark-0.33.37-macOS-x86_64.dmg <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a><code>d9ccb03f121d8a44fefc52bfc59acee26348b6d80fa00f699455b84cd18fa5d9</code></div>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="mast">
+    <a href="#top" class="brand"><img width="48" height="48" src="mark.svg" alt="">Rillmark</a>
+    <nav aria-label="更多资源">
+      <a href="https://github.com/XiaoziLee/Rillmark/blob/main/docs/开始使用.md">使用指南</a>
+      <a href="https://github.com/XiaoziLee/Rillmark/releases">版本记录</a>
+      <a href="https://github.com/XiaoziLee/Rillmark">GitHub <svg class="icon up" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" fill="none"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </nav>
+  </footer>
+</body>
+</html>
