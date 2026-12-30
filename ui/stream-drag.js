@@ -30,7 +30,16 @@ const streamDrag=(()=>{
     const x=clamp(drag.x,box.left+1,box.right-1),y=clamp(drag.y,view.top+2,view.bottom-2);
     const target=document.elementFromPoint(x,y);
     if(!target||!paper.contains(target))return;
-    const point=streamSelection.point({target,clientX:x,clientY:y});
+    const event={target,clientX:x,clientY:y};
+    // Before the first preview frame a plain editor still owns its
+    // textarea. Pointerdown in it stays native, but a drag ending here
+    // must address the glyph under the pointer, not the field's caret.
+    if(target===active?.field&&desktop&&window.__rillMac===true&&
+       ['paragraph','heading','list','quote'].includes(active.block.kind)){
+      const at=macRanges.editingHit(event);
+      return at==null?undefined:store.point(at);
+    }
+    const point=streamSelection.point(event);
     if(point)return point;
     if(target!==paper&&!target.classList.contains('flow-run'))return;
     // The pointer can be between paragraphs. Snap to the closer edge,

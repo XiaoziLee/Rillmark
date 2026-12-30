@@ -113,6 +113,15 @@ const macRanges=(()=>{
     const at=sourceOffset(b,node,local);
     if(at!=null)return {node,local,at};
   }
+  function editingHit(event){
+    const f=active?.field;
+    if(!enabled||!f||active.inlineEquation||f.value!==state.text.slice(active.start,active.end)||
+       event.target!==f&&(!event.target.closest('.inline-sheet')||
+         event.target.closest('input,button,a,math,img,.mac-picture-source,.inline-mark')))return;
+    const at=fieldDropOffset(f,event);
+    if(!Number.isInteger(at)||at<0||at>f.value.length)return;
+    return active.start+(graphemeAt(f.value,at)?.[0]??at);
+  }
   // Plain paragraphs use the native textarea. Its selection stops at
   // the field edge. Extend only the visual highlight during the gesture
   // and verify the actual source range once the pointer is released.
@@ -194,13 +203,8 @@ const macRanges=(()=>{
     if(f&&active.node.contains(to)&&active.node.contains(event.target)){
       // A native drag into the editor ends on its projected text or
       // on the textarea's container. The old insertion point is neither.
-      if(!section(a)||!section(active.block)||f.value!==state.text.slice(active.start,active.end)||
-         event.target!==f&&(!event.target.closest('.inline-sheet')||
-           event.target.closest('input,button,a,math,img,.mac-picture-source,.inline-mark')))return;
-      const at=fieldDropOffset(f,event);
-      if(!Number.isInteger(at)||at<0||at>f.value.length)return;
-      const focus=active.start+(graphemeAt(f.value,at)?.[0]??at);
-      return take(event,sourceOffset(a,from,s.anchorOffset),focus);
+      if(!section(a)||!section(active.block))return;
+      return take(event,sourceOffset(a,from,s.anchorOffset),editingHit(event));
     }
     if(!prose(to))return;
     const b=blocks.find(it=>it.node?.contains(to));
@@ -359,5 +363,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,readerHit,take,extend,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,select,vertical,supports,continues,line};
 })();
