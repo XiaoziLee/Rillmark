@@ -546,7 +546,13 @@ const flow=(()=>{
     if(!groups.length)groups.push({start:0,end:0,lines:1,blocks:1,kind:'markdown'});
     if(pos!=null&&end>pos){
       const first=groups.findIndex(r=>r.end>pos);
-      const last=groups.findIndex(r=>r.end>=end);
+      let last=groups.findIndex(r=>r.end>=end);
+      // The first byte of the next paragraph is a real caret stop.
+      // Include that paragraph for a selected break even when no glyph
+      // from it was selected. Never absorb part of a split block.
+      if(!state.raw&&desktop&&window.__rillMac===true&&last>=0&&last+1<groups.length&&
+         end-pos<=8192&&body[end-1]==='\n'&&groups[last].end===end&&groups[last+1].start===end&&
+         !groups[last].partial&&!groups[last+1].partial)last++;
       if(first>=0&&last>first){
         const a=groups[first],b=groups[last];
         // Do not restart an ordered list when a selection joins render
