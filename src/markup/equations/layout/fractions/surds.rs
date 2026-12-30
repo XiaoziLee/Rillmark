@@ -120,6 +120,49 @@ mod tests {
     }
 
     #[test]
+    fn scripted_greek_descenders_change_the_size_of_the_radical() {
+        // pdfTeX scriptstyle. A beta under the square requires cmsy10,
+        // while the same exponent on a sigma fits the 7pt radical.
+        for (src, w, h, d, tall) in [
+            ("<mi>α</mi>", 11.76823, 5.72940, 1.61057, false),
+            (
+                "<mrow><mn>2</mn><mi>π</mi></mrow>",
+                15.48308,
+                6.47801,
+                0.86195,
+                false,
+            ),
+            (
+                "<msup><mi>σ</mi><mn>2</mn></msup>",
+                15.3574,
+                6.83356,
+                0.50641,
+                false,
+            ),
+            (
+                r#"<mrow><msup><mi>α</mi><mn>2</mn></msup><mo lspace="0" rspace="0">+</mo><msup><mi>β</mi><mn>2</mn></msup></mrow>"#,
+                32.37083,
+                7.743,
+                2.65697,
+                true,
+            ),
+        ] {
+            let input = format!("<msqrt>{src}</msqrt>");
+            let (root, _) = Root::read(&input).unwrap();
+            let (aw, ah, ad) = root.sign;
+            assert_eq!(root.tall, tall);
+            assert!(
+                (aw - w).abs() < 0.001 && (ah - h).abs() < 0.001 && (ad - d).abs() < 0.001,
+                "{src} {aw} {ah} {ad}"
+            );
+        }
+        let html = &render(r"$\frac{\sqrt{\alpha^2+\beta^2}}{\sqrt{2\pi}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches("rm-frac-power").count(), 2);
+        assert!(Root::read("<msqrt><mi>αβ</mi></msqrt>").is_none());
+    }
+
+    #[test]
     fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
         // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
         let space = r#"<mspace width="0.16666667em"/>"#;
@@ -290,7 +333,7 @@ mod tests {
             r"$\dfrac{1}{\sqrt{2}}$",
             r"$\frac{x_{i_j}}{\sqrt{a}}$",
             r"$\frac{\sqrt{x}}{1+\,y}$",
-            r"$\frac{1}{\sqrt{\alpha}}$",
+            r"$\frac{1}{\sqrt{\alpha_{i_j}}}$",
             r"$\frac{\sqrt{\frac{1}{2}}}{2}$",
             r"$\frac{1}{\sqrt[3]{2}}$",
         ] {

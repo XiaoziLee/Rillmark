@@ -11,7 +11,7 @@ SUITES = (
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
     "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "number-spacing", "surd-products", "tall-surds",
-    "indexed-surds", "root-ratios", "operator-surds",
+    "indexed-surds", "root-ratios", "operator-surds", "symbol-surds",
 )
 COMMANDS = {
     "frac", "tfrac", "thinspace", "sqrt", "partial", "mathrm", "alpha", "beta", "gamma", "delta",

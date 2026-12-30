@@ -122,6 +122,14 @@ impl<'a> Symbol<'a> {
         ))
     }
 
+    fn measure(&self, cramped: bool) -> (f32, f32, f32) {
+        let (w, h, d) = self.metrics;
+        match self.power {
+            Some(c) => (w + c.width() + 0.5, h.max(power_extent(c, cramped)), d),
+            None => self.metrics,
+        }
+    }
+
     fn write(&self, denom: bool, out: &mut String) {
         // A bare partial in a numerator can inherit binary-operator
         // spacing through mpadded in Blink. It is the whole argument.
@@ -409,11 +417,12 @@ impl<'a> Series<'a> {
     // Accept only the same bounded series of measurable script terms
     // under a radical. Depth one excludes another root or a function.
     pub(super) fn radicand(src: &'a str) -> Option<(Self, &'a str)> {
-        if let Some(row) = src.strip_prefix("<mrow>") {
-            return Self::read(row, "</mrow>", 1);
+        // A single upright Greek capital is itself an mrow. Recognize
+        // the complete atom before stripping a multi-term wrapper.
+        if let Some((term, rest)) = Factor::read(src) {
+            return Some((Self(vec![(None, term)]), rest));
         }
-        let (term, rest) = Factor::read(src)?;
-        Some((Self(vec![(None, term)]), rest))
+        Self::read(src.strip_prefix("<mrow>")?, "</mrow>", 1)
     }
 
     // The same 7pt advances apply inside a fixed fence and beneath a
@@ -444,6 +453,7 @@ impl<'a> Series<'a> {
                 // The radicand is cramped on both sides of the fraction.
                 Factor::Term(t) => t.measure(self.next_base(i), true),
                 Factor::Number(n) => (n.width, 4.51111, 0.),
+                Factor::Symbol(s) => s.measure(true),
                 _ => return None,
             };
             width += w;
@@ -546,7 +556,7 @@ impl<'a> Series<'a> {
                 }
                 Factor::Number(n) => n.width,
                 Factor::Factorial => 2.2639,
-                Factor::Symbol(s) => s.metrics.0 + extra(s.power),
+                Factor::Symbol(s) => s.measure(denom).0,
                 Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
                 Factor::Root(root) => root.advance(),
                 Factor::Function(_) => return None,
