@@ -70,9 +70,11 @@ The last command uses the `document_io` example built above. It scrolls through 
 
 In the example above, drag from the middle of **Water** back into **Lake**. Press ⇧↑ to extend the selection into the heading, then ⇧↓ to return to the task. Press ⌘⇧← to reach the first letter after the checkbox. Replace the selection, then press ⌘Z to check the direction and both ends of the highlight.
 
-To check a much larger selection, put the caret in one paragraph, scroll until it leaves the window, then Shift-click in another paragraph. Keep the moving end in view. Use ⇧↓ across a short line and into the next long line. The highlight should return to its original column. In a wrapped paragraph, ⌘⇧→ stops at the end of the displayed line. Moving within a verified page reuses the selection, even when its other end is offscreen.
+To check a much larger selection, put the caret in one paragraph, scroll until it leaves the window, then Shift-click in another paragraph. Scroll until both ends leave the window. Use ⇧↓ across a short line and into the next long line. The highlight should return to its original column. In a wrapped paragraph, ⌘⇧→ stops at the end of the displayed line. Moving within a verified page reuses the selection, even when its other end is offscreen.
 
 The reader can hold a verified selection of up to 2 MiB across at most 66 file sections. Visual line movement requires a rendered left-to-right paragraph, heading, quotation or list at the moving end. To check a formula, drag past it and back, then release in the left or right half. Press Delete, then ⌘/ to check that the delimiters were kept or removed together. A direct click still opens the TeX body.
+
+Drag from a fraction to the previous paragraph. Then put the caret just before a picture and press ⇧→. The whole picture should be selected. Replace it, undo, and check its label, address and title. If a Shift step exceeds the selection limit, Backspace leaves the old range untouched. Shorten the selection and let the reader verify it again before editing.
 
 The wide selection test scrolls to both ends of a temporary file. It checks a deletion and a replacement in opposite directions, undo, redo, save and reopen with the Rust file adapter. The last test below straddles a 64 KiB boundary with a heading and a paragraph. It checks both drag directions, a deletion and a Chinese replacement during a delayed save. Allow several GiB of temporary space.
 
@@ -81,13 +83,23 @@ node tests/run.cjs --reuse --engine=webkit mac-drag-into-edit mac-drag-out-of-te
 node tests/run.cjs --reuse --engine=webkit mac-disk-shift-break mac-disk-shift-column mac-disk-shift-line mac-shift-first-line mac-save-drag
 node tests/run.cjs --reuse --engine=webkit mac-glyph-shift mac-disk-glyph-shift math-mac-vertical-selection math-mac-prose-drag mac-disk-formula-drag
 node tests/run.cjs --reuse --engine=webkit mac-disk-step-cache mac-disk-wide-line mac-disk-wide-column mac-disk-scroll-index
+node tests/run.cjs --reuse --engine=webkit mac-disk-return-line mac-disk-return-glyph mac-disk-step-limit
+node tests/run.cjs --reuse --engine=webkit mac-image-shift mac-disk-image-shift mac-disk-image-drag
 RILLMARK_ENGINE=webkit RILLMARK_MAC_WIDE_SELECTION_ONLY=1 node tests/bench/history-threshold.mjs
 RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_DRAG_ONLY=1 node tests/bench/history-threshold.mjs
+```
+
+In a separate 1 GiB check, scroll through the middle of a document and start writing after an ordinary paragraph. The test types `### `, `> ` and `- [ ] ` one key at a time. It inserts a radical, deletes it, checks undo and redo, then adds punctuation while the first save is pending. After the second save it reopens the file, compares every byte and checks all four rendered blocks.
+
+```sh
+RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_WRITING_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 
 ### Check a fraction and its square root
 
 Try `\frac{\sqrt{x_i^2+y_i^2}}{n}` and `\sqrt{\frac{x_i^2+y_i^2}{n}}` in inline math. Look for white space between the exponent and the bar. The first command checks the reference dimensions with pdfTeX, amsmath and amssymb. The browser tests compare four text sizes in the editor and exported HTML, then check the painted strokes in the editor.
+
+Try `\frac{1}{\sqrt{2\pi}}`, `\frac{\sqrt{\alpha^2+\beta^2}}{n}` and `\frac{\sqrt{n!}}{\sqrt{k!(n-k)!}}`. Check the gap above each exponent and the space between the parentheses and the fraction rule.
 
 Compare `\frac{\sqrt{x\cdot z}}{2}` with `\frac{\sqrt{x/z}}{2}`. The slash reaches below the baseline and needs a taller radical. In `\frac{\sin(x/2)}{2}`, check the space between the function name and its opening parenthesis.
 
@@ -95,6 +107,7 @@ Compare `\frac{\sqrt{x\cdot z}}{2}` with `\frac{\sqrt{x/z}}{2}`. The slash reach
 python3 -B tests/bench/verify-fractions.py
 node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-operator-surds math-fraction-operators math-fraction-slash math-fraction-function-spacing
+node tests/run.cjs --reuse --engine=webkit math-fraction-symbol-surds math-fraction-group-surds math-fraction-factorial-surds
 ```
 
 ### Add a line inside a long quote
