@@ -29,10 +29,15 @@ const flow=(()=>{
       return {store,entries:parked.pieces.map(p=>p.entry)};
   }
   function parkedSource(){
-    if(!parked||parked.cell||parked.store!==store||state.raw!==parked.raw||active)return;
-    const {owner,pieces}=parked;
-    if(owner.field!==document.activeElement||pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return;
-    const at=owner.start+owner.field.selectionStart;
+    if(!parked||parked.store!==store||state.raw!==parked.raw||active)return;
+    const {owner,field,pieces,cell}=parked;
+    if(field!==document.activeElement||pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return;
+    if(cell){
+      if(field.value!==cell.value)return;
+      const selection=[field.selectionStart,field.selectionEnd,field.selectionDirection];
+      return {owner,point:cell.point,cell:{...cell,selection}};
+    }
+    const at=owner.start+field.selectionStart;
     const piece=pieces.find(p=>at<p.end)??pieces.at(-1);
     return {owner,point:{page:piece.page,offset:at-piece.start},text:pieces.map(p=>p.plain).join('')};
   }
@@ -45,8 +50,9 @@ const flow=(()=>{
     return streamReading.bookmark(store,readingPosition(),snapshot);
   }
   function restoreReading(mark,positions){
-    const owner=active,field=owner?.field;
-    if(!field||field!==document.activeElement||!state.large||composing||pageBusy)return;
+    const owner=active,field=focusedField();
+    if(!field||!state.large||composing||pageBusy)return;
+    const {selectionStart,selectionEnd,selectionDirection}=field;
     const target=streamReading.target(mark,positions,store.total);
     const [first,count]=range(target.page);
     // Settling a provisional heading can shift the whole layout while
@@ -54,7 +60,8 @@ const flow=(()=>{
     // scroll, not for that internal height compensation.
     const top=scrollPane.scrollTop,fieldY=field.getBoundingClientRect().top;
     return move(first,count,records=>{
-      if(field!==document.activeElement||owner!==active)return;
+      if(field!==document.activeElement||owner!==active||field.selectionStart!==selectionStart||
+         field.selectionEnd!==selectionEnd||field.selectionDirection!==selectionDirection)return;
       if(Math.abs(scrollPane.scrollTop-top)>2&&Math.abs(field.getBoundingClientRect().top-fieldY)>2)return;
       const keep=target.locate(records,pageEdits);
       if(!keep)return;

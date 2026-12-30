@@ -109,11 +109,11 @@ const livePageSave=(()=>{
     try{
       const patches=delta(job.snapshot,pageEdits);
       if(item?.data?.text)job.remote={text:item.data.text,direction:item.span.direction};
-      job.cell=item?null:streamGridPath.capture(true);
       if(!item)job.late=pageHistory.lateEdit(patches);
       // The viewport may be hundreds of MiB away. Only the original
       // keyboard owner can supply the point for the final input handoff.
       const away=flow.parkedSource();
+      job.cell=item?null:away?.cell??streamGridPath.capture(true);
       if(away)job.reading=flow.readingBookmark(job.snapshot);
       job.start=job.remote?item.span.start:item?.focus??job.cell?.point??away?.point??flow.cursor();
       const field=active?.field??away?.owner.field;
@@ -177,8 +177,11 @@ const livePageSave=(()=>{
     const a=local(job.start),b=a==null?null:a+job.length;
     let again;
     function apply(pos){
-      if(job.input)job.input.apply(pos,true);
-      else again?.();
+      if(job.input){
+        job.input.apply(pos,true);
+        if(pos!=null&&job.reading&&!job.input.continued)
+          void flow.restoreReading(job.reading,live.positions);
+      }else again?.();
     }
     function restore(){
       const pos=job.editing&&a!=null?Math.min(a,state.text.length):null;
@@ -187,8 +190,6 @@ const livePageSave=(()=>{
       editCommands.orient(job.direction);
       pageHistory.rebase(live.patches,page,pos,end,job.direction,null,job.late);
       apply(a);
-      if(job.reading&&job.input&&!job.input.continued)
-        void flow.restoreReading(job.reading,live.positions);
       if(!job.editing&&a!=null&&a>0){
         const point=flow.store.point(Math.min(a,state.text.length));
         void flow.jump(point,point,false);
