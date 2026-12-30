@@ -331,10 +331,11 @@ impl Fixed {
 // point is the narrower cmmi7 glyph and has no extra punctuation glue.
 pub(super) struct Number<'a> {
     text: &'a str,
-    width: f32,
+    nucleus: Nucleus,
+    script: Option<Script<'a>>,
 }
 impl<'a> Number<'a> {
-    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+    fn base(src: &'a str) -> Option<((&'a str, Nucleus), &'a str)> {
         let (text, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
         let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
         let width = match text.split_once('.') {
@@ -342,13 +343,31 @@ impl<'a> Number<'a> {
             None if text.len() > 1 && digits(text) => 3.98613 * text.len() as f32,
             _ => return None,
         };
-        Some((Self { text, width }, rest))
+        // The script attaches to the final digit. All digits in cmr7
+        // have zero italic correction, so the entire mn is one nucleus.
+        Some(((text, Nucleus::fixed((width, 4.51111, 0.))), rest))
     }
+
+    fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        let ((text, nucleus), script, rest) = Script::read(src, Self::base)?;
+        Some((
+            Self {
+                text,
+                nucleus,
+                script,
+            },
+            rest,
+        ))
+    }
+
+    fn measure(&self, cramped: bool) -> (f32, f32, f32) {
+        self.nucleus.measure(self.script, cramped)
+    }
+
     fn write(&self, denom: bool, out: &mut String) {
-        write_atom(
-            (self.width, 4.51111, 0.),
+        self.nucleus.write(
             format_args!("<mn>{}</mn>", self.text),
-            None,
+            self.script,
             denom,
             out,
         );
@@ -366,7 +385,7 @@ pub(super) enum Factor<'a> {
 }
 impl<'a> Factor<'a> {
     fn digits(&self) -> bool {
-        matches!(self, Self::Number(_))
+        matches!(self, Self::Number(n) if n.script.is_none())
             || matches!(self, Self::Term(t) if t.base.is_ascii_digit() && t.script.is_none())
     }
 
@@ -499,7 +518,7 @@ impl<'a> Series<'a> {
             let (w, up, down) = match factor {
                 // The radicand is cramped on both sides of the fraction.
                 Factor::Term(t) => t.measure(self.next_base(i), true),
-                Factor::Number(n) => (n.width, 4.51111, 0.),
+                Factor::Number(n) => n.measure(true),
                 Factor::Symbol(s) => s.measure(true),
                 Factor::Factorial => FACTORIAL,
                 Factor::Group(pair, row, script) => {
@@ -591,7 +610,7 @@ impl<'a> Series<'a> {
             }
             width += match factor {
                 Factor::Term(t) => t.measure(self.next_base(i), denom).0,
-                Factor::Number(n) => n.width,
+                Factor::Number(n) => n.measure(denom).0,
                 Factor::Factorial => FACTORIAL.0,
                 Factor::Symbol(s) => s.measure(denom).0,
                 Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
@@ -865,6 +884,38 @@ mod tests {
         for malformed in ["1.", ".1", "1.2.3", "1a", "1 2", ""] {
             let node = format!("<mn>{malformed}</mn>");
             assert!(super::Number::read(&node).is_none());
+        }
+    }
+
+    #[test]
+    fn numeric_bases_keep_the_full_token_and_use_the_script_of_each_argument() {
+        let h = &render(r"$\frac{1.20\times10^{-03}}{0.50^{+10}}$", true)[0].html;
+        for digits in ["1.20", "10", "03", "0.50"] {
+            assert!(h.contains(&format!("<mn>{digits}</mn>")), "{h}");
+        }
+        assert_eq!(h.matches("rm-frac-power").count(), 2, "{h}");
+        assert!(
+            h.contains(r#"voffset=".09536em""#) && h.contains(r#"voffset="-.0046em""#),
+            "{h}"
+        );
+        let h = &render(r"$\frac{10_2^3}{\sqrt{10^{-6}}}$", true)[0].html;
+        assert!(
+            h.contains("rm-frac-pair") && h.contains("rm-script-root"),
+            "{h}"
+        );
+        for invalid in [
+            "<msup><mn>10.</mn><mn>2</mn></msup>",
+            "<msup><mn>10</mn><mn>2</mn></msub>",
+            "<msub><mn>10</mn></msub>",
+        ] {
+            assert!(super::Number::read(invalid).is_none(), "{invalid}");
+        }
+        for tex in [r"$\frac{10^{a_b}}{2}$", r"$\frac{10^3\,12}{2}$"] {
+            let raw = &render(tex, true)[0].html;
+            assert!(
+                raw.contains("<msup>") && !raw.contains("rm-frac-power"),
+                "{tex} {raw}"
+            );
         }
     }
 

@@ -10,7 +10,7 @@ SUITES = (
     "products", "variables", "differentials", "greek-bases", "greek-indices", "signed-scripts", "chains",
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
-    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "number-spacing", "surd-products", "tall-surds",
+    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "numeric-bases", "number-spacing", "surd-products", "tall-surds",
     "indexed-surds", "root-ratios", "operator-surds", "factorial-surds", "group-surds", "symbol-surds",
 )
 COMMANDS = {
