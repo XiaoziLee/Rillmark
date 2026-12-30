@@ -119,10 +119,11 @@ const macRanges=(()=>{
        !/^\n(?:(?:> )*> ?\n)*$/.test(gap))return false;
     return select(event,anchor,pos);
   }
-  const supports=block=>block?.kind==='quote'||block?.kind==='list';
+  const supports=block=>enabled&&['quote','list','paragraph','heading'].includes(block?.kind);
   function continues(block,other,up){
     if(block.quotePart)return !!(other?.quotePart&&(up?block.quotePart.before:block.quotePart.after));
-    return !!(other?.listPart&&(up?block.listPart?.previous:block.listPart?.after));
+    if(block.listPart)return !!(other?.listPart&&(up?block.listPart.previous:block.listPart.after));
+    return !!(other&&(up?adjacent(other,block):adjacent(block,other))&&section(block)&&section(other));
   }
   // Reuse the ordinary vertical arrow's measured column, including soft
   // wraps. Temporarily project the moving endpoint as a caret. No native
@@ -131,8 +132,8 @@ const macRanges=(()=>{
     const {block,field:f,start}=active;
     if(!supports(block)||!event.cancelable||active.inlineEquation||streamSelection.current||
        f.value!==state.text.slice(start,active.end))return false;
-    const plan=macBlocks.describe(f.value,block);
-    if(!plan||!list(plan)&&(plan.tag!=='blockquote'||plan.alert||plan.rows.some(r=>r.draft)))return false;
+    const plan=layout(block,f.value);
+    if(!plan||plan.note||plan.draft||plan.waiting||plan.alert||plan.rows.some(r=>r.draft))return false;
     return endpoint(plan,move);
   }
   // Command+Shift selects the painted line, not the raw textarea line.

@@ -56,7 +56,7 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     });
   }
   function visualRow(value,block,at,up){
-    const plan=macBlocks.describe(value,block);
+    const plan=block.macRange?macRanges.layout(block,value):macBlocks.describe(value,block);
     if(!plan||plan.waiting)return;
     const rows=macBlocks.visible(plan);
     const index=at==null?(up?rows.length-1:0):rows.findIndex(r=>r.start<=at&&r.end>=at);
