@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from './browser.mjs';
-import {pendingSelection} from './support/pending-input.mjs';
+import {pendingSelection,checkRestoredCount} from './support/pending-input.mjs';
 
 await test(async(p,k,_f,q)=>{
   const select=pendingSelection(p,q);
@@ -41,6 +41,9 @@ await test(async(p,k,_f,q)=>{
     }
     assert.ok(await p.evaluate(()=>!dirty&&!pageEdits.size&&!streamInput.pending&&
       !pageHistory.pendingHistory().history.length&&streamSelection.current?.span.direction==='backward'&&exact(null)),when);
+    // A reload invalidates the file URL's worker even while WebKit is
+    // fetching its script. Verify the old count before leaving this case.
+    if(when!=='failed')await checkRestoredCount(p);
   }
 });
 console.log('Rejected cuts and delayed deleteByCut events leave queued text, original bytes and undo intact');
