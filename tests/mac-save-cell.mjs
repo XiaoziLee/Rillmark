@@ -29,6 +29,14 @@ for(const fragment of [false,true])for(const lines of [false,true])await test(as
   assert.equal(await cell.inputValue(),prefix+'v1');
   await cell.fill(prefix+'夏🌙天');
   await cell.evaluate((el,n)=>el.setSelectionRange(n+1,n+3,'backward'),prefix.length);
+  const {compose,commit}=await startPreedit(p);
+  const selected=async()=>assert.deepEqual(await cell.evaluate(el=>[
+    el.value,el.selectionStart,el.selectionEnd,el.selectionDirection
+  ]),[prefix+'夏🌙天',prefix.length+1,prefix.length+3,'backward']);
+  await selected();
+  await compose('yue');await compose('');
+  await selected();
+  assert.ok(await p.evaluate(raw=>state.text.includes(raw+'夏🌙天'),raw));
   await k.press('Meta+s');
   await p.evaluate(()=>{
     const {id}=messages.find(m=>m.op==='liveSavePages');
@@ -36,7 +44,10 @@ for(const fragment of [false,true])for(const lines of [false,true])await test(as
   });
   assert.equal(await p.evaluate(()=>document.activeElement.id),'mac-save-input');
   assert.equal(await q('#mac-save-input').inputValue(),prefix+'夏🌙天');
-  const {compose,commit}=await startPreedit(p);
+  await compose('yue');await compose('');
+  await p.waitForFunction(()=>macSaveInput.current&&!macSaveInput.current.marked);
+  assert.deepEqual(await q('#mac-save-input').evaluate(el=>[el.value,el.selectionStart,el.selectionEnd,el.selectionDirection]),
+    [prefix+'夏🌙天',prefix.length+1,prefix.length+3,'backward']);
   await compose('ri');
   await p.evaluate(async()=>{
     const {id,patches}=messages.find(m=>m.op==='liveSavePages');

@@ -114,6 +114,19 @@ for(const cancel of [false,true])await trial(async({p,k,lock,stateOf,sent})=>{
   assert.equal((await sent('draftPages')).some(m=>m.patches.some(r=>r.text.includes('ming'))),false);
 });
 
+await trial(async({p,lock,stateOf,sent})=>{
+  await p.evaluate(()=>active.field.setSelectionRange(2,4,'backward'));
+  const {success}=await lock();
+  const {compose}=await startPreedit(p);
+  await compose('yue');
+  await success();
+  await compose('');
+  await p.waitForFunction(()=>!pageBusy&&active?.field===document.activeElement);
+  assert.deepEqual(await stateOf(),[8,false,'尾声🌙新',2,4,true,false,false]);
+  assert.equal(await p.evaluate(()=>active.field.selectionDirection),'backward');
+  assert.equal((await sent('liveSavePages')).length,1);
+});
+
 await trial(async({p,k,lock,stateOf})=>{
   await p.evaluate(()=>active.field.setSelectionRange(2,4,'backward'));
   const {success}=await lock();
