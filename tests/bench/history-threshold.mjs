@@ -285,6 +285,10 @@ try{
     const {macIndexSeek}=await import('./mac-index-seek.mjs');
     await macIndexSeek(exercise);
     console.log(checks,'Mac unsaved fences, undo, redo and reopened Markdown agree at the far end');
+  }else if(process.env.RILLMARK_MAC_GIB_DRAG_ONLY==='1'){
+    const {macGiBDrag}=await import('./mac-gib-drag.mjs');
+    await macGiBDrag(exercise);
+    console.log(checks,'Mac GiB page-spanning drag edits, deletion, undo, IME, delayed saves and byte comparisons passed');
   }else if(process.env.RILLMARK_MAC_GIB_QUOTES_ONLY==='1'){
     const {macGiBQuotes}=await import('./mac-gib-lists.mjs');
     await macGiBQuotes(exercise);

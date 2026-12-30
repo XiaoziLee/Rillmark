@@ -349,12 +349,14 @@ const pageHistory=(()=>{
   // The native delta can group several keystrokes. Only reuse an action
   // when both complete source states match the entire outstanding delta.
   function lateEdit(patches){
-    if(!globalThis.__rillMac||patches.length!==1)return;
+    if(!globalThis.__rillMac||!patches.length)return;
     const action=undo.at(-1),span=action?.selection;
-    if(action?.changes.length!==1||!span?.before||!span.after||
-       span.before.remote||span.after.remote||span.formatted)return;
-    const change=action.changes[0],patch=patches[0];
-    if(change.page===patch.page&&change.before===patch.original&&change.after===patch.text)return action;
+    if(action?.changes.length!==patches.length||!span?.before||!span.after||
+       span.after.remote||span.formatted||(!span.before.remote&&patches.length!==1))return;
+    // A drag can cross disk pages. All pages must belong to this one
+    // replacement, including both sides of every former page boundary.
+    if(action.changes.every(({page,before,after},i)=>page===patches[i].page&&
+      before===patches[i].original&&after===patches[i].text))return action;
   }
   function rebase(patches,page,pos,end,direction,remote,late,prior){
     if(!patches.length)return;
@@ -370,7 +372,7 @@ const pageHistory=(()=>{
     const to=pos==null?from:flow.store.point(pos);
     // The first differing character is the destination of Backspace,
     // but undo needs the original caret on the other side of that glyph.
-    const mapped=late&&!remote?localOverlap(late,changes):undefined;
+    const mapped=late&&!remote?projectedSpan(late,changes,null,false):undefined;
     const selection=mapped??(remote?{after:remote}:pos==null?undefined:{after:{start:to,end:flow.store.point(end),direction}});
     const entry={changes,from,to,selection,typing:false};
     record(entry);
