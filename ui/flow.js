@@ -518,6 +518,13 @@ const flow=(()=>{
     schedule();
     return true;
   }
+  // A late index describes the mounted window. While the scrollbar is in
+  // a distant region, visible() can only return a clamped edge of that old
+  // window. Finish the user's seek before rebuilding the old projection.
+  function distantSeek(){
+    return desktop&&window.__rillMac===true&&state.large&&layout&&
+      layout.locate(scrollPane.scrollTop+height()*.4)!=null&&!visibleField();
+  }
   function refreshContext(){
     if(!index||!head()||meta||state.raw)return;
     const first=head(),origin=index;
@@ -525,7 +532,7 @@ const flow=(()=>{
       if(origin!==index||!ctx||first!==head()||meta)return;
       meta=ctx;
       if(composing||state.raw||pageBusy)return;
-      if(active){schedule();return}
+      if(active||distantSeek()){schedule();return}
       settleContext();
     }).catch(err=>{if(origin===index&&first===head())notify('上下文读取失败 · '+err.message)});
   }
@@ -989,13 +996,12 @@ const flow=(()=>{
     frame=0;
     if(!store||!layout||pageBusy||composing)return;
     if(visibleGrid()){paint();return}
-    if(waiting&&meta&&!active&&!state.raw){
-      settleContext();
-      return;
-    }
-    if(waiting&&meta&&!state.raw&&!switching&&active&&!active.contextChecked){
-      active.contextChecked=true;
-      if(settleField())return;
+    if(waiting&&meta&&!state.raw&&!distantSeek()){
+      if(!active){settleContext();return}
+      if(!switching&&!active.contextChecked){
+        active.contextChecked=true;
+        if(settleField())return;
+      }
     }
     if(!state.raw&&!loading&&!failure&&tail()<store.total-1&&typeof needStreamImages==='function'&&
         needStreamImages(state.text)&&!store.triedImage){
