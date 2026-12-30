@@ -6,7 +6,8 @@ import {macTextPoint} from '../helpers/mac-text-point.mjs';
 export async function wideSelection(exercise){
   const page=65536,last=63;
   const title='North shore in May';
-  const words=['### Observation','> '+title,'>','> x','>','> '+title+' again','- [x] Water 🌱'];
+  const formula='\\(x_i^2+y_i^2\\)';
+  const words=['### Observation','> '+title,'>','> x','>','> '+title+formula+' again','- [x] Water 🌱'];
   const lead=words.join('\r\n')+'\r\n\r\n';
   const pages=Array.from({length:last+1},(_,i)=>{
     const s=i===last?lead+'终点\r再见🌙':i?'Document '+i+' here\r\n\r\n':'\ufeff'+lead;
@@ -61,7 +62,10 @@ export async function wideSelection(exercise){
     await key.press('Shift+ArrowDown');await selection(point(plain.indexOf('> x')+3));
     await away();
     await key.press('Shift+ArrowDown');await selection(finish);
-    await key.press('Shift+ArrowLeft');await key.press('Shift+ArrowRight');
+    await away();
+    await key.press('Shift+ArrowRight');await selection(point(finish.offset+formula.length));
+    await away();
+    await key.press('Shift+ArrowLeft');
     if(replacement)await key.insertText(replacement);
     else await key.press('Backspace');
     await p.waitForFunction(()=>dirty&&!flow.reading&&!pageBusy);

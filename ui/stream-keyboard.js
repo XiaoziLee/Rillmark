@@ -67,6 +67,9 @@
       return;
     }
     const {anchor,focus,store}=item;
+    // A raw character step can split the source of an equation or an
+    // emoji alias. Restore its Markdown context before asking streamBreak.
+    streamSelection.mountFocus(item);
     const pos=store.local(focus);
     if(pos==null)return cross(anchor,focus,left);
     const head=store.pieces[0].page>0,tail=store.pieces.at(-1).page<store.total-1;
