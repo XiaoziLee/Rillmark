@@ -60,7 +60,7 @@ await test(async(p,k,f,q)=>{
     assert.equal(await p.evaluate(()=>serialized()),text);
     if(!reduce)await p.screenshot({path:'test-results/mac-'+file.replace('.md','-')+theme+'-'+width+'.png'});
   }
-  for(const [i,label] of (chinese?['上手','源码预览','功能','性能','常见问题']:['Quick start','Source preview','Features','Performance','FAQ']).entries()){
+  for(const [i,label] of (chinese?['上手','动手试写','功能','性能','常见问题']:['Quick start','Writing examples','Features','Performance','FAQ']).entries()){
     const link=q('#paper .static-html a[data-heading]').nth(i);
     await link.click({modifiers:['Meta']});
     assert.equal(await p.evaluate(()=>state.caret),text.indexOf('## '+label+'\n'),label);

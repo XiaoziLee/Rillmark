@@ -85,7 +85,30 @@ test('both readmes lead to two separate published ZIPs and local language-specif
   }
 });
 
-test('the source example matches the actual row, links and available downloads in both languages',()=>{
+test('both install guides and the launch report link to the same two Mac releases as the badges',()=>{
+  const tags=['arm64','x86_64'].map(arch=>project+'/releases/tag/v'+version+'-macos-'+arch);
+  for(const text of [read('docs/Quickstart.md'),read('docs/开始使用.md'),launch]){
+    const links=Array.from(text.matchAll(/\]\(([^)]+\/releases\/tag\/[^)]+)\)/g),m=>m[1]);
+    assert.deepEqual(links,tags);
+  }
+  const checksums=[...launch.matchAll(/ZIP SHA-256 for `([^`]+)`\n\n`([a-f0-9]{64})`/g)];
+  assert.equal(checksums.length,2);
+  assert.equal(new Set(checksums.map(m=>m[2])).size,2);
+  for(const page of pages){
+    const archives=[...page.matchAll(/href="[^"]+\/([^/"]+\.zip)"/g)].map(m=>m[1]);
+    assert.deepEqual(archives,checksums.map(m=>m[1]));
+  }
+  const badge=readFileSync('docs/images/mac-preview.png');
+  for(const [index,page] of pages.entries()){
+    const mark=page.match(/src="docs\/images\/mac-preview\.png" width="(\d+)" alt="([^"]+)"/);
+    assert.ok(mark);
+    assert.ok(Math.abs(badge.readUInt32BE(16)/3-Number(mark[1]))<=1);
+    assert.ok(mark[2].startsWith(index?version+' 试写版':'Preview '+version+' ·'));
+    assert.ok(page.includes(index?'**下载版 '+version+'**':'**Downloads · '+version+'**'));
+  }
+});
+
+test('the writing examples match the published downloads and sample files in both languages',()=>{
   const watch=read('docs/mac-0.33.37/Night-watch.md').split('\n>\n');
   assert.equal(watch.length,72);
   assert.equal(watch[48],'> **02:00** A faint light moves east.');
@@ -113,7 +136,7 @@ test('the source example matches the actual row, links and available downloads i
   const row=note.split('\n').find(line=>line.startsWith('| Height per meter |'));
   assert.equal(row.split('|')[2].trim(),'$\\frac{\\sin\\theta}{\\cos\\theta}$');
   for(const [index,page] of pages.entries()){
-    const heading=index?'源码预览':'Source preview';
+    const heading=index?'动手试写':'Writing examples';
     const example=page.split('## '+heading+'\n')[1].split('\n## ')[0];
     for(const link of ['Night-watch.md','night-watch-light.png','02:00','02:10','**Shift+Return**','**⌘/**','A second light follows.'])
       assert.ok(example.split('<details>')[0].includes(link));
@@ -126,8 +149,7 @@ test('the source example matches the actual row, links and available downloads i
       assert.ok(example.split('<details>')[1].split('</details>')[0].includes(link));
     assert.ok(example.indexOf('<details>')<example.indexOf('Logo.md')&&example.indexOf('</details>')>example.indexOf('Shadow.md'));
     assert.ok(page.includes('href="#'+heading.toLowerCase().replace(' ','-')+'"'));
-    const build=read('Cargo.toml').match(/^version = "([^"]+)"/m)[1];
-    for(const term of [build+' ',version,'Logo.md','./stream-dark.png','docs/mac-0.33.30/picture.png','Tab','Height per meter','\\tan\\theta','⌘Z','Shadow.md','narrow.png','detail-dark.png'])
+    for(const term of ['**'+version+'**','Logo.md','./stream-dark.png','docs/mac-0.33.30/picture.png','Tab','Height per meter','\\tan\\theta','⌘Z','Shadow.md','narrow.png','detail-dark.png'])
       assert.ok(example.includes(term),term);
     assert.ok(example.includes(index?'图片上方':'above the picture'));
     assert.ok(example.includes(index?'图下的路径':'path below it'));

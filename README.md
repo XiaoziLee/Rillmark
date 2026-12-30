@@ -7,20 +7,20 @@
 <h1 align="center">Rillmark</h1>
 <p align="center"><strong>A live Markdown editor for macOS</strong></p>
 <p align="center">
-  <img src="docs/images/mac-preview.png" width="289" alt="Preview 0.33.8 · macOS 13 or later · Rust core">
+  <img src="docs/images/mac-preview.png" width="297" alt="Preview 0.33.37 · macOS 13 or later · Rust core">
 </p>
 
 <p align="center">
-  <strong>Download</strong> &nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.8-macos-arm64/Rillmark-0.33.8-macOS-arm64.zip"><strong>Apple silicon ↓</strong></a> &nbsp;·&nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.8-macos-x86_64/Rillmark-0.33.8-macOS-x86_64.zip"><strong>Intel ↓</strong></a>
+  <strong>Download</strong> &nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.zip"><strong>Apple silicon ↓</strong></a> &nbsp;·&nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.zip"><strong>Intel ↓</strong></a>
 </p>
 
 <p align="center">
-  <a href="#quick-start">Start</a> · <a href="#source-preview">What’s new</a> · <a href="#features">Features</a> · <a href="#performance">Speed</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
+  <a href="#quick-start">Start</a> · <a href="#writing-examples">Examples</a> · <a href="#features">Features</a> · <a href="#performance">Speed</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 Write directly on the formatted page. Type `###` and a space for a heading, or click a fraction to edit its TeX. Press Esc and keep writing. Your document stays a plain `.md` file.
 
-> **Downloads · 0.33.8** · The interface is in Simplified Chinese. Apple hasn’t notarized these builds, so macOS may block the first launch. [Read the installation notes](docs/Quickstart.md) and try a copy of your document first.
+> **Downloads · 0.33.37** · The interface is in Simplified Chinese. Apple hasn’t notarized these builds, so macOS may block the first launch. [Read the installation notes](docs/Quickstart.md) and try a copy of your document first.
 
 ## See it in action
 
@@ -50,9 +50,9 @@ Type `|Time|Distance|` and press Return. Enter `1 s`, press Tab, then enter `170
   <img src="docs/images/table-en-light.webp" width="100%" alt="Two views of the same note. Markdown source and the formatted table showing echo times of 1, 2 and 3 seconds.">
 </picture>
 
-## Source preview
+## Writing examples
 
-Try these examples in the [0.33.37 source build](docs/Build.md). The Mac downloads above are **0.33.8**.
+In **0.33.37**, long quotes keep their formatting while you edit. Try the sample below with either Mac download or [build from source](docs/Build.md).
 
 ### Add a line to the 02:00 entry
 
@@ -181,16 +181,16 @@ Try it in [How tall is the pine?](docs/mac-0.33.27/Shadow.md) with inline math o
 
 ## Performance
 
-Time from app startup to the first document frame signal for the **0.33.8** downloads.
+Time from app startup to the first document frame signal for the **0.33.37** downloads.
 
 | Document | Apple silicon | Intel via Rosetta |
 | --- | ---: | ---: |
-| Short note | 524 ms | 613 ms |
-| 100 MiB | 519 ms | 620 ms |
-| 1 GiB | 518 ms | 619 ms |
-| 100 MiB on one line | 683 ms | 780 ms |
+| Short note | 546 ms | 714 ms |
+| 100 MiB | 552 ms | 684 ms |
+| 1 GiB | 557 ms | 665 ms |
+| 100 MiB on one line | 664 ms | 855 ms |
 
-Medians of five launches on one Apple silicon Mac. Large files load in sections, so indexing continues after the first frame. The first blank launch took 1.70 s on Apple silicon and 2.19 s under Rosetta. [Method and individual runs](docs/Launch.md)
+Medians of five launches on one Apple silicon Mac. Large files load in sections, so indexing continues after the first frame. The first blank launch took 1.95 s on Apple silicon and 2.53 s under Rosetta. [Method and individual runs](docs/Launch.md)
 
 ## FAQ
 

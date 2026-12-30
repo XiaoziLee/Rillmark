@@ -2,7 +2,7 @@
 
 [English](../README.md#performance) · [简体中文](../README.zh-CN.md#性能)
 
-These measurements use the two **0.33.8** ZIPs from [Apple silicon](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.8-macos-arm64) and [Intel](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.8-macos-x86_64). The extracted executables matched the ZIP contents. Both ran on one Apple silicon Mac. Rosetta translated the Intel build. Results on Intel hardware may differ.
+These measurements use the two **0.33.37** ZIPs from [Apple silicon](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-arm64) and [Intel](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-x86_64). The extracted executables matched the ZIP contents. Both ran on one Apple silicon Mac. Rosetta translated the Intel build. Results on Intel hardware may differ.
 
 Each cell below measures milliseconds from the app’s own startup timer to its first frame signal. The editor sends that signal after two animation callbacks. It can still be indexing the rest of a large file. The timer excludes operating system work before the app starts, and the display may present the frame later.
 
@@ -14,27 +14,31 @@ Each round starts a fresh process for each document in the order shown. The firs
 
 | Document | 1 | 2 | 3 | 4 | 5 | Median |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Blank | 1704 | 532 | 514 | 529 | 575 | **532** |
-| Short note | 572 | 524 | 525 | 506 | 518 | **524** |
-| 1 MiB | 595 | 582 | 544 | 532 | 545 | **545** |
-| 100 MiB | 555 | 519 | 513 | 510 | 533 | **519** |
-| 1 GiB | 565 | 522 | 512 | 512 | 518 | **518** |
-| 100 MiB on one line | 736 | 673 | 683 | 673 | 685 | **683** |
+| Blank | 1951 | 586 | 544 | 560 | 544 | **560** |
+| Short note | 834 | 567 | 546 | 546 | 535 | **546** |
+| 1 MiB | 747 | 665 | 592 | 583 | 622 | **622** |
+| 100 MiB | 569 | 644 | 551 | 532 | 552 | **552** |
+| 1 GiB | 557 | 612 | 541 | 535 | 558 | **557** |
+| 100 MiB on one line | 731 | 779 | 645 | 651 | 664 | **664** |
 
-ZIP SHA-256 `ca79646c7576fcb63b783acf74d7f81cfc321c3c7502f1d62e5e8534022053a1`
+ZIP SHA-256 for `Rillmark-0.33.37-macOS-arm64.zip`
+
+`46927c2c434a3ab11b422b83b3db7048832b9a07a18036d64a7309813eb5c817`
 
 ## Intel via Rosetta
 
 | Document | 1 | 2 | 3 | 4 | 5 | Median |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Blank | 2186 | 629 | 610 | 621 | 651 | **629** |
-| Short note | 738 | 632 | 599 | 612 | 613 | **613** |
-| 1 MiB | 678 | 654 | 652 | 638 | 654 | **654** |
-| 100 MiB | 640 | 632 | 620 | 618 | 607 | **620** |
-| 1 GiB | 656 | 628 | 619 | 603 | 608 | **619** |
-| 100 MiB on one line | 848 | 770 | 758 | 780 | 781 | **780** |
+| Blank | 2530 | 684 | 787 | 648 | 800 | **787** |
+| Short note | 947 | 676 | 714 | 662 | 752 | **714** |
+| 1 MiB | 718 | 700 | 724 | 689 | 721 | **718** |
+| 100 MiB | 684 | 654 | 691 | 684 | 664 | **684** |
+| 1 GiB | 677 | 661 | 838 | 658 | 665 | **665** |
+| 100 MiB on one line | 855 | 768 | 857 | 965 | 796 | **855** |
 
-ZIP SHA-256 `a16e313046413010063c62fdd113307684bf7b4bf91fa1234a9d8151ce5810f7`
+ZIP SHA-256 for `Rillmark-0.33.37-macOS-x86_64.zip`
+
+`936c21e6a9cee5cf35ac6fe116400ff042090e2f7936036f0068fd2dec780c6d`
 
 ## Repeat the measurement
 

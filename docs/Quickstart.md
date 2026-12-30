@@ -4,7 +4,7 @@
 
 ## Choose your Mac
 
-Open **Apple menu → About This Mac**. For an Apple M-series chip, choose [Apple silicon](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.8-macos-arm64). For an Intel processor, choose [Intel](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.8-macos-x86_64). Both builds require macOS 13 or later. The interface is currently in Simplified Chinese.
+Open **Apple menu → About This Mac**. For an Apple M-series chip, choose [Apple silicon](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-arm64). For an Intel processor, choose [Intel](https://github.com/XiaoziLee/Rillmark/releases/tag/v0.33.37-macos-x86_64). Both builds require macOS 13 or later. The interface is currently in Simplified Chinese.
 
 Download the ZIP under **Assets**. Each release lists its SHA-256 checksum. Expand the ZIP, move `Rillmark.app` to Applications and open it. The preview uses an ad hoc signature and has not been notarized by Apple. If macOS blocks it, you can [build the app locally](Build.md). Intel testing uses Rosetta on Apple silicon. A physical Intel Mac remains unverified.
 

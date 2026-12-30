@@ -7,20 +7,20 @@
 <h1 align="center">Rillmark · 溪墨</h1>
 <p align="center"><strong>在 Mac 上写 Markdown，边写边排版。</strong></p>
 <p align="center">
-  <img src="docs/images/mac-preview.png" width="289" alt="0.33.8 试写版，macOS 13 及以上，Rust 内核">
+  <img src="docs/images/mac-preview.png" width="297" alt="0.33.37 试写版，macOS 13 及以上，Rust 内核">
 </p>
 
 <p align="center">
-  <strong>下载</strong> &nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.8-macos-arm64/Rillmark-0.33.8-macOS-arm64.zip"><strong>Apple 芯片版 ↓</strong></a> &nbsp;·&nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.8-macos-x86_64/Rillmark-0.33.8-macOS-x86_64.zip"><strong>Intel 版 ↓</strong></a>
+  <strong>下载</strong> &nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-arm64/Rillmark-0.33.37-macOS-arm64.zip"><strong>Apple 芯片版 ↓</strong></a> &nbsp;·&nbsp; <a href="https://github.com/XiaoziLee/Rillmark/releases/download/v0.33.37-macos-x86_64/Rillmark-0.33.37-macOS-x86_64.zip"><strong>Intel 版 ↓</strong></a>
 </p>
 
 <p align="center">
-  <a href="#上手">上手</a> · <a href="#源码预览">新功能</a> · <a href="#功能">功能</a> · <a href="#性能">性能</a> · <a href="#常见问题">常见问题</a> · <a href="README.md">English</a>
+  <a href="#上手">上手</a> · <a href="#动手试写">试写</a> · <a href="#功能">功能</a> · <a href="#性能">性能</a> · <a href="#常见问题">常见问题</a> · <a href="README.md">English</a>
 </p>
 
 键入 `###` 和一个空格，接下来写的就是三级标题。点一下分式，原处就能修改 TeX。按 Esc 收起公式编辑框，接着写下一句。整篇文稿保存为普通的 `.md` 文件。
 
-> **下载版 0.33.8** · 界面为简体中文。安装包使用本地临时签名，尚未经过 Apple 公证。请先看[安装说明](docs/开始使用.md)，用文稿副本试写。
+> **下载版 0.33.37** · 界面为简体中文。安装包使用本地临时签名，尚未经过 Apple 公证。请先看[安装说明](docs/开始使用.md)，用文稿副本试写。
 
 ## 看看怎么写
 
@@ -50,9 +50,9 @@
   <img src="docs/images/table-light.webp" width="100%" alt="同一篇回声记录的 Markdown 源码和排版效果。三行表格分别记录 1、2、3 秒对应的距离。">
 </picture>
 
-## 源码预览
+## 动手试写
 
-用 [0.33.37 源码构建版](docs/构建与测试.md)试试下面的例子。页首的 Mac 安装包仍是 **0.33.8**。
+**0.33.37** 支持在长引用中直接编辑，输入时保留排版。下载对应的 Mac 版，或[从源码构建](docs/构建与测试.md)，就可以试写下面的样稿。
 
 ### 给凌晨两点的记录补一行
 
@@ -181,16 +181,16 @@
 
 ## 性能
 
-下表记录了 **0.33.8** 两个下载版本从应用开始计时到收到文稿首屏信号的耗时。
+下表记录了 **0.33.37** 两个下载版本从应用开始计时到收到文稿首屏信号的耗时。
 
 | 测试文稿 | Apple 芯片 | Intel 经 Rosetta |
 | --- | ---: | ---: |
-| 短笔记 | 524 ms | 613 ms |
-| 100 MiB | 519 ms | 620 ms |
-| 1 GiB | 518 ms | 619 ms |
-| 100 MiB 单行 | 683 ms | 780 ms |
+| 短笔记 | 546 ms | 714 ms |
+| 100 MiB | 552 ms | 684 ms |
+| 1 GiB | 557 ms | 665 ms |
+| 100 MiB 单行 | 664 ms | 855 ms |
 
-在同一台 Apple 芯片 Mac 上分别启动五次，取中位数。长文稿按需读取，首屏出现后仍会继续索引。首次启动空白页时，Apple 芯片版用了 1.70 秒，Intel 转译版用了 2.19 秒。[测量方法与逐次记录](docs/Launch.md)
+在同一台 Apple 芯片 Mac 上分别启动五次，取中位数。长文稿按需读取，首屏出现后仍会继续索引。首次启动空白页时，Apple 芯片版用了 1.95 秒，Intel 转译版用了 2.53 秒。[测量方法与逐次记录](docs/Launch.md)
 
 ## 常见问题
 
