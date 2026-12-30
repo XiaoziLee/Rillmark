@@ -25,7 +25,7 @@ const macRanges=(()=>{
     const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
     const at=back?f.selectionStart:f.selectionEnd;
     const rows=macBlocks.visible(plan),i=rows.findIndex(r=>(left?r.body:r.end)===at);
-    const valid=row=>items?row?.level!=null:row?.depth===1&&!row.heading&&!row.list;
+    const valid=row=>items?row?.level!=null:row?.depth!=null&&!row.draft;
     if(!valid(rows[i]))return false;
     const step=left?-1:1;
     let next=rows[i+step],base=active.start;
@@ -40,11 +40,13 @@ const macRanges=(()=>{
     }
     if(!valid(next))return false;
     const pos=base+(left?next.end:next.body),here=active.start+at;
-    const gap=state.text.slice(Math.min(pos,here),Math.max(pos,here));
-    // List prefixes (including indentation and task state) have already
-    // been parsed. A compact child can share its parent's physical line.
-    if(items?!/^\n{1,2}[^\n]*$/.test(gap)&&!(left?rows[i]:next).compact:
-       !/^\n(?:> ?\n)?> $/.test(gap))return false;
+    // Both endpoints belong to parsed visible rows. Their prefixes can
+    // contain tasks, nested quotes or a heading. Check only the separator
+    // before the destination row. Never swallow an unparsed physical line.
+    const from=Math.min(pos,here),to=left?active.start+rows[i].start:base+next.start;
+    const gap=state.text.slice(from,to);
+    if(items?!/^\n{1,2}$/.test(gap)&&!(left?rows[i]:next).compact:
+       !/^\n(?:(?:> )*> ?\n)*$/.test(gap))return false;
     return select(event,anchor,pos);
   }
   const supports=block=>block?.kind==='quote'||block?.kind==='list';

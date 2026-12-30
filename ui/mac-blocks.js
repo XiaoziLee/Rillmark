@@ -409,7 +409,8 @@ const macBlocks=(()=>{
       append(element,row.body,row.end);
       if(nextBody&&row.end===f.selectionStart&&nextBody.start>=row.end){
         const marker=document.createElement('span');
-        marker.className='mac-text-selection mac-list-break';element.append(marker);
+        marker.className='mac-text-selection '+(row.depth&&!row.list?'mac-quote-break':'mac-list-break');
+        element.append(marker);
       }
     }
     function appendItem(row,levels){
@@ -463,15 +464,7 @@ const macBlocks=(()=>{
           line.classList.add('mac-heading-draft');
           marker(line,row.inner,row.body);
         }
-        append(line,row.body,row.end);
-        // A selected paragraph break has no text node in reading mode.
-        // Paint it after the final character without adding clipboard text.
-        const f=active?.field;
-        if(f?.selectionStart===row.end&&f.selectionEnd>row.end&&
-           /^\n(?:> ?\n)?> $/.test(f.value.slice(row.end,f.selectionEnd))){
-          const mark=document.createElement('span');
-          mark.className='mac-text-selection mac-quote-break';line.append(mark);
-        }
+        if(!gap)appendLabel(line,row);
       }else append(container,row.body,row.end);
     }
   }
