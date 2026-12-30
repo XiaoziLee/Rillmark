@@ -31,7 +31,7 @@ const streamSelection=(()=>{
       if(store.local(point)==null)await flow.jump(point,point,false,valid,{revealSpan:item});
       const at=store.local(point);
       if(valid()&&at!=null)flow.revealSelection(Math.max(0,at-(span.direction==='backward'?0:1)));
-    }else if(item.start&&!state.readOnly&&focus===document.body){
+    }else if(item.start&&!state.readOnly&&(focus===document.body||focus===flow.parkedField)){
       const {start,end,direction}=item;
       await flow.jump(start,end,true,()=>valid()&&!state.readOnly,{direction,keepRange:!!streamSpan.compare(start,end)});
     }
@@ -55,6 +55,7 @@ const streamSelection=(()=>{
     return true;
   }
   function clear(){
+    flow.releaseField();
     remembered=null;
     if(!chosen)return;
     chosen=painted=null;

@@ -12,7 +12,74 @@ const flow=(()=>{
   const blockAt=pos=>blocks.find(b=>b.start<=pos&&b.end>=pos);
   const wrappedText=b=>!!b.listPart||!!b.quotePart||['paragraph','source','context-pending'].includes(b.kind)||
     b.kind==='code'&&b.node?.classList.contains('mac-code-part');
+  // A wheel scroll can replace the entire disk window. Keep just the
+  // focused section connected so even a keyless IME commit still has its
+  // original native target. Nothing from this window belongs to blocks
+  // or active while the user reads a different part of the file.
+  let parked;
+  function releaseField(){
+    const old=parked;
+    parked=null;
+    old?.run.node.remove();
+  }
+  function parkField(){
+    const field=active?.field;
+    if(!desktop||window.__rillMac!==true||!state.large||!field||field!==document.activeElement||
+       switching||state.readOnly||field.readOnly||streamSelection.current||parked||
+       field.value!==state.text.slice(active.start,active.end))return;
+    const run=runs.find(r=>r.node===active.node.parentElement);
+    if(!run||!run.items.includes(active.block))return;
+    parked={owner:active,run,runs,store,pieces:store.pieces,meta,waiting,raw:state.raw};
+    for(const r of runs){
+      if(r!==run){r.node=r.items=null;continue}
+      for(const b of r.items)if(b!==active.block){b.node.remove();b.node=null}
+    }
+    run.node.classList.add('parked-field');
+  }
+  function clearProjection(){
+    if(!parked)return paper.replaceChildren();
+    for(const node of [...paper.children])if(node!==parked.run.node)node.remove();
+  }
+  function resumeField(){
+    if(!parked)return true;
+    const {owner,run,pieces}=parked;
+    const field=owner.field;
+    if(active||store!==parked.store||state.raw!==parked.raw||state.readOnly||switching||pageBusy||
+       field!==document.activeElement||field.readOnly||streamSelection.current||
+       pieces.some(p=>p.raw!==(pageEdits.get(p.page)?.text??p.entry.text)))return false;
+    // A late reply to the abandoned scroll must not take the field back.
+    serial++;loading=failure=null;
+    observer.disconnect();
+    clearProjection();
+    state.text=store.bind(pieces.map(p=>p.entry));
+    runs=parked.runs;meta=parked.meta;waiting=parked.waiting;
+    parked=null;active=owner;
+    paper.toggleAttribute('data-context-pending',waiting);
+    run.node.classList.remove('parked-field');
+    blocks=run.items;
+    markCaret();
+    reflow();
+    mount(run,null,owner);
+    measure();
+    anchor(state.caret,height()*.35);
+    paint();
+    showCaret();
+    refreshContext();
+    schedule();
+    return true;
+  }
+  function resumeInput(event){
+    if(!parked||event.target!==parked.owner.field||event.defaultPrevented)return;
+    if(event.type==='keydown'&&(
+      ['Shift','Meta','Control','Alt','CapsLock','PageDown','PageUp'].includes(event.key)||
+      event.metaKey&&!event.ctrlKey&&!event.altKey&&['j','s','o','n','w','f','z'].includes(event.key.toLowerCase())))return;
+    if(!resumeField()){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }
   function reset(){
+    releaseField();
     observer?.disconnect();
     cancelAnimationFrame(frame);frame=0;
     index?.cancel();index=null;
@@ -339,7 +406,7 @@ const flow=(()=>{
     }
     if(!retained){
       const next=runs.find(o=>o.start>r.start&&o.node);
-      paper.insertBefore(node,next?.node??null);
+      paper.insertBefore(node,next?.node??parked?.run.node??null);
     }
     observer.observe(node);
     return focus;
@@ -600,7 +667,8 @@ const flow=(()=>{
       items:[{start:0,end:0,kind:'paragraph',html:''}]});
     if(!average)average=clamp(runs.reduce((n,r)=>n+r.height,0)/store.pieces.length,30000,550000);
     observer.disconnect();
-    paper.replaceChildren();
+    if(pos!=null)releaseField();
+    clearProjection();
     active=null;blocks=[];composing=false;
     reflow();
     const desired=pos??keep?.pos??0;
@@ -1059,7 +1127,7 @@ const flow=(()=>{
       if(goal==null&&(old.page<first||old.page>=first+count)){schedule();return}
       if(goal==null&&outside){schedule();return}
       const mark=retain&&goal==null?wrappedCaret():null;
-      if(!retain)streamSelection.remember();
+      if(!retain){streamSelection.remember();parkField()}
       state.text=store.bind(records);meta=null;
       let keep;
       if(goal!=null){
@@ -1079,6 +1147,13 @@ const flow=(()=>{
     }).then(ok=>{if(ok)schedule()});
   }
   hooks.start.push(()=>{
+    if(desktop&&window.__rillMac===true){
+      for(const type of ['keydown','beforeinput','input','compositionstart','paste','cut','copy'])
+        window.addEventListener(type,resumeInput,true);
+      document.addEventListener('focusin',e=>{
+        if(parked&&e.target!==parked.owner.field)releaseField();
+      },true);
+    }
     pageReset.push(()=>{reset();state.dense=false});
     pageChanged.push((t,replay)=>{
       if(!index)return;
@@ -1134,6 +1209,7 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
+    resumeField,releaseField,get parkedField(){return parked?.owner.field},
     edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16

@@ -239,7 +239,7 @@ const editCommands=(()=>{
   });
   hooks.key.push((event,key,mod)=>{
     if(mac()&&event.metaKey&&!event.ctrlKey&&!event.altKey&&!event.shiftKey&&key==='j'&&
-       (event.target===active?.field||event.target===document.body||event.target.id==='stream-selection')){
+       (event.target===active?.field||event.target===flow.parkedField||event.target===document.body||event.target.id==='stream-selection')){
       event.preventDefault();if(!event.repeat)reveal();return true;
     }
     let command;

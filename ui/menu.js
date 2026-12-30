@@ -95,6 +95,7 @@ function executeEditorCommand(action){
     document.getElementById(action)?.click();return;
   }
   if(state.readOnly||$('#find-panel')||$('#page-search'))return;
+  if(!flow.resumeField())return;
   // Keyboard focus may be on a different (even identically named) task
   // than the last text caret. Reuse that checkbox's parser-backed index.
   if(action==='toggleTasks'&&focus?.matches('#paper .block input[type=checkbox]')){
