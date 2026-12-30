@@ -581,7 +581,11 @@ const localInline=(()=>{
     const sheet=active.node.querySelector('.inline-sheet');
     if(!sheet||sheet.layout?.source!==field.value)return;
     const math=sheet.layout.runs.find(r=>r.tag==='math'&&r.html&&(left?r.end:r.start)===at);
-    for(const node of sheet.querySelectorAll('.inline-typeset-math,.inline-alias,.inline-punctuation')){
+    for(const node of sheet.querySelectorAll('.inline-typeset-math,.inline-typeset-image,.inline-alias,.inline-punctuation')){
+      // While the label or address is being edited the same preview
+      // remains visible beside its source. Keep native text selection.
+      if(node.picture&&node.previousSibling?.classList?.contains('mac-picture-source')&&
+         !macWholePictureTag(field.value,node.picture,field.selectionStart,field.selectionEnd))continue;
       const offset=offsets.get(node);
       if(Array.isArray(offset)){
         if(offset[left?1:0]===at)return offset[left?0:1];
