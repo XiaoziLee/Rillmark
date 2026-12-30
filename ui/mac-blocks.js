@@ -381,7 +381,11 @@ const macBlocks=(()=>{
       const next=box.checked?'x':' ';
       const caret=[editor.start+f.selectionStart,editor.start+f.selectionEnd,f.selectionDirection];
       editCommands.record(caret,caret,()=>{
-        f.setRangeText(next,at,at+1,'preserve');f.focus({preventScroll:true});syncField(false);
+        f.setRangeText(next,at,at+1,'preserve');f.focus({preventScroll:true});
+        // The one-byte state change keeps both offsets fixed. Some
+        // engines lose the backwards anchor during setRangeText.
+        if(caret[0]!==caret[1])f.setSelectionRange(caret[0]-editor.start,caret[1]-editor.start,caret[2]);
+        syncField(false);
       });
     };
     return box;

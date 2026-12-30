@@ -113,14 +113,17 @@ const macRanges=(()=>{
     if(a===b||!b?.node.contains(event.target)||!section(a)||!section(b))return;
     take(event,sourceOffset(a,from,s.anchorOffset),sourceOffset(b,to,s.focusOffset));
   },true);
-  // Return the original block to the writer as soon as the range
-  // collapses, so Return, Tab and the next IME session have local scope.
+  // Return a collapsed range to its original block. An edit that retains
+  // a selection (such as clicking a task) needs new descriptors instead.
   function restore(field){
     if(!active?.block?.macRange||active.field!==field||field!==document.activeElement||composing||
-       pageBusy||switching||field.selectionStart!==field.selectionEnd||
-       field.value!==state.text.slice(active.start,active.end))return false;
-    const pos=active.start+field.selectionStart;
-    draw(pos,pos,{still:true});showCaret();
+       pageBusy||switching||field.value!==state.text.slice(active.start,active.end))return false;
+    const a=active.start+field.selectionStart,b=active.start+field.selectionEnd;
+    if(a!==b&&active.block.macRange.source===field.value)return false;
+    const direction=field.selectionDirection;
+    draw(a,b,{still:true,keepRange:a!==b,direction});
+    if(a!==b)editCommands.orient(direction);
+    else showCaret();
     return true;
   }
   function select(event,anchor,focus){
