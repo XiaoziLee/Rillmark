@@ -455,6 +455,16 @@ const localInline=(()=>{
     }
     return previous;
   }
+  // Keep the TeX body for direct editing, but move selections across both
+  // delimiters. A selection can also start here and leave this sheet.
+  function gesture(sheet,e){
+    const hit=point(sheet,e);
+    if(!mac||!hit?.node.classList?.contains('inline-typeset-math'))return hit;
+    const math=hit.node.querySelector('math');
+    const edge=math&&macRanges.formulaHit(active.block,math,e.clientX);
+    if(!edge)return;
+    return {...edge,at:edge.at-active.start,math};
+  }
   paper.addEventListener('pointerdown',e=>{
     // WebKit can deliver selectionchange between mousedown and mouseup.
     // Unwrapping an unfocused line here can shift the next paragraph out
@@ -472,7 +482,7 @@ const localInline=(()=>{
     }
     const plain=mac&&!e.shiftKey&&!e.metaKey&&!e.altKey&&!e.ctrlKey;
     const multiple=plain&&e.detail>=2?multiClick(field,e.detail,field.selectionStart):null;
-    const origin=point(sheet,e)??(multiple&&{node:sheet,local:0,at:field.selectionStart});
+    const origin=gesture(sheet,e)??(multiple&&{node:sheet,local:0,at:field.selectionStart});
     if(!origin){clear(field);return}
     // Some engines supply the system click count only on mousedown.
     // Cancel that event instead so it is delivered before pointerup.
@@ -490,7 +500,7 @@ const localInline=(()=>{
   },true);
   document.addEventListener('pointermove',e=>{
     if(!drag||drag.id!==e.pointerId)return;
-    const {sheet,origin}=drag,next=point(sheet,e);
+    const {sheet,origin}=drag,next=gesture(sheet,e);
     if(!next){
       const hit=mac&&!state.large&&macRanges.readerHit(e);
       if(hit){
@@ -519,7 +529,7 @@ const localInline=(()=>{
       refresh();return;
     }
     const click=mac&&!shift&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&start===end;
-    const formula=click&&origin.node.classList?.contains('inline-typeset-math');
+    const formula=click&&origin.math;
     const picture=click&&origin.picture&&sheet.layout?.source===field.value&&origin.picture;
     if(picture){
       [start,end]=macPictureRange(field.value,picture);
@@ -527,8 +537,9 @@ const localInline=(()=>{
              (field.selectionStart!==origin.part[0]||field.selectionEnd!==origin.part[1])){
       [start,end]=origin.part;
     }else if(formula){
-      const row=sheet.layout?.source===field.value&&sheet.layout.runs.find(r=>r.tag==='math'&&r.tail===end);
-      if(row)start=row.body;
+      const row=mathRange(formula);
+      if(!row){refresh();return}
+      start=row.body;end=row.tail;
     }else if(multiple&&start===end)[start,end]=multiple;
     else if(!shift&&start===end&&origin.edit!=null)start=end=origin.edit;
     field.focus({preventScroll:true});

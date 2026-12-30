@@ -124,9 +124,12 @@ const macRanges=(()=>{
     // is over another block. Use the actual glyph under the pointer.
     const target=document.elementFromPoint(x,y);
     if(!target||!paper.contains(target)||active?.node.contains(target)||
-       target.closest('input,button,a,math,img,textarea,.grid-editor'))return;
+       target.closest('input,button,a,img,textarea,.grid-editor'))return;
     const b=blocks.find(it=>it.node?.contains(target));
     if(!section(b))return;
+    const math=hitMacInline(target,x,y);
+    if(math)return formulaHit(b,math,x);
+    if(target.closest('math'))return;
     const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
     if(!hit)return;
     const node=hit.offsetNode??hit.startContainer,local=hit.offset??hit.startOffset;
@@ -137,7 +140,10 @@ const macRanges=(()=>{
     const f=active?.field;
     if(!enabled||!f||active.inlineEquation||f.value!==state.text.slice(active.start,active.end)||
        event.target!==f&&(!event.target.closest('.inline-sheet')||
-         event.target.closest('input,button,a,math,img,.mac-picture-source,.inline-mark')))return;
+         event.target.closest('input,button,a,img,.mac-picture-source,.inline-mark')))return;
+    const math=hitMacInline(event.target,event.clientX,event.clientY);
+    if(math)return formulaHit(active.block,math,event.clientX)?.at;
+    if(event.target.closest('math'))return;
     const at=fieldDropOffset(f,event);
     if(!Number.isInteger(at)||at<0||at>f.value.length)return;
     return active.start+(graphemeAt(f.value,at)?.[0]??at);
@@ -220,6 +226,14 @@ const macRanges=(()=>{
     if(!prose(from))return;
     const a=blocks.find(it=>it.node?.contains(from));
     const f=active?.field;
+    // A native selection may report the last text node before MathML
+    // even when the pointer was released inside the denominator.
+    const math=hitMacInline(event.target,event.clientX,event.clientY);
+    if(math){
+      const target=blocks.find(it=>it.node?.contains(math));
+      if(target===a||!section(a)||!section(target))return;
+      return take(event,sourceOffset(a,from,s.anchorOffset),formulaHit(target,math,event.clientX)?.at);
+    }
     if(f&&active.node.contains(to)&&active.node.contains(event.target)){
       // A native drag into the editor ends on its projected text or
       // on the textarea's container. The old insertion point is neither.
