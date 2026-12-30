@@ -74,7 +74,7 @@ const flow=(()=>{
        field.value!==state.text.slice(active.start,active.end))return;
     const run=runs.find(r=>r.node===active.node.parentElement);
     if(!run||!run.items.includes(active.block))return;
-    parked={owner:active,run,runs,store,pieces:store.pieces,meta,waiting,raw:state.raw};
+    parked={owner:active,run,runs,store,pieces:store.pieces,meta,waiting,raw:state.raw,start:store.point(active.start)};
     for(const r of runs){
       if(r!==run){r.node=r.items=null;continue}
       for(const b of r.items)if(b!==active.block){b.node.remove();b.node=null}
@@ -85,7 +85,20 @@ const flow=(()=>{
     if(!parked)return paper.replaceChildren();
     for(const node of [...paper.children])if(node!==parked.run.node)node.remove();
   }
-  function resumeField(){
+  // Coming back by scrolling should uncover the original selection before
+  // the next key, without recentering the paragraph or transferring focus.
+  function revealParked(){
+    if(!parked||active||loading||switching||waiting||streamSelection.current)return;
+    const start=store.local(parked.start);
+    if(start==null)return;
+    const owner=parked.owner;
+    const b=blocks.find(b=>b.start===start&&b.end-start===owner.end-owner.start);
+    if(!b?.node?.isConnected)return;
+    const rect=b.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
+    if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==owner.field.value)return;
+    return resumeField(rect.top-view.top);
+  }
+  function resumeField(row){
     if(!parked)return true;
     const {owner,run,pieces}=parked;
     const field=owner.field;
@@ -106,9 +119,11 @@ const flow=(()=>{
     reflow();
     mount(run,null,owner);
     measure();
-    anchor(state.caret,height()*.35);
+    if(row==null)anchor(state.caret,height()*.35);
+    else anchor(owner.start,row);
     paint();
-    showCaret();
+    if(row==null)showCaret();
+    else scrollPane.scrollTop+=owner.node.getBoundingClientRect().top-scrollPane.getBoundingClientRect().top-row;
     refreshContext();
     schedule();
     return true;
@@ -1159,6 +1174,7 @@ const flow=(()=>{
     if(outside)center=clamp(Math.floor(target),0,store.total-1);
     else{
       paint();
+      if(revealParked())return;
       if(scrollPane.scrollTop<layout.base+3*h&&head()>0)center=head();
       else if(scrollPane.scrollTop+4*h>layout.end&&tail()<store.total-1)center=tail()+1;
       else return;
