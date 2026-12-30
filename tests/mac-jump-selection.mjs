@@ -57,6 +57,19 @@ await test(async(p,k,f,q)=>{
   await away();await detached();
   await menu('jump-selection');await visible();assert.equal(await selected(),'光与影');
 
+  // A forward drag must still shrink from the right after jumping
+  // back. An undirected range expands into the hidden heading marker.
+  await f.evaluate(t=>t.setSelectionRange(t.selectionStart,t.selectionEnd,'forward'));
+  await away();await detached();await k.press('Meta+j');await visible();
+  assert.equal(await selected(),'光与影');
+  await k.press('Shift+ArrowLeft');
+  assert.equal(await selected(),'光与');
+  await k.press('Backspace');
+  assert.ok(await p.evaluate(()=>pageEdits.get(0).text.startsWith('### 影\n\n')));
+  await k.press('Meta+z');await p.waitForFunction(()=>!dirty&&!!active?.field);
+  assert.equal(await selected(),'光与');
+  assert.equal(await f.evaluate(t=>t.selectionDirection),'forward');
+
   // Remote text keeps its original clipboard data and direction even
   // though the focus endpoint is outside the mounted bytes.
   await p.evaluate(()=>{

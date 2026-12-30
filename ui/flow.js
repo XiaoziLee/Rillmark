@@ -851,10 +851,7 @@ const flow=(()=>{
       // cell or alt-text input cannot represent these source offsets.
       const range=end>pos||opt.keepRange;
       activate(focus.node,focus,pos,end,{...opt,still:true,keepRange:range,imageSource:range||opt.imageSource});
-      const field=active?.field;
-      if(field&&opt.direction==='backward'){
-        field.setSelectionRange(field.selectionStart,field.selectionEnd,'backward');
-      }
+      editCommands.orient(opt.direction);
       measure();
     }
     if(keep)anchor(keep.pos,keep.dy,keep.glyph);

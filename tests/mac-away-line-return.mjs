@@ -25,7 +25,6 @@ for(const [mode,n,direction] of [['list',7326,'backward'],['quote',7841,'forward
     const point={page:Math.floor(at/PAGE),offset:at%PAGE};
     await flow.jump(point,{...point,offset:point.offset+3},true,undefined,{direction});
     window.targetPoint=point;window.expectedPage=pages[point.page].text;window.original=active.field;
-    original.setSelectionRange(original.selectionStart,original.selectionEnd,direction);
   },{mode,n,direction});
   const frame=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
   const read=async(delta=0)=>{
