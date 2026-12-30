@@ -84,6 +84,12 @@ const macRanges=(()=>{
     const edge=macBlocks.visible(plan).at(left?-1:0);
     if(edge)return other.start+(left?edge.end:edge.body);
   }
+  function selectable(path,a,b){
+    if(path.length!==1)return combine(path,a,b);
+    const block=path[0],plan=section(block);
+    return !!plan&&[a,b].every(pos=>macBlocks.visible(plan).some(row=>
+      block.start+row.body<=pos&&pos<=block.start+row.end));
+  }
   // Validate the whole path before taking a pointer selection. In
   // particular, a hidden URL, an unknown hit or an unmounted section
   // must not make a nearby block's end the new deletion boundary.
@@ -93,7 +99,7 @@ const macRanges=(()=>{
        streamSelection.current||Math.abs(anchor-focus)>8192)return false;
     const a=Math.min(anchor,focus),b=Math.max(anchor,focus);
     const path=blocks.filter(it=>it.end>=a&&it.start<=b).flatMap(it=>it.macRange?.members??it);
-    if(!combine(path,a,b))return false;
+    if(!selectable(path,a,b))return false;
     getSelection().removeAllRanges();
     return select(event,anchor,focus);
   }
@@ -165,9 +171,21 @@ const macRanges=(()=>{
     paper.addEventListener('pointerdown',event=>{
       stop();
       const f=active?.field;
-      if(!f||event.target!==f||event.button||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||
+      if(event.button||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey||
          event.defaultPrevented||!['mouse','pen'].includes(event.pointerType)||state.large||state.raw||
-         state.readOnly||composing||switching||pageBusy||active.inlineEquation||active.block.kind!=='paragraph'||
+         state.readOnly||composing||switching||pageBusy||active?.inlineEquation)return;
+      // Browsers start a native selection on an arbitrary MathML leaf.
+      // Keep the verified side of the equation from the actual press.
+      // A stationary click still opens the TeX body via pickMacInline.
+      const {clientX:x,clientY:y}=event;
+      const math=state.inline&&hitMacInline(event.target,x,y);
+      if(math&&!math.closest('.editing,a,button')){
+        const block=blocks.find(b=>b.node?.contains(math));
+        const edge=section(block)&&formulaHit(block,math,x);
+        if(edge)drag={id:event.pointerId,source:state.text,block,math,x,y,anchor:edge.at};
+        return;
+      }
+      if(!f||event.target!==f||active.block.kind!=='paragraph'||
          active.node.matches('.local-format,.live')||!section(active.block))return;
       drag={id:event.pointerId,f,source:state.text};
     },true);
@@ -186,6 +204,7 @@ const macRanges=(()=>{
     document.addEventListener('pointermove',event=>{
       if(!drag||event.pointerId!==drag.id)return;
       if(!(event.buttons&1))return stop();
+      if(drag.math)return;
       const edge=hit(event);
       if(!paint)return;
       if(!edge||Math.abs(drag.anchor-edge.at)>8192){paint.delete(key);return}
@@ -199,6 +218,18 @@ const macRanges=(()=>{
     },true);
     document.addEventListener('pointerup',event=>{
       if(!drag||event.pointerId!==drag.id)return;
+      if(drag.math){
+        const {source,block,math,x,y,anchor}=drag;
+        stop();
+        if(source!==state.text||!math.isConnected||!blocks.includes(block)||
+           Math.hypot(event.clientX-x,event.clientY-y)<4||formulaHit(block,math,x)?.at!==anchor)return;
+        const target=document.elementFromPoint(event.clientX,event.clientY);
+        if(!target||!paper.contains(target)||hitMacInline(target,event.clientX,event.clientY)===math)return;
+        const at=active?.node.contains(target)?
+          editingHit({target,clientX:event.clientX,clientY:event.clientY}):readerHit(event)?.at;
+        take(event,anchor,at);
+        return;
+      }
       const edge=hit(event),anchor=drag.anchor;
       stop();
       if(edge)take(event,anchor,edge.at);
@@ -234,7 +265,7 @@ const macRanges=(()=>{
     const math=hitMacInline(event.target,event.clientX,event.clientY);
     if(math){
       const target=blocks.find(it=>it.node?.contains(math));
-      if(target===a||!section(a)||!section(target))return;
+      if(!section(a)||!section(target))return;
       return take(event,sourceOffset(a,from,s.anchorOffset),formulaHit(target,math,event.clientX)?.at);
     }
     if(f&&active.node.contains(to)&&active.node.contains(event.target)){
@@ -453,11 +484,7 @@ const macRanges=(()=>{
       if(streamSelection.moveFocus(item,pos))flow.revealSelection(Math.max(0,pos-(pos===edge.block.end?1:0)));
       return true;
     }
-    if(path.length===1){
-      const block=path[0],plan=section(block);
-      if(!plan||![a,b].every(pos=>macBlocks.visible(plan).some(r=>
-          block.start+r.body<=pos&&pos<=block.start+r.end)))return false;
-    }else if(!combine(path,a,b))return false;
+    if(!selectable(path,a,b))return false;
     let moved=false;
     streamSelection.clear();
     try{

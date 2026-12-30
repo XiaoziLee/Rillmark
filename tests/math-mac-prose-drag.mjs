@@ -11,10 +11,12 @@ await test(async(p,k,f,q)=>{
     const r=m.getBoundingClientRect();
     return [r.left+r.width*(right ? .76 : .24),r.top+r.height/2];
   },right);
-  for(const dense of [false,true])for(const mode of ['editor','reader','within','shift','origin']){
+  for(const dense of [false,true])for(const mode of ['editor','reader','within','shift','origin',
+      'cold-out','cold-in','cold-same','cold-cross','to-editor']){
     for(const right of [false,true]){
       const text=doc+(dense?'\n\nLow hills'.repeat(3500):'');
-      const word=mode==='within'?'Upstream':right?'green':'North';
+      const same=['within','cold-in','cold-same'].includes(mode);
+      const word=same?'Upstream':(right!==(mode==='cold-cross'))?'green':'North';
       const x=text.indexOf(word)+2,y=text.indexOf(token)+(right?token.length:0);
       const [a,b]=[Math.min(x,y),Math.max(x,y)];
       const at=mode==='editor'||mode==='origin'?text.indexOf('morning')+2:x;
@@ -22,9 +24,10 @@ await test(async(p,k,f,q)=>{
         state.inline=syntaxFeatures.emoji=true;loadFile({name:'Shore.md',text});
       },text);
       const start=await macTextPoint(p,word,2);
-      await p.evaluate(at=>draw(at),at);
+      if(!mode.startsWith('cold-'))await p.evaluate(at=>draw(at),at);
       const end=await edge(right);
-      const reverse=mode==='origin',from=reverse?end:start,to=reverse?start:end;
+      const reverse=['origin','cold-out','cold-same','cold-cross','to-editor'].includes(mode);
+      const from=reverse?end:start,to=reverse?start:end;
       if(mode==='shift'){
         await k.down('Shift');
         try{await p.mouse.click(...to)}finally{await k.up('Shift')}
