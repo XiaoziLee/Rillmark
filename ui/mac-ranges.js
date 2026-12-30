@@ -47,7 +47,7 @@ const macRanges=(()=>{
        !/^\n(?:> ?\n)?> $/.test(gap))return false;
     return select(event,anchor,pos);
   }
-  const supports=block=>!!block?.quotePart||block?.kind==='list';
+  const supports=block=>block?.kind==='quote'||block?.kind==='list';
   function continues(block,other,up){
     if(block.quotePart)return !!(other?.quotePart&&(up?block.quotePart.before:block.quotePart.after));
     return !!(other?.listPart&&(up?block.listPart?.previous:block.listPart?.after));
@@ -62,7 +62,7 @@ const macRanges=(()=>{
     const a=f.selectionStart,b=f.selectionEnd,direction=f.selectionDirection;
     const back=direction==='backward',at=back?a:b;
     const plan=macBlocks.describe(f.value,block);
-    if(!plan||!list(plan)&&(!block.quotePart||plan.rows.some(r=>r.list||r.heading||r.depth!==1)))return false;
+    if(!plan||!list(plan)&&(plan.tag!=='blockquote'||plan.alert||plan.rows.some(r=>r.list||r.heading||r.depth!==1)))return false;
     if(!plan.rows.some(r=>r.body<=at&&at<=r.end))return false;
     if(a===b)return move(start+at);
     let moved=false;

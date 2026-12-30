@@ -5,10 +5,13 @@ await test(async(p,k,f,q)=>{
   await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
   await p.reload();await q('body[data-ready]').waitFor();
   const row='> abcdefghijklmnop';
-  for(const sep of ['\n>\n','\n']){
-    const text=Array(190).fill(row).join(sep);
+  for(const count of [8,190])for(const sep of ['\n>\n','\n> \n','\n']){
+    const text=Array(count).fill(row).join(sep);
     const step=sep.length+row.length;
-    const end=await p.evaluate(text=>{loadFile({name:'Shift.md',text});return blocks[0].end},text);
+    const end=await p.evaluate(({text,step,sep})=>{
+      loadFile({name:'Shift.md',text});
+      return blocks[0].quotePart?blocks[0].end:text.indexOf(sep,3*step);
+    },{text,step,sep});
     for(const back of [false,true]){
       const move=back?'Up':'Down',reverse=back?'Down':'Up',d=back?-step:step;
       const origin=end-11+(back?step:0);
