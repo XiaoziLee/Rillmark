@@ -386,7 +386,17 @@ const macBlocks=(()=>{
     };
     return box;
   }
-  function mount(plan,view,append,marker){
+  function mount(plan,view,append,marker,breakEnd){
+    const f=active.field;
+    const nextBody=breakEnd??(f.selectionEnd>f.selectionStart&&plan.rows.find(row=>row.body===f.selectionEnd));
+    if(plan.parts){
+      view.classList.add('mac-structured','mac-range');
+      for(const part of plan.parts){
+        const item=document.createElement('div');
+        mount(part,item,append,marker,nextBody);view.append(item);
+      }
+      return;
+    }
     const container=plan.alert?.shell.cloneNode(true)??document.createElement(plan.tag);
     view.classList.add('mac-structured');
     if(plan.waiting)container.className='mac-prefix';
@@ -403,8 +413,6 @@ const macBlocks=(()=>{
     }
     // Give an otherwise invisible selected break a highlight without a
     // text node. Its prefix stays out of both the display and native IME.
-    const f=active.field;
-    const nextBody=f.selectionEnd>f.selectionStart&&plan.rows.find(row=>row.body===f.selectionEnd);
     function appendLabel(element,row){
       append(element,row.body,row.end);
       if(nextBody&&row.end===f.selectionStart&&nextBody.start>=row.end){
@@ -465,15 +473,15 @@ const macBlocks=(()=>{
           marker(line,row.inner,row.body);
         }
         if(!gap)appendLabel(line,row);
-      }else append(container,row.body,row.end);
+      }else appendLabel(container,row);
     }
   }
-  function current(event,range=false){
+  function current(event,range=false,arrows=false){
     const f=event.target;
     if(!enabled||f!==active?.field||composing||event.isComposing||event.keyCode===229||
        state.readOnly||state.raw||pageBusy||switching||event.defaultPrevented||streamSelection.current||
        !range&&f.selectionStart!==f.selectionEnd)return;
-    const plan=describe(f.value,active.block);
+    const plan=arrows?macRanges.layout(active.block,f.value):describe(f.value,active.block);
     if(!plan||plan.waiting||plan.note)return;
     const at=f.selectionStart,row=plan.rows.find(r=>r.start<=at&&r.end>=at);
     if(row)return {f,row,at,plan};
@@ -650,7 +658,7 @@ const macBlocks=(()=>{
         }
       }
       if(key==='arrowright'||key==='end'||key==='arrowleft'||key==='home'){
-        const info=current(event,true);
+        const info=current(event,true,event.shiftKey);
         if(event.shiftKey&&!event.altKey&&!event.ctrlKey&&(key==='arrowleft'||key==='arrowright')){
           const left=key==='arrowleft';
           if(event.metaKey?macRanges.line(event,info,left):macRanges.extend(event,info,left))return true;

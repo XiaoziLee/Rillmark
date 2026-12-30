@@ -387,6 +387,7 @@ function syncField(typing){
   const shrinking=state.dense&&value.length<active.end-active.start;
   replaceActive(value,typing);
   markCaret();
+  if(macRanges.restore(field))return;
   styleField();
   if(active.showCodeCaret&&active.node.classList.contains('fence-scroll')&&field.scrollWidth>field.clientWidth)
     active.showCodeCaret();
@@ -547,7 +548,10 @@ function draw(pos=null,end=pos,opt={}){
   if(!state.readOnly&&(pos!==null||!blocks.length)){
     pos??=0;end??=pos;
     if(pos===end)macQuotes.openGap(blocks,pos);
-    else if(opt.keepRange)macQuotes.combine(blocks,pos,end);
+    else if(opt.keepRange){
+      macQuotes.combine(blocks,pos,end);
+      macRanges.combine(blocks,pos,end);
+    }
     target=blocks.find(b=>pos>=b.start&&pos<=b.end);
     target??=macFinalGrid(blocks,pos,opt.macEdge);
     if(opt.gridGap&&target?.kind==='table'&&pos===(opt.gridGap.leading?target.start:target.end))target=null;

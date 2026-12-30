@@ -8,6 +8,9 @@
 @media screen{
   body.mac-writing #paper .mac-marked-text{text-decoration:underline;text-underline-offset:.16em}
   body.mac-writing #paper .mac-structured > :first-child{margin:0;white-space:pre-wrap}
+  body.mac-writing #paper .mac-range > .mac-structured{min-height:1.75em}
+  body.mac-writing #paper .mac-range > .mac-structured + .mac-structured{margin-top:var(--page-spacing,1em)}
+  body.mac-writing #paper .mac-range > .mac-structured + .mac-structured:has(> :is(h2,h3)){margin-top:1.65em}
   body.mac-writing #paper .mac-structured blockquote{margin:0}
   body.mac-writing #paper blockquote:not(.markdown-alert)>p:first-child{margin-top:0}
   body.mac-writing #paper blockquote:not(.markdown-alert)>p:last-child{margin-bottom:0}

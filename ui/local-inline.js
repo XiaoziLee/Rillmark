@@ -26,7 +26,8 @@ const localInline=(()=>{
   }
   function project(field){
     const source=field?.value;
-    const plan=source&&field===active?.field?macBlocks.describe(source,active.block):null;
+    const plan=source&&field===active?.field?(active.block.macRange?
+      macRanges.layout(active.block,source):macBlocks.describe(source,active.block)):null;
     // The table picker temporarily owns focus. Keep the paragraph in
     // reading form without changing the real selection or its direction.
     const preview=mac&&field!==document.activeElement&&!!$('#new-table[open]');
@@ -328,6 +329,7 @@ const localInline=(()=>{
     if(drag||leaving&&leaving.field===active?.field)return;
     const f=active?.field;
     if(!f||composing&&active.node.querySelector('.mac-marked-text'))return;
+    if(macRanges.restore(f))return;
     if(mac&&f!==document.activeElement&&$('#web-action[open]')&&
        active.node.querySelector('.inline-sheet a[data-external]'))return;
     // A picture menu retains its exact DOM target until it closes. Focus

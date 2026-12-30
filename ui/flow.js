@@ -279,7 +279,10 @@ const flow=(()=>{
     if(selection){
       const {pos,end}=selection;
       if(pos===end)macQuotes.openGap(items,pos);
-      else macQuotes.combine(items,pos,end);
+      else{
+        macQuotes.combine(items,pos,end);
+        macRanges.combine(items,pos,end);
+      }
       focus=items.find(b=>pos>=b.start&&pos<=b.end&&end<=b.end);
       focus??=macFinalGrid(items,pos,selection.macEdge);
       if(selection.gridGap&&focus?.kind==='table'&&focus.end===pos)focus=null;

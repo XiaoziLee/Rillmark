@@ -1,6 +1,72 @@
 // A hidden paragraph or item marker is one selectable break. Keep the
 // native field in source coordinates, with a fixed anchor in either direction.
 const macRanges=(()=>{
+  const enabled=desktop&&window.__rillMac===true;
+  // Use existing, independently parsed blocks. Reinterpreting the whole
+  // selection as one Markdown fragment can turn a paragraph into a list
+  // continuation or a second heading into part of the first heading.
+  function layout(block,value){
+    if(!enabled||state.raw||state.readOnly||sourceFragment(block)||value.length>8192)return;
+    if(block.macRange)return block.macRange.source===value?block.macRange:undefined;
+    const plan=macBlocks.describe(value,block);
+    if(plan)return plan;
+    if(block.kind==='paragraph'&&!value.includes('\n')&&!projectContents.isMarker(state.text,block))
+      return {tag:'p',rows:[{start:0,body:0,end:value.length}]};
+  }
+  function section(block){
+    if(!block||block.listPart||block.quotePart||block.end-block.start>8192||
+       /<(?:img|video|audio|pre|table|button)\b|image-missing|footnote-ref/.test(block.html||''))return;
+    const plan=layout(block,state.text.slice(block.start,block.end));
+    if(plan&&!plan.alert&&!plan.note&&!plan.waiting&&!plan.draft&&!plan.suffix&&
+       !plan.rows.some(row=>row.draft))return plan;
+  }
+  function adjacent(a,b){
+    return b.start>a.end&&b.start-a.end<=2&&b.end-a.start<=8192&&
+      /^\n{1,2}$/.test(state.text.slice(a.end,b.start));
+  }
+  function combine(items,a,b){
+    if(!enabled||state.raw||state.readOnly||a>=b||b-a>8192)return;
+    const first=items.findIndex(it=>it.start<=a&&a<=it.end);
+    if(first<0||items[first].end>=b)return;
+    const start=items[first].start,parts=[],rows=[];
+    for(let i=first;i<items.length&&i-first<64;i++){
+      const block=items[i],base=block.start-start;
+      if(i>first&&!adjacent(items[i-1],block))return;
+      const plan=section(block);
+      if(!plan||plan.parts||rows.length+plan.rows.length>256)return;
+      const part={...plan,rows:plan.rows.map(r=>({...r,start:r.start+base,body:r.body+base,end:r.end+base,
+        list:r.list&&{...r.list,start:r.list.start+base,end:r.list.end+base}}))};
+      parts.push(part);
+      rows.push(...macBlocks.visible(part));
+      if(block.end<b)continue;
+      // Both endpoints must refer to visible text or a true writing
+      // boundary. Explicit source ranges inside a marker remain raw.
+      if(![a,b].every(pos=>rows.some(row=>row.body<=pos-start&&pos-start<=row.end)))return;
+      const end=block.end,source=state.text.slice(start,end);
+      items.splice(first,parts.length,{start,end,kind:'paragraph',html:'',macRange:{source,rows,parts}});
+      return;
+    }
+  }
+  function outside(event,left,anchor){
+    const block=active.block,i=blocks.indexOf(block);
+    if(i<0||!section(block))return false;
+    const other=state.dense||state.large?flow.adjacent(block,left):blocks[i+(left?-1:1)];
+    if(!other||!(left?adjacent(other,block):adjacent(block,other)))return false;
+    const plan=section(other);
+    if(!plan)return false;
+    const edge=macBlocks.visible(plan).at(left?-1:0);
+    return select(event,anchor,other.start+(left?edge.end:edge.body));
+  }
+  // Return the original block to the writer as soon as the range
+  // collapses, so Return, Tab and the next IME session have local scope.
+  function restore(field){
+    if(!active?.block?.macRange||active.field!==field||field!==document.activeElement||composing||
+       pageBusy||switching||field.selectionStart!==field.selectionEnd||
+       field.value!==state.text.slice(active.start,active.end))return false;
+    const pos=active.start+field.selectionStart;
+    draw(pos,pos,{still:true});showCaret();
+    return true;
+  }
   function select(event,anchor,focus){
     event.preventDefault();
     const left=Math.min(anchor,focus),right=Math.max(anchor,focus);
@@ -9,6 +75,7 @@ const macRanges=(()=>{
     const f=active?.field;
     if(!f||left<active.start||right>active.end)return true;
     f.setSelectionRange(left-active.start,right-active.start,direction);
+    if(restore(f))return true;
     markCaret();styleField();
     const highlights=active.node.querySelectorAll('.mac-text-selection');
     const target=direction==='backward'?highlights[0]:highlights[highlights.length-1];
@@ -20,15 +87,18 @@ const macRanges=(()=>{
   function extend(event,info,left){
     if(!info||active.inlineEquation||!event.cancelable)return false;
     const {f,plan}=info,items=list(plan);
-    if(!items&&plan.tag!=='blockquote')return false;
+    if(plan.draft||plan.waiting||f.value!==state.text.slice(active.start,active.end))return false;
     const back=f.selectionDirection==='backward';
     const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
     const at=back?f.selectionStart:f.selectionEnd;
     const rows=macBlocks.visible(plan),i=rows.findIndex(r=>(left?r.body:r.end)===at);
-    const valid=row=>items?row?.level!=null:row?.depth!=null&&!row.draft;
-    if(!valid(rows[i]))return false;
+    if(i<0)return false;
     const step=left?-1:1;
     let next=rows[i+step],base=active.start;
+    if(plan.parts&&next)return select(event,anchor,base+(left?next.end:next.body));
+    if(!next&&!active.block.listPart&&!active.block.quotePart)return outside(event,left,anchor);
+    const valid=row=>items?row?.level!=null:row?.depth!=null&&!row.draft;
+    if(!valid(rows[i]))return false;
     if(!next){
       const part=items?active.block.listPart:active.block.quotePart;
       if(!(left?(items?part?.previous:part?.before):part?.after))return false;
@@ -132,5 +202,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {extend,select,vertical,supports,continues,line};
+  return {layout,combine,restore,extend,select,vertical,supports,continues,line};
 })();
