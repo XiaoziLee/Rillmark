@@ -113,7 +113,7 @@ RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_AWAY_ONLY=1 node tests/bench/history-thr
 Select part of a cell containing an escaped pipe. Scroll far enough to hide the cell and save. The same row should stay in view. Type to replace the original selection, then undo. The disk test compares the whole 1 GiB file after each save and after reopening. To vary the starting row, set `RILLMARK_GRID_START` to `1201`, `1240` or `1297`.
 
 ```sh
-node tests/run.cjs --reuse --engine=webkit mac-away-return mac-away-reflow mac-away-cell mac-away-cell-save mac-table-reading
+node tests/run.cjs --reuse --engine=webkit mac-away-return mac-away-reflow mac-away-cell mac-away-cell-return mac-away-cell-save mac-table-reading
 RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_GRID_AWAY_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 

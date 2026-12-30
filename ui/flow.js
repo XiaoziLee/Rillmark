@@ -108,9 +108,22 @@ const flow=(()=>{
   // the next key, without recentering the paragraph or transferring focus.
   function revealParked(){
     if(!parked||active||loading||switching||waiting||streamSelection.current)return;
+    const {owner,cell}=parked;
+    // A read window may split the same table at another line. Wait for
+    // the actual cell row, even when the surrounding fragment changed.
+    if(cell&&cell.wholeRow==null){
+      const pos=store.local(cell.point);
+      if(pos==null)return;
+      const b=blocks.find(b=>b.gridPart&&b.start<=pos&&pos<b.end);
+      if(!b?.node?.isConnected||b.gridPart.header!==owner.block.gridPart.header)return;
+      const rect=streamTable.rowBox(b,pos,cell.source);
+      if(!rect?.height)return;
+      const view=scrollPane.getBoundingClientRect();
+      if(rect.bottom<=view.top||rect.top>=view.bottom)return;
+      return resumeField(rect.top-view.top);
+    }
     const start=store.local(parked.start);
     if(start==null)return;
-    const owner=parked.owner;
     const b=blocks.find(b=>b.start===start&&b.end-start===owner.end-owner.start);
     if(!b?.node?.isConnected)return;
     const rect=b.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
@@ -138,10 +151,14 @@ const flow=(()=>{
     reflow();
     mount(run,null,owner);
     measure();
+    const pin=row!=null&&owner.fragmentCell?field.closest('tr'):owner.node;
     if(row==null)anchor(state.caret,height()*.35);
-    else anchor(owner.start,row);
+    else{
+      const offset=pin===owner.node?0:pin.getBoundingClientRect().top-owner.node.getBoundingClientRect().top;
+      anchor(owner.start,row-offset);
+    }
     paint();
-    if(row!=null)scrollPane.scrollTop+=owner.node.getBoundingClientRect().top-scrollPane.getBoundingClientRect().top-row;
+    if(row!=null)scrollPane.scrollTop+=Math.round(pin.getBoundingClientRect().top-scrollPane.getBoundingClientRect().top-row);
     else if(cell)field.scrollIntoView({block:'nearest',inline:'nearest'});
     else showCaret();
     refreshContext();

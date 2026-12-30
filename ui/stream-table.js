@@ -84,13 +84,15 @@ const streamTable=(()=>{
     }
     return visible;
   }
-  function rowBox(b,pos){
+  function rowBox(b,pos,source){
     const table=b.node.querySelector(':scope > .table table');
     if(!table)return;
     const lines=rows(b);
     if(lines.length!==table.rows.length)return;
-    const i=lines.findIndex((line,i)=>i>0&&b.start+line.start===pos);
-    if(i>0)return table.rows[i].getBoundingClientRect();
+    const i=lines.findIndex(line=>line&&b.start+line.start===pos);
+    if(i<0||i===0&&source==null)return;
+    if(source!=null&&state.text.slice(pos,b.start+lines[i].end)!==source)return;
+    return table.rows[i].getBoundingClientRect();
   }
   function lineAt(b,cell){
     const line=rows(b)[cell.parentElement.rowIndex];
