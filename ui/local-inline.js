@@ -555,6 +555,15 @@ const localInline=(()=>{
   function handoff(event){
     if(drag?.id===event.pointerId)drag=null;
   }
+  // Projected math can survive a redraw for horizontal scrolling. Match
+  // both its current source offsets and its exact MathML before a drag.
+  function mathRange(math){
+    const atom=math.closest('.inline-typeset-math'),sheet=atom?.closest('.inline-sheet');
+    if(!sheet||!active?.node.contains(sheet)||sheet.layout?.source!==active.field?.value||
+       active.field.value!==state.text.slice(active.start,active.end))return;
+    const run=sheet.layout.runs.find(r=>r.tag==='math'&&r.tail===offsets.get(atom));
+    if(run?.html===math.outerHTML)return run;
+  }
   // Only a painted token is a single Shift-arrow stop. The same source
   // can be visible as literal text inside code or in a TeX editing field.
   function glyphStep(field,at,left){
@@ -606,5 +615,5 @@ const localInline=(()=>{
       yield {node,from,start:0,end:node.length};
     }
   }
-  return {clear,project,markedRange,schedule,origin,handoff,point,arrowRuns,glyphStep,cellView,multiClick};
+  return {clear,project,markedRange,schedule,origin,handoff,point,mathRange,arrowRuns,glyphStep,cellView,multiClick};
 })();

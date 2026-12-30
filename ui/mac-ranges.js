@@ -97,6 +97,26 @@ const macRanges=(()=>{
     getSelection().removeAllRanges();
     return select(event,anchor,focus);
   }
+  // The DOM order inside a fraction bears no relationship to the TeX
+  // spelling. Select on the near side of the whole verified expression.
+  function formulaHit(block,math,x){
+    if(!enabled||!state.inline||state.raw||!supports(block)||!block.node?.contains(math))return;
+    const rect=math.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const right=x-rect.left>=rect.width/2;
+    let offset;
+    if(active?.block===block){
+      const run=localInline.mathRange(math);
+      if(run)offset=right?run.end:run.start;
+    }else{
+      const source=state.text.slice(block.start,block.end);
+      const span=inlineFormulaSpans(block,source)?.find(row=>row.node===math);
+      if(span)offset=right?span.to:span.from;
+    }
+    if(offset==null)return;
+    const node=math.parentNode,local=Array.prototype.indexOf.call(node.childNodes,math)+Number(right);
+    return {node,local,at:block.start+offset};
+  }
   function readerHit(event){
     if(!enabled||state.large||state.raw||state.readOnly||composing||switching||pageBusy)return;
     const {clientX:x,clientY:y}=event;
@@ -521,5 +541,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,formulaHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();

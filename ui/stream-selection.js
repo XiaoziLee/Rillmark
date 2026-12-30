@@ -120,8 +120,14 @@ const streamSelection=(()=>{
     streamInput.ready(item);
   }
   function point(e){
-    if(e.target.closest('button,input,textarea,select,a,img,math,.grid-editor,.doc-toc'))return;
+    if(e.target.closest('button,input,textarea,select,a,img,.grid-editor,.doc-toc'))return;
     const b=blocks.find(b=>b.node?.contains(e.target));
+    const math=mac&&hitMacInline(e.target,e.clientX,e.clientY);
+    if(math){
+      const hit=macRanges.formulaHit(b,math,e.clientX);
+      return hit&&flow.store.point(hit.at);
+    }
+    if(e.target.closest('math'))return;
     if(b?.literal)return flow.store.point(streamLiteral.point(e,b));
     if(b?.gridPart){
       const pos=streamTable.point(b,e);

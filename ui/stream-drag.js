@@ -119,10 +119,13 @@ const streamDrag=(()=>{
     // The last pointermove may have been coalesced. Never commit a
     // stale multi-paragraph preview when the pointer returned to its start.
     const view=scrollPane.getBoundingClientRect();
-    const focus=hit(view)??(still?anchor:drag.focus);
+    // An unresolved in-paper release (for example a stale MathML node)
+    // cannot authorize deletion all the way to an earlier preview.
+    const inside=desktop&&window.__rillMac===true&&y>=view.top&&y<=view.bottom;
+    const focus=hit(view)??(still?anchor:inside?null:drag.focus);
     stop();
-    if(!focus)return;
     consume(e);
+    if(!focus)return;
     streamSelection.select(anchor,focus,x,y);
   }
   function consume(e){
