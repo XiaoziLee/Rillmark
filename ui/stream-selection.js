@@ -98,7 +98,15 @@ const streamSelection=(()=>{
     let data;
     if(mac&&item.data&&focus!==anchor){
       try{data=streamSpan.resize(item,pageEdits,streamSpan.ordered(anchor,focus))}
-      catch(error){notify(error.message);return false}
+      catch(error){
+        // The requested range is no longer actionable. Retire the old
+        // clipboard bytes before a following Delete, cut or IME commit.
+        // A Shift step back into bounds will revalidate the whole span.
+        const failed=pending(anchor,focus);
+        if(failed)failed.reason=error.message;
+        notify(error.message);
+        return !!failed;
+      }
     }
     select(anchor,focus,undefined,undefined,data);
     return true;
