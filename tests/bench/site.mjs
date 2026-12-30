@@ -4,8 +4,8 @@ import {readFileSync, readdirSync, lstatSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
-import {browserType} from './browser.mjs';
-import {downloads, homepage, version} from '../site/release.mjs';
+import {browserType} from '../browser.mjs';
+import {downloads, homepage, version} from '../../site/release.mjs';
 
 const input = process.argv[2];
 const live = input === homepage;

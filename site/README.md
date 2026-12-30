@@ -21,9 +21,9 @@ From the project root, choose a new output directory for every build.
 mkdir -p test-results
 work=$(mktemp -d test-results/site.XXXXXX)
 node site/build.mjs "$work/Rillmark" "$release_snapshot"
-node tests/site.mjs "$work/Rillmark" "$work"
-RILLMARK_ENGINE=webkit node tests/site.mjs "$work/Rillmark"
-RILLMARK_ENGINE=firefox node tests/site.mjs "$work/Rillmark"
+node tests/bench/site.mjs "$work/Rillmark" "$work"
+RILLMARK_ENGINE=webkit node tests/bench/site.mjs "$work/Rillmark"
+RILLMARK_ENGINE=firefox node tests/bench/site.mjs "$work/Rillmark"
 ```
 
 ## Publish
@@ -34,5 +34,5 @@ sources, test output, installer files and local history. Pages serves
 static files directly with `.nojekyll`. Each download points to the
 corresponding architecture-specific GitHub Release.
 
-After deployment, run `node tests/site.mjs https://xiaozilee.github.io/Rillmark/`
+After deployment, run `node tests/bench/site.mjs https://xiaozilee.github.io/Rillmark/`
 and independently compare both public DMGs with the verified local files.
