@@ -535,7 +535,8 @@ impl<'a> Series<'a> {
                 Factor::Factorial => 2.2639,
                 Factor::Symbol(s) => s.metrics.0 + extra(s.power),
                 Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
-                Factor::Function(_) | Factor::Root(_) => return None,
+                Factor::Root(root) => root.advance(),
+                Factor::Function(_) => return None,
             };
         }
         Some(width)
@@ -681,10 +682,13 @@ impl<'a> InlineArgument<'a> {
             Self::Symbol(s) => s.write(denom, out),
             Self::Function(f) => f.write(None, denom, out),
             Self::Series(series) => {
-                // Keep long grouped numbers centered even when the host
-                // rounds every digit group and every thin space down.
-                let spacing = series.0.iter().any(|(sign, _)| *sign == Some(THIN));
-                let width = spacing.then(|| series.inner_advance(denom)).flatten();
+                // Keep grouped digits and compound radicals centered when
+                // a host rounds each individual advance to its layout grid.
+                let measured = series
+                    .0
+                    .iter()
+                    .any(|(sign, factor)| *sign == Some(THIN) || matches!(factor, Factor::Root(_)));
+                let width = measured.then(|| series.inner_advance(denom)).flatten();
                 if let Some(w) = width {
                     write!(out, r#"<mpadded width="{:.5}em">"#, w / 7.).unwrap();
                 }

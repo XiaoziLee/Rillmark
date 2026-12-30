@@ -1,12 +1,13 @@
-//! The sign in a 7pt numerator or denominator comes from cmsy7.
-//! The shortest Latin Modern radical instead scales a 10pt sign down.
-//! Preserve the script glyphs but restore the original advance and gap.
+//! TeX first tries cmsy7 in a text fraction. A descending letter under
+//! a power can require the full cmsy10 sign. In both cases the enclosed
+//! expression keeps its original cramped script size.
 use super::{Argument, Script, Term, factor::Series};
 use std::fmt::Write;
 
 pub(super) struct Root<'a> {
     arg: Series<'a>,
     sign: (f32, f32, f32),
+    tall: bool,
 }
 
 // The radical always sets its content in cramped style, even in the
@@ -45,24 +46,42 @@ impl<'a> Root<'a> {
         let (arg, tail) = Series::radicand(s.strip_prefix("<msqrt>")?)?;
         let rest = tail.strip_prefix("</msqrt>")?;
         let (advance, h, d) = arg.root_metrics()?;
-        // In TeX's 7pt script style the rule is .33998pt and its
-        // clearance is 1.25 rules. Split the sign's remaining height.
-        let rule = 0.33998;
-        let gap = 1.25 * rule;
-        let extra = (7.0 - h - d - rule - gap) / 2.;
-        // A taller expression needs a different sign. Preserve
-        // native stretching rather than squeezing e.g. x²+y².
+        // The requested clearance uses the 7pt rule even when TeX
+        // chooses the next sign. The bar then inherits that sign's
+        // thickness and half the unused depth goes above the argument.
+        let gap = 1.25 * 0.33998;
+        let tall = h + d + gap + 0.33998 > 7.;
+        let (size, width, rule) = if tall {
+            (10., 8.33336, 0.39998)
+        } else {
+            (7., 6.56947, 0.33998)
+        };
+        let extra = (size - h - d - rule - gap) / 2.;
         if extra < 0. {
             return None;
         }
         let above = h + 2. * rule + gap + extra;
-        let sign = (6.56947 + advance, above, 7. + rule - above);
-        Some((Self { arg, sign }, rest))
+        let sign = (width + advance, above, size + rule - above);
+        Some((Self { arg, sign, tall }, rest))
+    }
+
+    pub(super) fn advance(&self) -> f32 {
+        self.sign.0
     }
 
     pub(super) fn write(&self, out: &mut String) {
         let (w, h, d) = self.sign;
         let (w, h, d) = (w / 7., h / 7., d / 7.);
+        if self.tall {
+            // The outer box is in 7pt units. Inside the enlarged sign the
+            // shift back to the text baseline is measured in 10pt units.
+            let shift = h - 0.869 / 0.7;
+            let reverse = -0.7 * shift;
+            write!(out,r#"<mpadded class="rm-script-root" width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em" voffset="{shift:.5}em"><msqrt scriptlevel="0"><mpadded height=".74em" depth=".135em" voffset="{reverse:.5}em"><mrow scriptlevel="1">"#).unwrap();
+            self.arg.write(true, out);
+            out.push_str("</mrow></mpadded></msqrt></mpadded>");
+            return;
+        }
         // The visible .833em sign sits in the centre of a .9385em
         // advance. Offer the same .875em box to the sign for every
         // letter; otherwise Gecko can shorten it above a descender.
@@ -128,9 +147,27 @@ mod tests {
     }
 
     #[test]
+    fn a_tall_script_radical_changes_the_sign_only() {
+        // TeX Live 2026, article 10pt. The box for sqrt(x²+y²) has
+        // dimensions 31.11942 x (7.743 + 2.65697) inside the fraction.
+        let src = r#"<msqrt><mrow><msup><mi>x</mi><mn>2</mn></msup><mo lspace="0" rspace="0">+</mo><msup><mi>y</mi><mn>2</mn></msup></mrow></msqrt>"#;
+        let root = Root::read(src).unwrap().0;
+        let (w, h, d) = root.sign;
+        assert!(root.tall && (w - 31.11942).abs() < 0.001, "{w}");
+        assert!(
+            (h - 7.743).abs() < 0.001 && (d - 2.65697).abs() < 0.001,
+            "{h} {d}"
+        );
+        let html = &render(r"$\frac{\sqrt{x^2+y^2}}{\sqrt{x^2+1}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches(r#"<msqrt scriptlevel="0">"#).count(), 1);
+        assert_eq!(html.matches(r#"voffset="-.0046em""#).count(), 3);
+    }
+
+    #[test]
     fn mixed_roots_do_not_partially_style_unsupported_arguments() {
         for tex in [
-            r"$\frac{1+\sqrt{x^2+y^2}}{2a}$",
+            r"$\frac{1+\sqrt{x^2+y^n}}{2a}$",
             r"$\frac{a-\sqrt{x+\sqrt{y}}}{2a}$",
             r"$\frac{-b+\sqrt{b^2-4a\,c}}{2a}$",
             r"$\frac{a+\sqrt{x}}{2\,b}$",
@@ -155,7 +192,7 @@ mod tests {
         // a different advance for plus and minus in the radicand.
         assert_eq!(html.matches(r#"height="0.91670em""#).count(), 2, "{html}");
         for src in [
-            r"$\frac{1}{\sqrt{x^2+y^2}}$",
+            r"$\frac{1}{\sqrt{x^2+y_2^2}}$",
             r"$\frac{1}{\sqrt{x_i}}$",
             r"$\frac{1}{\sqrt{x^n}}$",
             r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",
