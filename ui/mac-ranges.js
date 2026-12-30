@@ -43,8 +43,9 @@ const macRanges=(()=>{
       // boundary. Explicit source ranges inside a marker remain raw.
       if(![a,b].every(pos=>rows.some(row=>row.body<=pos-start&&pos-start<=row.end)))return;
       const end=block.end,source=state.text.slice(start,end);
-      items.splice(first,parts.length,{start,end,kind:'paragraph',html:'',macRange:{source,rows,parts}});
-      return;
+      const members=items.slice(first,i+1);
+      items.splice(first,parts.length,{start,end,kind:'paragraph',html:'',macRange:{source,rows,parts,members}});
+      return true;
     }
   }
   function outside(event,left,anchor){
@@ -57,6 +58,34 @@ const macRanges=(()=>{
     const edge=macBlocks.visible(plan).at(left?-1:0);
     return select(event,anchor,other.start+(left?edge.end:edge.body));
   }
+  // Validate the whole path before taking a pointer selection. In
+  // particular, a hidden URL, an unknown hit or an unmounted section
+  // must not make a nearby block's end the new deletion boundary.
+  function take(event,anchor,focus){
+    if(!enabled||anchor==null||focus==null||focus===anchor||!event.cancelable||event.defaultPrevented||
+       state.raw||state.large||state.readOnly||composing||switching||pageBusy||active?.inlineEquation||
+       streamSelection.current||Math.abs(anchor-focus)>8192)return false;
+    const a=Math.min(anchor,focus),b=Math.max(anchor,focus);
+    const path=blocks.filter(it=>it.end>=a&&it.start<=b).flatMap(it=>it.macRange?.members??it);
+    if(!combine(path,a,b))return false;
+    getSelection().removeAllRanges();
+    return select(event,anchor,focus);
+  }
+  if(enabled)paper.addEventListener('pointerdown',event=>{
+    const f=active?.field;
+    if(!event.shiftKey||event.button||event.ctrlKey||event.metaKey||event.altKey||!f||
+       f!==document.activeElement||state.raw||state.large||state.readOnly||composing||switching||pageBusy||
+       active.node.contains(event.target)||event.target.closest('input,button,a,math,img,textarea,.grid-editor')||
+       f.value!==state.text.slice(active.start,active.end))return;
+    const b=blocks.find(it=>it.node?.contains(event.target));
+    if(!section(b))return;
+    const {clientX:x,clientY:y}=event;
+    const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
+    if(!hit)return;
+    const focus=sourceOffset(b,hit.offsetNode??hit.startContainer,hit.offset??hit.startOffset);
+    const anchor=active.start+(f.selectionDirection==='backward'?f.selectionEnd:f.selectionStart);
+    take(event,anchor,focus);
+  },true);
   // Return the original block to the writer as soon as the range
   // collapses, so Return, Tab and the next IME session have local scope.
   function restore(field){
