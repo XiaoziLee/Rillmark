@@ -505,6 +505,8 @@ const localInline=(()=>{
   }
   // Use the offsets attached while painting this exact editor. Only walk
   // the rest of the current line and its neighbour, even in a long block.
+  // Return the requested boundary on normal exhaustion. An unknown
+  // offset or a walk cut short by the budget cannot establish that edge.
   function* arrowRuns(sheet,up,limit,anchor){
     // A displayed entity, escape, smart mark or emoji is a single stop
     // with two source edges. Its inner text has no independent offset.
@@ -519,22 +521,23 @@ const localInline=(()=>{
     walk.currentNode=anchor??sheet.querySelector('.inline-caret');
     for(let i=0;i<512;i++){
       const node=up?walk.previousNode():walk.nextNode();
-      if(!node)return;
+      if(!node)return limit;
       const from=offsets.get(node);
       if(node.nodeType===1){
         if(Array.isArray(from)&&!node.picture){
           const [start,end]=from;
-          if(up?end<=limit:start>=limit)return;
+          if(up?end<=limit:start>=limit)return limit;
           yield {node,from:start,to:end,glyph:true};
           continue;
         }
         const run=node.picture??sheet.layout.runs.find(r=>r.tag==='math'&&r.tail===from);
-        if(!run||(up?run.end<=limit:run.start>=limit))return;
+        if(!run)return;
+        if(up?run.end<=limit:run.start>=limit)return limit;
         yield {node,from:run.start,to:run.end,body:run.body};
         continue;
       }
       if(from==null)return; // An atom does not have per-character offsets.
-      if(up?from+node.length<=limit:from>=limit)return;
+      if(up?from+node.length<=limit:from>=limit)return limit;
       yield {node,from,start:0,end:node.length};
     }
   }

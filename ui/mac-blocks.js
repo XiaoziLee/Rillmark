@@ -658,8 +658,10 @@ const macBlocks=(()=>{
       }
       if(key==='arrowright'||key==='end'||key==='arrowleft'||key==='home'){
         const info=current(event,true);
-        if(event.shiftKey&&!event.altKey&&!mod&&(key==='arrowleft'||key==='arrowright')&&
-           macRanges.extend(event,info,key==='arrowleft'))return true;
+        if(event.shiftKey&&!event.altKey&&!event.ctrlKey&&(key==='arrowleft'||key==='arrowright')){
+          const left=key==='arrowleft';
+          if(event.metaKey?macRanges.line(event,info,left):macRanges.extend(event,info,left))return true;
+        }
         if(info?.plan.suffix&&info.at>=info.row.body&&info.f.selectionEnd<=info.row.end){
           const {f,row,at}=info;
           const left=key==='arrowleft'||key==='home';

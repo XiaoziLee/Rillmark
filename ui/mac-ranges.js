@@ -59,16 +59,70 @@ const macRanges=(()=>{
     const {block,field:f,start}=active;
     if(!supports(block)||!event.cancelable||active.inlineEquation||streamSelection.current||
        f.value!==state.text.slice(start,active.end))return false;
-    const a=f.selectionStart,b=f.selectionEnd,direction=f.selectionDirection;
-    const back=direction==='backward',at=back?a:b;
     const plan=macBlocks.describe(f.value,block);
     if(!plan||!list(plan)&&(plan.tag!=='blockquote'||plan.alert||plan.rows.some(r=>r.list||r.heading||r.depth!==1)))return false;
-    if(!plan.rows.some(r=>r.body<=at&&at<=r.end))return false;
-    if(a===b)return move(start+at);
+    return endpoint(plan,move);
+  }
+  // Command+Shift selects the painted line, not the raw textarea line.
+  // Search only text runs touching the caret. A built-up equation or a
+  // single displayed emoji must be selected at its complete source edges.
+  function line(event,info,left){
+    if(!info||!event.cancelable||active.inlineEquation||info.plan.draft)return false;
+    return endpoint(info.plan,(anchor,at,row)=>{
+      const box=projectedCaretBox(active.field);
+      if(!box?.height||row.draft)return false;
+      const sheet=active.node.querySelector('.inline-sheet');
+      if(!sheet?.querySelector('.inline-caret'))return false;
+      const limit=left?row.body:row.end;
+      const center=box.top+box.height/2;
+      const here=r=>r.height&&r.top<=center&&r.bottom>=center;
+      const range=document.createRange();
+      const runs=localInline.arrowRuns(sheet,left,limit);
+      let pos=at;
+      while(true){
+        const {value,done}=runs.next();
+        // At the real edge include hidden delimiters and link targets.
+        // At a soft wrap stop at the last glyph we measured.
+        if(done){pos=value??pos;break}
+        const {node,from,to,start,end}=value;
+        if(node.nodeType!==3){
+          if(!here(node.getBoundingClientRect()))break;
+          pos=left?from:to;
+          continue;
+        }
+        // If a text node wraps, find the first or last glyph on this
+        // line. An empty range at a wrap can report both lines.
+        const extent=end-start;
+        let lo=0,hi=extent;
+        while(lo<hi){
+          const n=Math.ceil((lo+hi)/2);
+          const i=left?end-n:start+n-1;
+          range.setStart(node,i);range.setEnd(node,i+1);
+          if(here(range.getBoundingClientRect()))lo=n;
+          else hi=n-1;
+        }
+        if(!lo)break;
+        pos=from+(left?end-lo:start+lo);
+        if(lo<extent){
+          const span=graphemeAt(node.data,left?end-lo:start+lo-1);
+          if(span)pos=from+span[left?0:1];
+          break;
+        }
+      }
+      return select(event,anchor,active.start+pos);
+    });
+  }
+  function endpoint(plan,move){
+    const {field:f,start}=active;
+    const a=f.selectionStart,b=f.selectionEnd,direction=f.selectionDirection;
+    const back=direction==='backward',at=back?a:b;
+    const row=macBlocks.visible(plan).find(r=>r.body<=at&&at<=r.end);
+    if(!row)return false;
+    if(a===b)return move(start+at,at,row);
     let moved=false;
     try{
       f.setSelectionRange(at,at);styleField();
-      moved=move(start+(back?b:a));
+      moved=move(start+(back?b:a),at,row);
       return moved;
     }finally{
       if(!moved&&active?.field===f){
@@ -76,5 +130,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {extend,select,vertical,supports,continues};
+  return {extend,select,vertical,supports,continues,line};
 })();
