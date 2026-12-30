@@ -131,8 +131,22 @@ const macRanges=(()=>{
     const from=s.anchorNode,to=s.focusNode;
     const prose=node=>node?.nodeType===3&&paper.contains(node)&&
       !node.parentElement.closest('.editing,textarea,button,math,.image-missing,.footnote-ref,.doc-toc');
-    if(!prose(from)||!prose(to))return;
-    const a=blocks.find(it=>it.node?.contains(from)),b=blocks.find(it=>it.node?.contains(to));
+    if(!prose(from))return;
+    const a=blocks.find(it=>it.node?.contains(from));
+    const f=active?.field;
+    if(f&&active.node.contains(to)&&active.node.contains(event.target)){
+      // A native drag into the editor ends on its projected text or
+      // on the textarea's container. The old insertion point is neither.
+      if(!section(a)||!section(active.block)||f.value!==state.text.slice(active.start,active.end)||
+         event.target!==f&&(!event.target.closest('.inline-sheet')||
+           event.target.closest('input,button,a,math,img,.mac-picture-source,.inline-mark')))return;
+      const at=fieldDropOffset(f,event);
+      if(!Number.isInteger(at)||at<0||at>f.value.length)return;
+      const focus=active.start+(graphemeAt(f.value,at)?.[0]??at);
+      return take(event,sourceOffset(a,from,s.anchorOffset),focus);
+    }
+    if(!prose(to))return;
+    const b=blocks.find(it=>it.node?.contains(to));
     // The single-block path can verify literal text. Across paragraphs,
     // the native selection contains generated breaks and task controls.
     // Map both actual text nodes independently in their own reader blocks.
