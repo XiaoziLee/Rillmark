@@ -329,6 +329,10 @@ try{
     const {macGiBPictures}=await import('./mac-gib-pictures.mjs');
     await macGiBPictures(exercise);
     console.log(checks,'Mac GiB picture edits, tag deletion, formula replacement, late path input, undo and disk checks passed');
+  }else if(process.env.RILLMARK_MAC_GIB_THUMB_ONLY==='1'){
+    const {macGiBThumb}=await import('./mac-gib-thumb.mjs');
+    await macGiBThumb(exercise);
+    console.log(checks,'Mac GiB scroll thumb round trips, table selection, edits, undo and byte checks passed');
   }else if(process.env.RILLMARK_MAC_GIB_GRID_AWAY_ONLY==='1'){
     const {macGiBGridAway}=await import('./mac-gib-grid-away.mjs');
     await macGiBGridAway(exercise);
