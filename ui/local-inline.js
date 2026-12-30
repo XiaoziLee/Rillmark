@@ -457,17 +457,33 @@ const localInline=(()=>{
   document.addEventListener('pointermove',e=>{
     if(!drag||drag.id!==e.pointerId)return;
     const {sheet,origin}=drag,next=point(sheet,e);
-    if(!next||next.at===drag.end)return;
-    drag.end=next.at;
+    if(!next){
+      const hit=mac&&!state.large&&macRanges.readerHit(e);
+      if(hit){
+        drag.outside=true;
+        getSelection().setBaseAndExtent(origin.node,origin.local,hit.node,hit.local);
+      }
+      return;
+    }
+    if(next.at===drag.end&&!drag.outside)return;
+    drag.outside=false;drag.end=next.at;
     getSelection().setBaseAndExtent(origin.node,origin.local,next.node,next.local);
   },true);
   function release(e){
     if(leaving?.id===e.pointerId){leaving=null;schedule()}
     if(!drag||e.pointerId!==drag.id)return;
-    let {sheet,field,start,end,origin,shift,multiple}=drag;drag=null;
+    let {sheet,field,start,end,origin,shift,multiple,outside}=drag;drag=null;
     if(!sheet.isConnected||field!==active?.field)return;
     getSelection().removeAllRanges();
     if(e.type==='pointercancel'){clear(field);return}
+    if(outside){
+      // Resolve the release point again after any scroll or reflow.
+      // An uncertain hit must not replace the last partial local range.
+      const hit=e.type==='pointerup'&&macRanges.readerHit(e);
+      if(hit&&sheet.layout?.source===field.value&&field.value===state.text.slice(active.start,active.end)&&
+         macRanges.take(e,active.start+start,hit.at))return;
+      refresh();return;
+    }
     const click=mac&&!shift&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&start===end;
     const formula=click&&origin.node.classList?.contains('inline-typeset-math');
     const picture=click&&origin.picture&&sheet.layout?.source===field.value&&origin.picture;

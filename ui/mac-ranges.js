@@ -71,20 +71,31 @@ const macRanges=(()=>{
     getSelection().removeAllRanges();
     return select(event,anchor,focus);
   }
+  function readerHit(event){
+    if(!enabled||state.large||state.raw||state.readOnly||composing||switching||pageBusy)return;
+    const {clientX:x,clientY:y}=event;
+    // A live paragraph may own pointer capture even when the pointer
+    // is over another block. Use the actual glyph under the pointer.
+    const target=document.elementFromPoint(x,y);
+    if(!target||!paper.contains(target)||active?.node.contains(target)||
+       target.closest('input,button,a,math,img,textarea,.grid-editor'))return;
+    const b=blocks.find(it=>it.node?.contains(target));
+    if(!section(b))return;
+    const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
+    if(!hit)return;
+    const node=hit.offsetNode??hit.startContainer,local=hit.offset??hit.startOffset;
+    const at=sourceOffset(b,node,local);
+    if(at!=null)return {node,local,at};
+  }
   if(enabled)paper.addEventListener('pointerdown',event=>{
     const f=active?.field;
     if(!event.shiftKey||event.button||event.ctrlKey||event.metaKey||event.altKey||!f||
-       f!==document.activeElement||state.raw||state.large||state.readOnly||composing||switching||pageBusy||
-       active.node.contains(event.target)||event.target.closest('input,button,a,math,img,textarea,.grid-editor')||
+       f!==document.activeElement||active.node.contains(event.target)||
        f.value!==state.text.slice(active.start,active.end))return;
-    const b=blocks.find(it=>it.node?.contains(event.target));
-    if(!section(b))return;
-    const {clientX:x,clientY:y}=event;
-    const hit=document.caretPositionFromPoint?.(x,y)??document.caretRangeFromPoint?.(x,y);
+    const hit=readerHit(event);
     if(!hit)return;
-    const focus=sourceOffset(b,hit.offsetNode??hit.startContainer,hit.offset??hit.startOffset);
     const anchor=active.start+(f.selectionDirection==='backward'?f.selectionEnd:f.selectionStart);
-    take(event,anchor,focus);
+    take(event,anchor,hit.at);
   },true);
   if(enabled)paper.addEventListener('mouseup',event=>{
     if(event.button||event.defaultPrevented||event.shiftKey||event.metaKey||event.altKey||event.ctrlKey||
@@ -248,5 +259,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,restore,extend,select,vertical,supports,continues,line};
+  return {layout,combine,restore,readerHit,take,extend,select,vertical,supports,continues,line};
 })();
