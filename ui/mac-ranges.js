@@ -251,6 +251,8 @@ const macRanges=(()=>{
     const back=f.selectionDirection==='backward';
     const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
     const at=back?f.selectionStart:f.selectionEnd;
+    const atom=localInline.glyphStep(f,at,left);
+    if(atom!=null)return select(event,anchor,active.start+atom);
     const pos=breakPosition(active.block,plan,at,left);
     if(pos===active.start+at){event.preventDefault();return true}
     return pos!=null&&select(event,anchor,pos);

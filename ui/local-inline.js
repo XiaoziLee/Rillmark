@@ -555,6 +555,19 @@ const localInline=(()=>{
   function handoff(event){
     if(drag?.id===event.pointerId)drag=null;
   }
+  // Only a painted token is a single Shift-arrow stop. The same source
+  // can be visible as literal text inside code or in a TeX editing field.
+  function glyphStep(field,at,left){
+    const sheet=active.node.querySelector('.inline-sheet');
+    if(!sheet||sheet.layout?.source!==field.value)return;
+    const math=sheet.layout.runs.find(r=>r.tag==='math'&&r.html&&(left?r.end:r.start)===at);
+    for(const node of sheet.querySelectorAll('.inline-typeset-math,.inline-alias,.inline-punctuation')){
+      const offset=offsets.get(node);
+      if(Array.isArray(offset)){
+        if(offset[left?1:0]===at)return offset[left?0:1];
+      }else if(math&&offset===math.tail)return left?math.start:math.end;
+    }
+  }
   // Use the offsets attached while painting this exact editor. Only walk
   // the rest of the current line and its neighbour, even in a long block.
   // Return the requested boundary on normal exhaustion. An unknown
@@ -593,5 +606,5 @@ const localInline=(()=>{
       yield {node,from,start:0,end:node.length};
     }
   }
-  return {clear,project,markedRange,schedule,origin,handoff,point,arrowRuns,cellView,multiClick};
+  return {clear,project,markedRange,schedule,origin,handoff,point,arrowRuns,glyphStep,cellView,multiClick};
 })();
