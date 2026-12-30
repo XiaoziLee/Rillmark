@@ -117,6 +117,15 @@ node tests/run.cjs --reuse --engine=webkit mac-away-return mac-away-reflow mac-a
 RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_GRID_AWAY_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 
+Drag the scroll thumb from the middle of a long file to either end and back. Check the first visible row in reading mode, then repeat with a selection inside a cell. The 1 GiB test covers both a fixed scroll offset and the same fraction of the track. It checks the selected cell, deletes a character, undoes the change and compares the saved bytes, including text entered while saving.
+
+In a long list or quote, select a repeated word and scroll away. Reverse the wheel until the word comes back. Try ⌘J on a second pass. For a forward selection, ⇧← should shrink it by one character. Repeat after switching to source and back with ⌘/ twice.
+
+```sh
+node tests/run.cjs --reuse --engine=webkit mac-reading-thumb mac-away-thumb mac-away-line-return mac-jump-selection mac-source-direction
+RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_THUMB_ONLY=1 node tests/bench/history-threshold.mjs
+```
+
 ### Check a fraction and its square root
 
 Try `\frac{\sqrt{x_i^2+y_i^2}}{n}` and `\sqrt{\frac{x_i^2+y_i^2}{n}}` in inline math. Look for white space between the exponent and the bar. The first command checks the reference dimensions with pdfTeX, amsmath and amssymb. The browser tests compare four text sizes in the editor and exported HTML, then check the painted strokes in the editor.
@@ -129,12 +138,15 @@ In `\frac{1}{\sqrt{\sigma_i^2+\tau_i^2}}`, look at the right edge of each slante
 
 In `\frac{1.20\times10^{-03}}{0.50^{+10}}`, check that the decimal zeros and exponent signs survive export. In `\frac{x_i^{n+1}}{\sqrt{\sigma_{n-1}^{-1}}}`, check the gap between the two scripts and the clearance below the radical bar.
 
+Compare `\frac{e^{-2x}}{n}` and `\frac{e^{2-x}}{n}`. The sign changes position. In `\frac{x_i^{-0.5}}{\sqrt{e^{-0.50t}}}`, check that the decimal point is clear and the trailing zero survives export.
+
 ```sh
 python3 -B tests/bench/verify-fractions.py
 node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-operator-surds math-fraction-operators math-fraction-slash math-fraction-function-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-symbol-surds math-fraction-group-surds math-fraction-factorial-surds math-fraction-greek-indices
 node tests/run.cjs --reuse --engine=webkit math-fraction-signed-scripts math-fraction-numeric-bases math-fraction-compound-pairs
+node tests/run.cjs --reuse --engine=webkit math-fraction-decimal-scripts math-fraction-signed-products
 ```
 
 ### Add a line inside a long quote
