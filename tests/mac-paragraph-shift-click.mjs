@@ -1,25 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from './browser.mjs';
+import {macTextPoint} from './helpers/mac-text-point.mjs';
 
 await test(async(p,k,f,q)=>{
   await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
   await p.reload();await q('body[data-ready]').waitFor();
   const doc='### Upstream **river**\n\n> A clear morning\n\n- [x] Bright waters\n\nBelow green banks';
-  const hit=async(word,index)=>{
-    const point=await p.evaluate(({word,index})=>{
-      const it=document.createTreeWalker(paper,NodeFilter.SHOW_TEXT),r=document.createRange();
-      while(it.nextNode()){
-        const n=it.currentNode,pos=n.data.indexOf(word);
-        if(pos<0||n.parentElement.closest('textarea'))continue;
-        r.setStart(n,pos+index);r.collapse(true);
-        const box=r.getBoundingClientRect();
-        return [box.left,box.top+box.height/2];
-      }
-    },{word,index});
-    assert.ok(point,word);return point;
-  };
   const shift=async(word,index)=>{
-    const [x,y]=await hit(word,index);
+    const [x,y]=await macTextPoint(p,word,index);
     await k.down('Shift');await p.mouse.click(x,y);await k.up('Shift');
   };
   const range=async(a,b)=>assert.deepEqual(await f.evaluate(el=>[

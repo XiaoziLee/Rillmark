@@ -86,6 +86,22 @@ const macRanges=(()=>{
     const anchor=active.start+(f.selectionDirection==='backward'?f.selectionEnd:f.selectionStart);
     take(event,anchor,focus);
   },true);
+  if(enabled)paper.addEventListener('mouseup',event=>{
+    if(event.button||event.defaultPrevented||event.shiftKey||event.metaKey||event.altKey||event.ctrlKey||
+       state.raw||state.large||state.readOnly||composing||switching||pageBusy)return;
+    const s=getSelection();
+    if(s.isCollapsed||s.rangeCount!==1)return;
+    const from=s.anchorNode,to=s.focusNode;
+    const prose=node=>node?.nodeType===3&&paper.contains(node)&&
+      !node.parentElement.closest('.editing,textarea,button,math,.image-missing,.footnote-ref,.doc-toc');
+    if(!prose(from)||!prose(to))return;
+    const a=blocks.find(it=>it.node?.contains(from)),b=blocks.find(it=>it.node?.contains(to));
+    // The single-block path can verify literal text. Across paragraphs,
+    // the native selection contains generated breaks and task controls.
+    // Map both actual text nodes independently in their own reader blocks.
+    if(a===b||!b?.node.contains(event.target)||!section(a)||!section(b))return;
+    take(event,sourceOffset(a,from,s.anchorOffset),sourceOffset(b,to,s.focusOffset));
+  },true);
   // Return the original block to the writer as soon as the range
   // collapses, so Return, Tab and the next IME session have local scope.
   function restore(field){
@@ -100,7 +116,7 @@ const macRanges=(()=>{
     event.preventDefault();
     const left=Math.min(anchor,focus),right=Math.max(anchor,focus);
     const direction=focus<anchor?'backward':'forward';
-    if(left<active.start||right>active.end)draw(left,right,{keepRange:true,direction,still:true});
+    if(!active||left<active.start||right>active.end)draw(left,right,{keepRange:true,direction,still:true});
     const f=active?.field;
     if(!f||left<active.start||right>active.end)return true;
     f.setSelectionRange(left-active.start,right-active.start,direction);
