@@ -98,6 +98,13 @@ function loadFile(info,fresh=false){
     const {live,...base}=info;
     info={...base,patches:live.patches};
   }
+  // WebKit can reattach an ordinary DOM selection to the first blocks
+  // of the replacement paper. It must never become the new file's range.
+  if(desktop&&window.__rillMac===true){
+    const range=getSelection();
+    if(range&&!range.isCollapsed&&(paper.contains(range.anchorNode)||paper.contains(range.focusNode)))
+      range.removeAllRanges();
+  }
   if(!moving)resetPageState();
   if(desktop&&info.large&&(info.recovered||resume)&&Array.isArray(info.patches)){
     // Keep the loaded page's original bytes as the immutable baseline.
