@@ -92,6 +92,15 @@ const flow=(()=>{
     if(cell?field.value!==cell.value:!active.field||field.value!==source)return;
     const run=runs.find(r=>r.node===active.node.parentElement);
     if(!run||!run.items.includes(active.block))return;
+    // At this point scrollTop is already the destination. Reconstruct
+    // where the row was in the last frame before the distant seek.
+    const track=active.paintedTrack;
+    if(track){
+      const pin=active.fragmentCell?field.closest('tr'):active.node;
+      const rect=pin.getBoundingClientRect();
+      track.dy=rect.top-scrollPane.getBoundingClientRect().top+scrollPane.scrollTop-track.top;
+      track.size=rect.height;
+    }
     parked={owner:active,field,cell,source,caret:state.caret,run,runs,store,
       pieces:store.pieces,meta,waiting,raw:state.raw,start:store.point(active.start)};
     for(const r of runs){
@@ -129,6 +138,20 @@ const flow=(()=>{
     const rect=b.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
     if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==parked.source)return;
     return resumeField(rect.top-view.top);
+  }
+  // Reuse the measured window when the thumb returns to the selected
+  // row. A short last page can change the total scrollable height.
+  function seekParked(y,h){
+    const track=parked?.owner.paintedTrack;
+    if(!track||!track.span||track.height!==h||track.width!==scrollPane.clientWidth||
+       track.dy>=h||track.dy+track.size<=0||streamSelection.current||streamGridSelection.current)return;
+    const span=scrollPane.scrollHeight-h;
+    if(y<=0||y>=span-1)return;
+    const absolute=y-track.top,relative=y-Math.round(track.top*span/track.span);
+    const delta=Math.abs(absolute)<Math.abs(relative)?absolute:relative;
+    const dy=track.dy-delta;
+    if(Math.abs(delta)>=h||dy>=h||dy+track.size<=0)return;
+    return resumeField(dy);
   }
   function resumeField(row){
     if(!parked)return true;
@@ -560,6 +583,10 @@ const flow=(()=>{
     streamGridSelection.paint(change);
     if(state.dense)return;
     streamSelection.paint();
+    if(active&&state.large&&desktop&&window.__rillMac===true){
+      active.paintedTrack={top:scrollPane.scrollTop,span:scrollPane.scrollHeight-h,
+        width:scrollPane.clientWidth,height:h};
+    }
     const at=store.point(visible().pos);
     current=at.page;fileInfo.page=current;
     const piece=store.pieces[current-head()];
@@ -1223,6 +1250,7 @@ const flow=(()=>{
     const y=scrollPane.scrollTop,h=height();
     const target=layout.locate(y+h*.4);
     const outside=target!=null;
+    if(outside&&parked&&seekParked(y,h))return;
     let center;
     if(outside)center=clamp(Math.floor(target),0,store.total-1);
     else{

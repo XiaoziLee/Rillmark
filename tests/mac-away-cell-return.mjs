@@ -1,42 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from './browser.mjs';
-import {macCellFile} from './helpers/mac-cell-file.mjs';
+import {macTableWindow} from './helpers/mac-cell-file.mjs';
 
 await test(async(p,k,f,q)=>{
-  const {cell}=await macCellFile(p,q,true,true);
-  await p.evaluate(async()=>{
-    // Rebuild the context for each incoming page, including the table
-    // header that was originally encountered several windows earlier.
-    const pages=[];
-    for(let i=0;i<flow.store.total;i+=12)
-      pages.push(...await readWebPages(disk,i,Math.min(12,flow.store.total-i)));
-    const contexts=call({op:'scanContext',pages}).pages,send=window.ipc.postMessage;
-    window.ipc.postMessage=raw=>{
-      const {op,id,documentId,first}=JSON.parse(raw);
-      if(op==='readIndex')queueMicrotask(()=>rillNative({type:'indexData',id,documentId,pages:[contexts[first]]}));
-      else send(raw);
-    };
-  });
-  const frame=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-  const settle=async()=>{
-    await frame();
-    await p.waitForFunction(()=>!flow.reading&&!pageBusy&&!paper.hasAttribute('data-context-pending'));
-    await frame();
-  };
-  // Each padded data row occupies 64 bytes. Approach row 17,500 from
-  // the other side so it belongs to a differently split fragment.
   const n=17500;
-  await k.press('Escape');await settle();
-  await p.evaluate(n=>flow.jump({page:Math.floor(n/1024),offset:0},undefined,false),n);
-  await settle();
-  await p.evaluate(n=>{
-    const at=state.text.indexOf('| r'+n+' |');
-    if(at<0)throw Error('Missing starting row');
-    draw(at+2,at+2,{fragmentRow:at,col:1});
-  },n);
-  assert.equal(await cell.inputValue(),'v17500');
-  await cell.evaluate(t=>{window.original=t;t.setSelectionRange(0,2,'backward')});
-  await settle();await q('#scroll').hover();
+  const {cell,settle}=await macTableWindow(p,k,q,n);
+  await q('#scroll').hover();
   const wheel=async delta=>{
     await p.mouse.wheel(0,delta);await settle();
     return p.evaluate(()=>{

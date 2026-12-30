@@ -47,3 +47,39 @@ export async function macCellFile(p,q,fragment,lines){
   }
   return {cell,prefix,raw,away,edit,first};
 }
+
+export async function macTableWindow(p,k,q,n){
+  const editor=await macCellFile(p,q,true,true),{cell}=editor;
+  await p.evaluate(async()=>{
+    // Rebuild the context for each incoming page, including the table
+    // header that was originally encountered several windows earlier.
+    const pages=[];
+    for(let i=0;i<flow.store.total;i+=12)
+      pages.push(...await readWebPages(disk,i,Math.min(12,flow.store.total-i)));
+    const contexts=call({op:'scanContext',pages}).pages,send=window.ipc.postMessage;
+    window.ipc.postMessage=raw=>{
+      const {op,id,documentId,first}=JSON.parse(raw);
+      if(op==='readIndex')queueMicrotask(()=>rillNative({type:'indexData',id,documentId,pages:[contexts[first]]}));
+      else send(raw);
+    };
+  });
+  const frame=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  const settle=async()=>{
+    await frame();
+    await p.waitForFunction(()=>!flow.reading&&!pageBusy&&!paper.hasAttribute('data-context-pending'));
+    await frame();
+  };
+  // Every padded data row occupies 64 bytes after two header lines.
+  await k.press('Escape');await settle();
+  await p.evaluate(n=>flow.jump({page:Math.floor(n/1024),offset:0},undefined,false),n);
+  await settle();
+  await p.evaluate(n=>{
+    const at=state.text.indexOf('| r'+n+' |');
+    if(at<0)throw Error('Missing starting row');
+    draw(at+2,at+2,{fragmentRow:at,col:1});
+  },n);
+  assert.equal(await cell.inputValue(),'v'+n);
+  await cell.evaluate(t=>{window.original=t;t.setSelectionRange(0,2,'backward')});
+  await settle();
+  return {...editor,settle};
+}
