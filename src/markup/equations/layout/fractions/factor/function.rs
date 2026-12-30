@@ -70,16 +70,18 @@ impl<'a> Input<'a> {
     }
 
     fn write(&self, next: Option<u8>, denom: bool, out: &mut String) {
+        // U+2061 has semantic meaning and horizontal glue, but no ink.
+        // Its fallback font box must not lift the numerator in Gecko.
         match self {
             Self::Bare(atom) => {
                 // Three mu in cmsy7 measure 1.36574pt.
-                out.push_str(r#"<mo lspace="0.19511em" rspace="0">&ApplyFunction;</mo>"#);
+                out.push_str(r#"<mpadded height="0" depth="0"><mo lspace="0.19511em" rspace="0">&ApplyFunction;</mo></mpadded>"#);
                 atom.write(next, denom, out);
             }
             Self::Fenced(pair, args) => {
                 // TeX leaves no thin space between an operator and an
                 // opening delimiter. Keep the invisible MathML operator.
-                out.push_str(r#"<mo lspace="0" rspace="0">&ApplyFunction;</mo>"#);
+                out.push_str(r#"<mpadded height="0" depth="0"><mo lspace="0" rspace="0">&ApplyFunction;</mo></mpadded>"#);
                 args.fenced(*pair, None, denom, out);
             }
         }
@@ -180,6 +182,17 @@ mod tests {
             log.contains("-0.02642em") && log.contains("rm-frac-index"),
             "{log}"
         );
+    }
+
+    #[test]
+    fn invisible_function_application_contributes_no_vertical_extent() {
+        let html = &render(r"$\frac{\sin(x/2)}{\log n}$", true)[0].html;
+        for glue in ["0", "0.19511em"] {
+            let op = format!(
+                r#"<mpadded height="0" depth="0"><mo lspace="{glue}" rspace="0">&ApplyFunction;</mo></mpadded>"#
+            );
+            assert_eq!(html.matches(&op).count(), 1, "{html}");
+        }
     }
 
     #[test]

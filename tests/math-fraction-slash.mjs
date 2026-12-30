@@ -1,6 +1,5 @@
 import {test} from './browser.mjs';
-import {mixedMath} from './helpers/mixed-math.mjs';
-import assert from 'node:assert/strict';
+import {fractionMetrics} from './helpers/fraction-metrics.mjs';
 
 // pdfTeX 10pt, amsmath and amssymb. Recreate the reference boxes with
 // python3 tests/bench/verify-fractions.py. The last two numbers measure
@@ -55,16 +54,5 @@ const rows=[
   ["\\frac{(1/x+1/y)}{2}",39.79713,10.09998,3.44841],
   ["\\frac{1}{(1/x+1/y)}",39.79713,8.44843,5.19841]
 ];
-await test(async(p,k,f,q)=>{
-  const peak=[0,0,0],failures=new Map();
-  await mixedMath(p,q,rows,(actual,ref)=>{
-    for(const [i,key] of ['width','above','below'].entries()){
-      const diff=Math.abs(actual[key]-ref[key]);
-      peak[i]=Math.max(peak[i],diff);
-      if(diff>.08)failures.set(ref.tex,[key,actual[key],ref[key]]);
-    }
-  });
-  if(process.env.RILLMARK_MATH_METRICS)console.log('Maximum errors in pt',peak,'failed formulas',failures.size);
-  assert.equal(failures.size,0,JSON.stringify([...failures]));
-});
+await test((p,k,f,q)=>fractionMetrics(p,q,rows,false,.08));
 console.log('Inline division and ratios in both fraction positions keep the 7pt slash dimensions of pdfTeX');

@@ -798,6 +798,13 @@ math .rm-operator-frac > mfrac {padding-inline:.12em}
 math .rm-frac-function > mpadded:first-child mspace + mi {
   letter-spacing:.064em;position:relative;left:.032em
 }
+@supports (-moz-appearance:none) {
+  /* Gecko already uses the wider script advances. Extra tracking can
+     consume the argument gap entirely after a six-letter operator. */
+  math .rm-frac-function > mpadded:first-child mspace + mi {
+    letter-spacing:0;position:static;left:auto
+  }
+}
 /* A second script level is 5pt after 7pt, independent of the minimum
    MathML script size. Keep that ratio at all zoom levels. */
 math .rm-frac-power > msup > mpadded:last-child,

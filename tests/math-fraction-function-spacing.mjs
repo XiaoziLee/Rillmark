@@ -16,8 +16,9 @@ await test(async(p,k,f,q)=>{
       const name=e.querySelector('mspace + mi');
       const r=name.getBoundingClientRect(),box=name.closest('mpadded').getBoundingClientRect();
       const next=e.lastElementChild.getBoundingClientRect();
+      const op=e.querySelector('mo').parentElement.getBoundingClientRect();
       const size=parseFloat(getComputedStyle(name).fontSize);
-      return {name:name.textContent,size,fill:(r.width-box.width)/size,
+      return {name:name.textContent,size,operatorHeight:op.height,fill:(r.width-box.width)/size,
         gap:(next.left-r.right)/size,script:e.querySelector('msub,msup')!=null};
     });
   });
@@ -29,6 +30,7 @@ await test(async(p,k,f,q)=>{
     // Test the actual name inside the padded box. A correctly sized
     // fraction can otherwise leave half an em of blank space after arctan.
     assert.ok(Math.abs(r.fill)<.03,why);
+    assert.equal(r.operatorHeight,0,why);
     if(!r.script)assert.ok(r.gap>.12&&r.gap<.24,why);
   }
   assert.deepEqual(await p.evaluate(()=>[serialized(),dirty]),[source,false]);
