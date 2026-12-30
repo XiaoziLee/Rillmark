@@ -9,6 +9,7 @@ await test(async(p,k,f,q)=>{
   for(const [first,selected,last,selector] of [
     ['> **上游** ', '从 *太阳* 到', ' *海面*', 'blockquote'],
     ['- [x] **上游** ', '前\n- [ ] 中\n- [x] 后', ' *海面*\n- [ ] 继续', 'li:first-child'],
+    ['### **上游** ', '甲\n\n- [ ] 乙', ' *海面*\n  - [x] 波纹\n    - [ ] 细节\n- [x] 暮色', 'h3'],
     ['> **上游** ', '甲\n> > 乙\n> 丙', ' *海面*', 'blockquote'],
     ['### **上游** ', '甲\n\n> 照片\n\n- [x] 乙', ' *海面*', 'h3'],
     ['**上游** ', '甲\n\n## 乙', ' *海面*', '.inline-sheet'],
@@ -38,6 +39,10 @@ await test(async(p,k,f,q)=>{
       assert.equal(await q('.inline-sheet .mac-text-selection').count(),0);
       if(last.endsWith('$'))assert.equal(await row.locator('math msup').count(),1);
       if(first.startsWith('-'))assert.deepEqual(await q('.inline-sheet li').evaluateAll(rows=>rows.map(row=>row.querySelector('input').checked)),[true,false]);
+      if(last.includes('波纹')){
+        assert.equal(await q('.inline-sheet ul ul li').textContent(),'细节');
+        assert.deepEqual(await q('.inline-sheet li input').evaluateAll(items=>items.map(i=>i.checked)),[true,false,true]);
+      }
       assert.ok(await field.evaluate((el,text)=>el===document.activeElement&&el===active.field&&composing&&
         serialized()===text&&!dirty,text));
     }

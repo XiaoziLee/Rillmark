@@ -48,6 +48,32 @@ const macRanges=(()=>{
       return true;
     }
   }
+  // Joining the first task to prose can leave a child task on the
+  // next line. Keep it as a separate list while the candidate is pending.
+  // Use the known row tree, since a newly orphaned item may still have
+  // two spaces of indentation and no longer has a parent in this view.
+  function markedList(range,a,b){
+    const first=range.parts[0],last=range.parts.at(-1);
+    if(!list(last))return;
+    const left=first.rows.findIndex(row=>row.body<=a&&a<=row.end);
+    const right=last.rows.findIndex(row=>row.body<=b&&b<=row.end);
+    if(left<0||right<0||right===last.rows.length-1)return;
+    const next=last.rows[right+1],delta=b-a;
+    if(next.continuation||next.body===next.start)return;
+    const leading=first.rows.slice(0,left);
+    leading.push({...first.rows[left],end:last.rows[right].end-delta});
+    let base=next.level;
+    const trailing=[];
+    for(const row of last.rows.slice(right+1)){
+      base=Math.min(base,row.level);
+      const level=row.level-base;
+      if(!level&&!row.continuation&&(row.number==null)!==(next.number==null))return;
+      trailing.push({...row,start:row.start-delta,body:row.body-delta,end:row.end-delta,
+        level,restart:level>0&&row.restart});
+    }
+    return {rows:[...leading,...trailing],parts:[{...first,rows:leading},
+      {tag:next.number==null?'ul':'ol',rows:trailing}]};
+  }
   function outside(event,left,anchor){
     const block=active.block,i=blocks.indexOf(block);
     if(i<0||!section(block))return false;
@@ -262,5 +288,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,restore,readerHit,take,extend,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,readerHit,take,extend,select,vertical,supports,continues,line};
 })();

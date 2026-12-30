@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {wheelTargets} from './mac-paragraph-scroll.mjs';
 import {sampleRegions} from '../helpers/mac-sample-regions.mjs';
+import {startPreedit} from '../helpers/preedit.mjs';
 
 const MiB=2**20,bytes=1024*MiB,region=2*MiB,page=65536;
 const gap=(bytes-3*region)/2,gaps=[gap,gap];
@@ -56,9 +57,31 @@ export async function macGiBScroll(exercise){
           !!view?.querySelector('h3'),Array.from(view?.querySelectorAll('li input')??[],e=>e.checked)];
       }),['\n\n- [ ] ',direction,true,[false,true]]);
     };
+    const ime=await startPreedit(p);
+    const preedit=async(direction,expected,word,spelling)=>{
+      for(const cancel of [true,false]){
+        for(const value of [spelling[0],spelling]){
+          await ime.compose(value);
+          assert.deepEqual(await p.evaluate(()=>{
+            const view=active.node.querySelector('.inline-sheet');
+            return [composing,document.activeElement===active.field,
+              view?.querySelector('h3 .mac-marked-text')?.textContent,
+              Array.from(view?.querySelectorAll('li input')??[],el=>el.checked)];
+          }),[true,true,value,[true]]);
+        }
+        await check(parts,expected);
+        if(cancel){
+          await ime.compose('');
+          await selected(direction);await check(parts,expected);
+        }else await ime.commit(word);
+      }
+    };
     const gap='\r\n\r\n- [ ] ',lead=heading(0,h)+'上岸';
     const joined=replace(a,0,lead+gap,lead);
     await key.press('Shift+ArrowRight');await selected('forward');
+    await preedit('forward',a,'停泊','tingbo');
+    await check(parts,replace(a,0,lead+gap,lead+'停泊'));
+    await history();await check(parts,a);await selected('forward');
     await key.press('Delete');await check(parts,joined);
     await history();await check(parts,a);await selected('forward');
     await history(true);await check(parts,joined);
@@ -81,7 +104,7 @@ export async function macGiBScroll(exercise){
     const d=replace(c,2,last+gap,last+'终点');
     await save('liveSavePages',async()=>{
       await key.press('ArrowRight');await key.press('Shift+ArrowLeft');await selected('backward');
-      await key.insertText('终点');await check(parts,d);
+      await preedit('backward',c,'终点','zhongdian');await check(parts,d);
     });
     mark('firstSave');await disk(c);await check(c,d);await history();await check(c,c);
     await selected('backward');

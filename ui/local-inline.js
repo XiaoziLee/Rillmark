@@ -284,7 +284,8 @@ const localInline=(()=>{
     const {source,start,end,runs,aliases}=sheet.layout;
     if(start>=end||sheet.querySelector('.mac-picture-source,.inline-typeset-image,.mac-definition,.markdown-alert'))return;
     const text=source.slice(0,start)+source.slice(end),delta=end-start;
-    const plan=macBlocks.describe(text,active.block);
+    const range=active.block.macRange;
+    const plan=(range&&macRanges.markedList(range,start,end))??macBlocks.describe(text,active.block);
     if(!plan&&text.includes('\n')||plan?.note||plan?.alert||plan?.waiting||plan?.draft||
        plan?.rows.some(r=>r.start<=start&&start<r.body))return;
     // Keep complete inline tokens in the two surviving slices. If either
