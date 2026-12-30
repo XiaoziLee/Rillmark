@@ -1,6 +1,5 @@
 import {test} from './browser.mjs';
-import {mixedMath} from './helpers/mixed-math.mjs';
-import assert from 'node:assert/strict';
+import {fractionMetrics} from './helpers/fraction-metrics.mjs';
 
 // pdfTeX 10pt, amsmath and amssymb. Recreate the reference boxes with
 // python3 tests/bench/verify-fractions.py. The last two numbers measure
@@ -71,16 +70,5 @@ const rows=[
   ["\\frac{(\\|x\\|_p^p+1)_{j}}{2}",39.43866,11.32217,3.44841],
   ["\\frac{1}{(\\|x\\|_p^p+1)_{j}}",39.43866,8.44843,5.70987]
 ];
-await test(async(p,k,f,q)=>{
-  const peak=[0,0,0],failures=new Map();
-  await mixedMath(p,q,rows,(actual,ref)=>{
-    for(const [i,key] of ['width','above','below'].entries()){
-      const diff=Math.abs(actual[key]-ref[key]);
-      peak[i]=Math.max(peak[i],diff);
-      if(diff>.08)failures.set(ref.tex,[key,actual[key],ref[key]]);
-    }
-  });
-  if(process.env.RILLMARK_MATH_METRICS)console.log('Maximum errors in pt',peak,'failed formulas',failures.size);
-  assert.equal(failures.size,0,JSON.stringify([...failures]));
-});
+await test((p,k,f,q)=>fractionMetrics(p,q,rows));
 console.log('Subscripts and paired scripts on fixed delimiters match pdfTeX across both sides of the fraction rule');
