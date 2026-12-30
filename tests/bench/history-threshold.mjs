@@ -309,6 +309,10 @@ try{
     const {macGiBCode}=await import('./mac-gib-code.mjs');
     await macGiBCode(exercise);
     console.log(checks,'Mac code wheel edits, delayed saves, undo and full-file comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_WRITING_ONLY==='1'){
+    const {macGiBWriting}=await import('./mac-gib-writing.mjs');
+    await macGiBWriting(exercise);
+    console.log(checks,'Mac GiB typing, live blocks, math deletion, history, overlapping saves and disk checks passed');
   }else if(process.env.RILLMARK_MAC_GIB_TITLES_ONLY==='1'){
     const {macGiBTitles}=await import('./mac-gib-titles.mjs');
     await macGiBTitles(exercise);
