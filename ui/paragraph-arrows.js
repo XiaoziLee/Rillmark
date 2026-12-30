@@ -8,8 +8,9 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   document.addEventListener('keydown',event=>{
     // Releasing and pressing Shift between arrows does not move the
     // endpoint. Retain its preferred column through a shorter item.
-    if(event.key==='Shift'&&macRanges.supports(active?.block))return;
-    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey&&!macRanges.supports(active?.block)||
+    const prose=macRanges.supports(active?.block)||event.target?.id==='stream-selection';
+    if(event.key==='Shift'&&prose)return;
+    if(!['ArrowUp','ArrowDown'].includes(event.key)||event.shiftKey&&!prose||
        event.altKey||event.metaKey||event.ctrlKey)reset();
   },true);
   function measure(field,value,run){
@@ -69,11 +70,37 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
        composing||event.isComposing||event.keyCode===229||event.target.hasAttribute('aria-controls'))return false;
     const up=key==='arrowup';
     const extend=()=>macRanges.vertical(event,anchor=>move(event,up,anchor));
-    if(event.shiftKey&&macRanges.streamMove(event,extend))return true;
+    if(event.shiftKey&&macRanges.streamMove(event,extend,edge=>readerColumn(edge,up)))return true;
     if(!active?.field||active.field!==event.target)return false;
     if(event.shiftKey)return extend();
     return move(event,up);
   });
+  // Reuse the reader's actual glyph boxes for a long disk selection.
+  // Keep only the preferred column and the expected next caret, never
+  // the old (potentially multi-megabyte) selection or a recycled DOM node.
+  function readerColumn({item,block,plan,row,text,box,raw,walk},up){
+    const {anchor,focus,store}=item;
+    const ongoing=goal?.anchor===anchor&&goal.store===store&&!streamSpan.compare(goal.point,focus);
+    const screenX=ongoing?goal.screenX:box.left;
+    const line=pickColumn(walk(up),up,screenX,box.top+box.height/2,true);
+    let pos;
+    if(line!=null)pos=block.start+raw(line);
+    else{
+      const rows=macBlocks.visible(plan),next=rows[rows.indexOf(row)+(up?-1:1)];
+      if(next)pos=paintedColumn(block,text,next,up,screenX,true);
+      else{
+        const target=flow.adjacent(block,up);
+        if(!macRanges.continues(block,target,up))return;
+        const value=state.text.slice(target.start,target.end);
+        if(!canMeasure(target,value))return;
+        const edge=visualRow(value,target,null,up)?.row??{body:0,end:value.length};
+        pos=paintedColumn(target,value,edge,up,screenX,true);
+      }
+    }
+    if(pos==null)return;
+    goal={anchor,store,point:store.point(pos),screenX};
+    return pos;
+  }
   function move(event,up,fixed){
     const field=active.field,at=field.selectionStart;
     const mac=desktop&&window.__rillMac===true&&!sourceFragment(active.block);
