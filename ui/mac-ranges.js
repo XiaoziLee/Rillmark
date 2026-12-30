@@ -74,15 +74,15 @@ const macRanges=(()=>{
     return {rows:[...leading,...trailing],parts:[{...first,rows:leading},
       {tag:next.number==null?'ul':'ol',rows:trailing}]};
   }
-  function outside(event,left,anchor){
-    const block=active.block,i=blocks.indexOf(block);
-    if(i<0||!section(block))return false;
+  function outside(block,left){
+    const i=blocks.indexOf(block);
+    if(i<0||!section(block))return;
     const other=state.dense||state.large?flow.adjacent(block,left):blocks[i+(left?-1:1)];
-    if(!other||!(left?adjacent(other,block):adjacent(block,other)))return false;
+    if(!other||!(left?adjacent(other,block):adjacent(block,other)))return;
     const plan=section(other);
-    if(!plan)return false;
+    if(!plan)return;
     const edge=macBlocks.visible(plan).at(left?-1:0);
-    return select(event,anchor,other.start+(left?edge.end:edge.body));
+    if(edge)return other.start+(left?edge.end:edge.body);
   }
   // Validate the whole path before taking a pointer selection. In
   // particular, a hidden URL, an unknown hit or an unmounted section
@@ -246,38 +246,54 @@ const macRanges=(()=>{
   const list=plan=>plan?.tag==='ol'||plan?.tag==='ul';
   function extend(event,info,left){
     if(!info||active.inlineEquation||!event.cancelable)return false;
-    const {f,plan}=info,items=list(plan);
+    const {f,plan}=info;
     if(plan.draft||plan.waiting||f.value!==state.text.slice(active.start,active.end))return false;
     const back=f.selectionDirection==='backward';
     const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
     const at=back?f.selectionStart:f.selectionEnd;
+    const pos=breakPosition(active.block,plan,at,left);
+    return pos!=null&&select(event,anchor,pos);
+  }
+  // A selection from a drag or a restored disk edit lives in page
+  // coordinates. Use the same visible stops as the active textarea when
+  // the moving edge belongs to an independently parsed, mounted block.
+  function streamBreak(pos,left){
+    if(!enabled||state.raw||state.readOnly)return;
+    const block=blocks.find(b=>b.start<=pos&&pos<=b.end);
+    if(!supports(block)||block.end-block.start>8192)return;
+    const plan=layout(block,state.text.slice(block.start,block.end));
+    if(!plan||plan.note||plan.draft||plan.waiting||plan.alert||plan.suffix)return;
+    return breakPosition(block,plan,pos-block.start,left);
+  }
+  function breakPosition(block,plan,at,left){
+    const items=list(plan);
     const rows=macBlocks.visible(plan),i=rows.findIndex(r=>(left?r.body:r.end)===at);
-    if(i<0)return false;
+    if(i<0)return;
     const step=left?-1:1;
-    let next=rows[i+step],base=active.start;
-    if(plan.parts&&next)return select(event,anchor,base+(left?next.end:next.body));
-    if(!next&&!active.block.listPart&&!active.block.quotePart)return outside(event,left,anchor);
+    let next=rows[i+step],base=block.start;
+    if(plan.parts&&next)return base+(left?next.end:next.body);
+    if(!next&&!block.listPart&&!block.quotePart)return outside(block,left);
     const valid=row=>items?row?.level!=null:row?.depth!=null&&!row.draft;
-    if(!valid(rows[i]))return false;
+    if(!valid(rows[i]))return;
     if(!next){
-      const part=items?active.block.listPart:active.block.quotePart;
-      if(!(left?(items?part?.previous:part?.before):part?.after))return false;
-      const b=state.large||state.dense?flow.adjacent(active.block,left):blocks[blocks.indexOf(active.block)+step];
-      if(!(items?b?.listPart:b?.quotePart))return false;
+      const part=items?block.listPart:block.quotePart;
+      if(!(left?(items?part?.previous:part?.before):part?.after))return;
+      const b=state.large||state.dense?flow.adjacent(block,left):blocks[blocks.indexOf(block)+step];
+      if(!(items?b?.listPart:b?.quotePart))return;
       const other=macBlocks.describe(state.text.slice(b.start,b.end),b);
-      if(other?.tag!==plan.tag)return false;
+      if(other?.tag!==plan.tag)return;
       base=b.start;next=macBlocks.visible(other).at(left?-1:0);
     }
-    if(!valid(next))return false;
-    const pos=base+(left?next.end:next.body),here=active.start+at;
+    if(!valid(next))return;
+    const pos=base+(left?next.end:next.body),here=block.start+at;
     // Both endpoints belong to parsed visible rows. Their prefixes can
     // contain tasks, nested quotes or a heading. Check only the separator
     // before the destination row. Never swallow an unparsed physical line.
-    const from=Math.min(pos,here),to=left?active.start+rows[i].start:base+next.start;
+    const from=Math.min(pos,here),to=left?block.start+rows[i].start:base+next.start;
     const gap=state.text.slice(from,to);
     if(items?!/^\n{1,2}$/.test(gap)&&!(left?rows[i]:next).compact:
-       !/^\n(?:(?:> )*> ?\n)*$/.test(gap))return false;
-    return select(event,anchor,pos);
+       !/^\n(?:(?:> )*> ?\n)*$/.test(gap))return;
+    return pos;
   }
   const supports=block=>enabled&&['quote','list','paragraph','heading'].includes(block?.kind);
   function continues(block,other,up){
@@ -363,5 +379,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,select,vertical,supports,continues,line};
 })();

@@ -70,7 +70,8 @@
     const pos=store.local(focus);
     if(pos==null)return cross(anchor,focus,left);
     const head=store.pieces[0].page>0,tail=store.pieces.at(-1).page<store.total-1;
-    const span=graphemeAt(state.text,left?pos-1:pos);
+    const edge=macRanges.streamBreak(pos,left);
+    const span=edge==null?graphemeAt(state.text,left?pos-1:pos):left?[edge,pos]:[pos,edge];
     if(!span&&!(left?head:tail))return;
     if(!span||incompleteWindowCluster(state.text,span,head,tail))return cross(anchor,focus,left);
     const next=span[left?0:1];
@@ -78,7 +79,7 @@
     // Returning to the anchor must collapse the selection, not create an
     // apparently active clipboard range containing zero characters.
     streamSelection.select(anchor,store.local(anchor)===next?anchor:store.point(next));
-    flow.revealSelection(span[0]);
+    flow.revealSelection(edge==null?span[0]:Math.max(0,edge-(left?1:0)));
   }
   function extend(event,key,mod){
     if((!state.large&&!state.dense)||!event.shiftKey||mod||event.altKey||

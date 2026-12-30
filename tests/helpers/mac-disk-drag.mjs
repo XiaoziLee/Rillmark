@@ -21,14 +21,14 @@ export async function diskDrag(p,k,q){
     await p.waitForFunction(()=>state.large&&!flow.reading&&!!paper.querySelector('h3'));
     const begin=await macTextPoint(p,from,start),last=await macTextPoint(p,to,end);
     const u=text.indexOf(from)+start,v=text.indexOf(to)+end;
-    const a=Math.min(u,v),b=Math.max(u,v);
     const show=()=>p.evaluate(at=>draw(at),text.indexOf(activeWord));
-    const check=async()=>{
+    const check=async(focus=v)=>{
+      const a=Math.min(u,focus),b=Math.max(u,focus);
       const selection=async()=>{
         assert.deepEqual(await p.evaluate(()=>{
           const s=streamSelection.current;
           return [s?.anchor,s?.focus,s?.data?.text,document.activeElement.id,pageEdits.size,dirty];
-        }),[{page:0,offset:u},{page:0,offset:v},text.slice(a,b),'stream-selection',0,false]);
+        }),[{page:0,offset:u},{page:0,offset:focus},text.slice(a,b),'stream-selection',0,false]);
       };
       await selection();
       for(const add of ['水面🌙','']){
@@ -46,6 +46,6 @@ export async function diskDrag(p,k,q){
         await selection();
       }
     };
-    return {begin,last,show,check};
+    return {begin,last,show,check,text};
   };
 }
