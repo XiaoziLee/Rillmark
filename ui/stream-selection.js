@@ -142,9 +142,27 @@ const streamSelection=(()=>{
     streamClipboard.prepare(item);
     streamInput.ready(item);
   }
+  function picturePoint(block,slot,x){
+    if(!mac||state.raw||!macRanges.supports(block)||block.end-block.start>8192)return;
+    const rect=slot.getBoundingClientRect();
+    if(!rect.width||!rect.height)return;
+    const text=state.text.slice(block.start,block.end);
+    let run;
+    if(active?.block===block){
+      const box=slot.closest('.inline-typeset-image');
+      const layout=box?.closest('.inline-sheet')?.layout;
+      if(layout?.source!==text||active.field?.value!==text||!layout.runs.includes(box.picture))return;
+      const img=slot.restoreImage??slot;
+      run=box.picture;
+      if(run.image.path!==img.dataset.path||run.image.alt!==img.alt)return;
+    }else run=verifiedMacPictures(block,text)?.find(p=>p.node===slot)?.run;
+    if(run)return flow.store.point(block.start+(x-rect.left<rect.width/2?run.start:run.end));
+  }
   function point(e){
-    if(e.target.closest('button,input,textarea,select,a,img,.grid-editor,.doc-toc'))return;
+    if(e.target.closest('button,input,textarea,select,a,.grid-editor,.doc-toc'))return;
     const b=blocks.find(b=>b.node?.contains(e.target));
+    const slot=e.target.closest('img,.image-missing');
+    if(slot)return picturePoint(b,slot,e.clientX);
     const math=mac&&hitMacInline(e.target,e.clientX,e.clientY);
     if(math){
       const hit=macRanges.formulaHit(b,math,e.clientX);
