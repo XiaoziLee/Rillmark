@@ -426,8 +426,12 @@ impl<'a> Series<'a> {
                     &THIN => THREE_MU,
                     _ => return None,
                 };
-                h = h.max(4.33334);
-                d = d.max(0.83334);
+                // A thin space contributes glue only. Treating it as a
+                // plus sign sinks the bar over grouped digits by .417pt.
+                if *op != THIN {
+                    h = h.max(4.33334);
+                    d = d.max(0.83334);
+                }
             }
             let (w, up, down) = match factor {
                 // The radicand is cramped on both sides of the fraction.

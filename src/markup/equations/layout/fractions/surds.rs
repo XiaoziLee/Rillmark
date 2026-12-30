@@ -119,6 +119,29 @@ mod tests {
     }
 
     #[test]
+    fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
+        // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
+        let space = r#"<mspace width="0.16666667em"/>"#;
+        for (first, tail, w, h, d) in [
+            ("10", "", 27.86586, 6.47801, 0.86195),
+            (
+                "1",
+                r#"<mo lspace="0" rspace="0">+</mo><mi>x</mi>"#,
+                34.55338,
+                6.06134,
+                1.27863,
+            ),
+        ] {
+            let src =
+                format!("<msqrt><mrow><mn>{first}</mn>{space}<mn>000</mn>{tail}</mrow></msqrt>");
+            let (width, above, below) = Root::read(&src).unwrap().0.sign;
+            assert!(
+                (w - width).abs() < 0.001 && (h - above).abs() < 0.001 && (d - below).abs() < 0.001
+            );
+        }
+    }
+
+    #[test]
     fn inline_roots_share_the_fraction_parser_and_keep_one_cramped_script() {
         let h = &render(r"$\frac{-b\pm\sqrt{b^2-4ac}}{2a}$", true)[0].html;
         assert_eq!(h.matches("rm-script-root").count(), 1, "{h}");
