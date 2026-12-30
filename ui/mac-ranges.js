@@ -62,7 +62,7 @@ const macRanges=(()=>{
     if(!supports(block)||!event.cancelable||active.inlineEquation||streamSelection.current||
        f.value!==state.text.slice(start,active.end))return false;
     const plan=macBlocks.describe(f.value,block);
-    if(!plan||!list(plan)&&(plan.tag!=='blockquote'||plan.alert||plan.rows.some(r=>r.list||r.heading||r.depth!==1)))return false;
+    if(!plan||!list(plan)&&(plan.tag!=='blockquote'||plan.alert||plan.rows.some(r=>r.draft)))return false;
     return endpoint(plan,move);
   }
   // Command+Shift selects the painted line, not the raw textarea line.
