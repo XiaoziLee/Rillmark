@@ -65,14 +65,17 @@ const streamDrag=(()=>{
     if(!enabled()||!(e.buttons&1))return stop();
     drag.x=e.clientX;drag.y=e.clientY;
     if(!drag.started){
+      // Read the native caret after mousedown, before mousemove extends
+      // it. On Mac a backwards drag can still report direction "none".
+      // Once the range is nonempty, its lower offset can be the focus.
+      if(drag.field&&drag.field!==active?.field)return stop();
+      if(!drag.anchor&&drag.field&&drag.field.selectionStart===drag.field.selectionEnd)
+        drag.anchor=flow.cursor();
       if(Math.hypot(drag.x-drag.originX,drag.y-drag.originY)<5)return;
       const view=scrollPane.getBoundingClientRect();
       const inside=drag.y>=view.top&&drag.y<view.bottom;
       if(inside&&drag.block.contains(document.elementFromPoint(drag.x,drag.y)))return;
-      if(!drag.anchor){
-        if(drag.field!==active?.field)return stop();
-        drag.anchor=flow.cursor(drag.field.selectionDirection==='backward');
-      }
+      if(!drag.anchor)drag.anchor=flow.cursor(drag.field.selectionDirection==='backward');
       localInline.handoff(e);
       drag.started=true;
       paper.classList.add('stream-picking');
