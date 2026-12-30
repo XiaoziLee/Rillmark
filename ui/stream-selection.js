@@ -145,8 +145,13 @@ const streamSelection=(()=>{
     streamInput.ready(item);
   }
   function point(e){
-    if(e.target.closest('button,input,textarea,select,a,.grid-editor,.doc-toc'))return;
+    if(e.target.closest('button,input,textarea,select,.grid-editor,.doc-toc'))return;
     const b=blocks.find(b=>b.node?.contains(e.target));
+    const link=e.target.closest('a');
+    if(link){
+      const hit=macRanges.linkHit(b,link,e.clientX,e.clientY);
+      return hit&&flow.store.point(hit.at);
+    }
     const slot=e.target.closest('img,.image-missing');
     if(slot){
       const hit=macRanges.pictureHit(b,slot,e.clientX);

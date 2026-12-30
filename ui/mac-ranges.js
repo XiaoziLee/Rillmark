@@ -153,6 +153,35 @@ const macRanges=(()=>{
     return {node,local:Array.prototype.indexOf.call(node.childNodes,slot)+Number(right),
       at:block.start+(right?run.end:run.start)};
   }
+  // A drag leaving the block must keep a Markdown label and its hidden
+  // destination together. Clicks and drags inside the label stay native.
+  function linkHit(block,link,x,y){
+    if(state.raw||!supports(block)||sourceFragment(block)||block.end-block.start>8192||
+       !block.node?.contains(link)||link.querySelector('img,math,.image-missing')||
+       !link.textContent||getComputedStyle(link).direction!=='ltr')return;
+    const text=state.text.slice(block.start,block.end);
+    const editing=active?.block===block;
+    const root=editing?link.closest('.inline-sheet'):block.node;
+    if(!root||editing&&(root.layout?.source!==text||active.field?.value!==text))return;
+    const layout=editing?root.layout:macBlocks.readerMap(block,text,true);
+    const runs=layout?.runs?.filter(r=>r.tag==='a'&&r.target);
+    const nodes=root.querySelectorAll('a:is([data-external],[data-document],[data-heading])');
+    if(!runs||runs.length!==nodes.length)return;
+    let run;
+    for(const [i,a] of nodes.entries()){
+      const {kind,value,tip}=runs[i].target;
+      if(a.dataset[kind]!==value||a.title!==tip)return;
+      if(a===link)run=runs[i];
+    }
+    if(!run||run.body===run.start&&run.tail===run.end)return;
+    const rects=[...link.getClientRects()].filter(r=>r.width&&r.height);
+    const row=rects.find(r=>x>=r.left-1&&x<=r.right+1&&y>=r.top-1&&y<=r.bottom+1);
+    if(!row)return;
+    const width=rows=>rows.reduce((sum,r)=>sum+r.width,0);
+    const right=width(rects.slice(0,rects.indexOf(row)))+x-row.left>=width(rects)/2;
+    const node=link.parentNode,local=Array.prototype.indexOf.call(node.childNodes,link)+Number(right);
+    return {node,local,at:block.start+(right?run.end:run.start)};
+  }
   function readerHit(event){
     if(!enabled||state.large||state.raw||state.readOnly||composing||switching||pageBusy)return;
     const {clientX:x,clientY:y}=event;
@@ -160,9 +189,11 @@ const macRanges=(()=>{
     // is over another block. Use the actual glyph under the pointer.
     const target=document.elementFromPoint(x,y);
     if(!target||!paper.contains(target)||active?.node.contains(target)||
-       target.closest('input,button,a,textarea,.grid-editor'))return;
+       target.closest('input,button,textarea,.grid-editor'))return;
     const b=blocks.find(it=>it.node?.contains(target));
     if(!section(b))return;
+    const link=target.closest('a');
+    if(link)return linkHit(b,link,x,y);
     const slot=target.closest('img,.image-missing');
     if(slot)return pictureHit(b,slot,x);
     const math=hitMacInline(target,x,y);
@@ -178,7 +209,9 @@ const macRanges=(()=>{
     const f=active?.field;
     if(!enabled||!f||active.inlineEquation||f.value!==state.text.slice(active.start,active.end)||
        event.target!==f&&(!event.target.closest('.inline-sheet')||
-         event.target.closest('input,button,a,.mac-picture-source,.inline-mark')))return;
+         event.target.closest('input,button,.mac-picture-source,.inline-mark')))return;
+    const link=event.target.closest('a');
+    if(link)return linkHit(active.block,link,event.clientX,event.clientY)?.at;
     const slot=event.target.closest('img,.image-missing');
     if(slot)return pictureHit(active.block,slot,event.clientX)?.at;
     const math=hitMacInline(event.target,event.clientX,event.clientY);
@@ -209,12 +242,13 @@ const macRanges=(()=>{
       // Keep the verified side of the equation from the actual press.
       // A stationary click still opens the TeX body via pickMacInline.
       const {clientX:x,clientY:y}=event;
+      const link=event.target.closest('a');
       const picture=event.target.closest('img,.image-missing');
-      const atom=picture||state.inline&&hitMacInline(event.target,x,y);
-      if(atom&&!atom.closest('.editing,a,button')){
+      const atom=link||picture||state.inline&&hitMacInline(event.target,x,y);
+      if(atom&&!atom.closest('.editing,button')){
         const block=blocks.find(b=>b.node?.contains(atom));
-        const resolve=picture?pictureHit:formulaHit;
-        const edge=section(block)&&resolve(block,atom,x);
+        const resolve=link?linkHit:picture?pictureHit:formulaHit;
+        const edge=section(block)&&resolve(block,atom,x,y);
         if(edge)drag={id:event.pointerId,source:state.text,block,atom,resolve,x,y,anchor:edge.at};
         return;
       }
@@ -255,7 +289,7 @@ const macRanges=(()=>{
         const {source,block,atom,resolve,x,y,anchor}=drag;
         stop();
         if(source!==state.text||!atom.isConnected||!blocks.includes(block)||
-           Math.hypot(event.clientX-x,event.clientY-y)<4||resolve(block,atom,x)?.at!==anchor)return;
+           Math.hypot(event.clientX-x,event.clientY-y)<4||resolve(block,atom,x,y)?.at!==anchor)return;
         const target=document.elementFromPoint(event.clientX,event.clientY);
         if(!target||!paper.contains(target)||atom.contains(target)||hitMacInline(target,event.clientX,event.clientY)===atom)return;
         const at=active?.node.contains(target)?
@@ -291,8 +325,16 @@ const macRanges=(()=>{
     const prose=node=>node?.nodeType===3&&paper.contains(node)&&
       !node.parentElement.closest('.editing,textarea,button,math,.image-missing,.footnote-ref,.doc-toc');
     if(!prose(from))return;
+    if(from.parentElement.closest('a'))return;
     const a=blocks.find(it=>it.node?.contains(from));
     const f=active?.field;
+    const link=event.target.closest('a');
+    if(link){
+      const target=blocks.find(it=>it.node?.contains(link));
+      if(!section(a)||!section(target))return;
+      const hit=linkHit(target,link,event.clientX,event.clientY);
+      return take(event,sourceOffset(a,from,s.anchorOffset),hit?.at);
+    }
     // A native selection may report the last text node before MathML
     // even when the pointer was released inside the denominator.
     const picture=event.target.closest('img,.image-missing');
@@ -627,5 +669,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,formulaHit,pictureHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,formulaHit,pictureHit,linkHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();

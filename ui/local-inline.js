@@ -490,6 +490,8 @@ const localInline=(()=>{
     if(!mouseCount)e.preventDefault();
     const start=e.shiftKey?(field.selectionDirection==='backward'?field.selectionEnd:field.selectionStart):origin.at;
     drag={id:e.pointerId,sheet,origin,field,multiple,mouseCount,start,end:origin.at,shift:e.shiftKey};
+    const link=plain&&e.target.closest('a');
+    if(link)drag.link=macRanges.linkHit(active.block,link,e.clientX,e.clientY)?.at;
     sheet.setPointerCapture(e.pointerId);
   },true);
   paper.addEventListener('mousedown',e=>{
@@ -516,7 +518,7 @@ const localInline=(()=>{
   function release(e){
     if(leaving?.id===e.pointerId){leaving=null;schedule()}
     if(!drag||e.pointerId!==drag.id)return;
-    let {sheet,field,start,end,origin,shift,multiple,outside}=drag;drag=null;
+    let {sheet,field,start,end,origin,shift,multiple,outside,link}=drag;drag=null;
     if(!sheet.isConnected||field!==active?.field)return;
     getSelection().removeAllRanges();
     if(e.type==='pointercancel'){clear(field);return}
@@ -525,7 +527,7 @@ const localInline=(()=>{
       // An uncertain hit must not replace the last partial local range.
       const hit=e.type==='pointerup'&&macRanges.readerHit(e);
       if(hit&&sheet.layout?.source===field.value&&field.value===state.text.slice(active.start,active.end)&&
-         macRanges.take(e,active.start+start,hit.at))return;
+         macRanges.take(e,link??active.start+start,hit.at))return;
       refresh();return;
     }
     const click=mac&&!shift&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&start===end;
@@ -561,7 +563,7 @@ const localInline=(()=>{
   // Share the exact source offset, including any hidden Markdown markers.
   function origin(event){
     if(drag&&drag.id===event.pointerId&&drag.field===active?.field)
-      return active.start+drag.origin.at;
+      return drag.link??active.start+drag.origin.at;
   }
   function handoff(event){
     if(drag?.id===event.pointerId)drag=null;
