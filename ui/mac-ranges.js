@@ -350,7 +350,11 @@ const macRanges=(()=>{
   // Search only text runs touching the caret. A built-up equation or a
   // single displayed emoji must be selected at its complete source edges.
   function line(event,info,left){
-    if(!info||!event.cancelable||active.inlineEquation||info.plan.draft)return false;
+    if(!info)return streamMove(event,f=>{
+      const plan=layout(active.block,f.value);
+      return !!plan&&line(event,{f,plan},left);
+    });
+    if(!event.cancelable||active.inlineEquation||info.plan.draft)return false;
     return endpoint(info.plan,(anchor,at,row)=>{
       const box=projectedCaretBox(active.field);
       if(!box?.height||row.draft)return false;
