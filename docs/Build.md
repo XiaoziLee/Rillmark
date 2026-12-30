@@ -110,6 +110,13 @@ node tests/run.cjs --reuse --engine=webkit mac-image-drag mac-link-drag mac-prev
 RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_AWAY_ONLY=1 node tests/bench/history-threshold.mjs
 ```
 
+Select part of a cell containing an escaped pipe. Scroll far enough to hide the cell and save. The same row should stay in view. Type to replace the original selection, then undo. The disk test compares the whole 1 GiB file after each save and after reopening. To vary the starting row, set `RILLMARK_GRID_START` to `1201`, `1240` or `1297`.
+
+```sh
+node tests/run.cjs --reuse --engine=webkit mac-away-return mac-away-reflow mac-away-cell mac-away-cell-save mac-table-reading
+RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_GRID_AWAY_ONLY=1 node tests/bench/history-threshold.mjs
+```
+
 ### Check a fraction and its square root
 
 Try `\frac{\sqrt{x_i^2+y_i^2}}{n}` and `\sqrt{\frac{x_i^2+y_i^2}{n}}` in inline math. Look for white space between the exponent and the bar. The first command checks the reference dimensions with pdfTeX, amsmath and amssymb. The browser tests compare four text sizes in the editor and exported HTML, then check the painted strokes in the editor.
@@ -120,11 +127,14 @@ Compare `\frac{\sqrt{x\cdot z}}{2}` with `\frac{\sqrt{x/z}}{2}`. The slash reach
 
 In `\frac{1}{\sqrt{\sigma_i^2+\tau_i^2}}`, look at the right edge of each slanted letter. The index starts a little to the left of the exponent. At small sizes, check that the scripts and radical bar remain separate.
 
+In `\frac{1.20\times10^{-03}}{0.50^{+10}}`, check that the decimal zeros and exponent signs survive export. In `\frac{x_i^{n+1}}{\sqrt{\sigma_{n-1}^{-1}}}`, check the gap between the two scripts and the clearance below the radical bar.
+
 ```sh
 python3 -B tests/bench/verify-fractions.py
 node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-operator-surds math-fraction-operators math-fraction-slash math-fraction-function-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-symbol-surds math-fraction-group-surds math-fraction-factorial-surds math-fraction-greek-indices
+node tests/run.cjs --reuse --engine=webkit math-fraction-signed-scripts math-fraction-numeric-bases math-fraction-compound-pairs
 ```
 
 ### Add a line inside a long quote
