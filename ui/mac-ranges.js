@@ -252,6 +252,7 @@ const macRanges=(()=>{
     const anchor=active.start+(back?f.selectionEnd:f.selectionStart);
     const at=back?f.selectionStart:f.selectionEnd;
     const pos=breakPosition(active.block,plan,at,left);
+    if(pos===active.start+at){event.preventDefault();return true}
     return pos!=null&&select(event,anchor,pos);
   }
   // A selection from a drag or a restored disk edit lives in page
@@ -269,6 +270,11 @@ const macRanges=(()=>{
     const items=list(plan);
     const rows=macBlocks.visible(plan),i=rows.findIndex(r=>(left?r.body:r.end)===at);
     if(i<0)return;
+    // There is no previous break before the first line of the file.
+    // A native Shift-Left would select just the space in a hidden marker.
+    // Offset zero in a later disk window is not the start of the file.
+    if(left&&!i&&!block.start&&!rows[i].start&&at>0&&
+       (!state.large||flow.store.pieces[0].page===0))return at;
     const step=left?-1:1;
     let next=rows[i+step],base=block.start;
     if(plan.parts&&next)return base+(left?next.end:next.body);

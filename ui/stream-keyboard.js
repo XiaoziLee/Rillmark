@@ -71,6 +71,7 @@
     if(pos==null)return cross(anchor,focus,left);
     const head=store.pieces[0].page>0,tail=store.pieces.at(-1).page<store.total-1;
     const edge=macRanges.streamBreak(pos,left);
+    if(edge===pos)return;
     const span=edge==null?graphemeAt(state.text,left?pos-1:pos):left?[edge,pos]:[pos,edge];
     if(!span&&!(left?head:tail))return;
     if(!span||incompleteWindowCluster(state.text,span,head,tail))return cross(anchor,focus,left);
