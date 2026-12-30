@@ -401,7 +401,7 @@ impl<'a> Factor<'a> {
             Self::Number(n) => n.write(denom, out),
             Self::Root(root) => root.write(out),
             Self::Factorial => write_atom(
-                (2.2639, 4.8611, 0.),
+                FACTORIAL,
                 r#"<mo form="postfix" lspace="0" rspace="0">!</mo>"#,
                 None,
                 denom,
@@ -419,6 +419,8 @@ use function::Function;
 
 // Explicit \, and \thinspace between runs of digits are 3mu in cmsy7,
 // not one sixth of a scaled text em. Keep both original mn tokens.
+// cmr7 factorial, including the ascender above the x-height.
+const FACTORIAL: (f32, f32, f32) = (2.2639, 4.8611, 0.);
 const THIN: char = '\u{2009}';
 const THREE_MU: f32 = 1.36574;
 const SCRIPT_SPACE: &str = r#"<mspace width="0.19511em"/>"#;
@@ -473,6 +475,7 @@ impl<'a> Series<'a> {
                 Factor::Term(t) => t.measure(self.next_base(i), true),
                 Factor::Number(n) => (n.width, 4.51111, 0.),
                 Factor::Symbol(s) => s.measure(true),
+                Factor::Factorial => FACTORIAL,
                 Factor::Group(pair, row, script) => {
                     let (inner, h, d) = row.root_metrics()?;
                     let (w, up, down) = pair.closing(*script, true);
@@ -574,7 +577,7 @@ impl<'a> Series<'a> {
                     }
                 }
                 Factor::Number(n) => n.width,
-                Factor::Factorial => 2.2639,
+                Factor::Factorial => FACTORIAL.0,
                 Factor::Symbol(s) => s.measure(denom).0,
                 Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
                 Factor::Root(root) => root.advance(),

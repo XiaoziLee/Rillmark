@@ -190,6 +190,27 @@ mod tests {
     }
 
     #[test]
+    fn factorials_lift_a_radical_bar_without_changing_its_rule() {
+        for (n, width) in [(1, 13.77670), (2, 16.04060)] {
+            let suffix = r#"<mo form="postfix">!</mo>"#.repeat(n);
+            let src = format!("<msqrt><mrow><mi>n</mi>{suffix}</mrow></msqrt>");
+            let root = Root::read(&src).unwrap().0;
+            let (w, h, d) = root.sign;
+            assert!(!root.tall);
+            assert!(
+                (width - w).abs() < 0.001
+                    && (h - 6.653).abs() < 0.001
+                    && (d - 0.68697).abs() < 0.001
+            );
+        }
+        let html = &render(r"$\frac{\sqrt{n!}}{\sqrt{k!(n-k)!}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches(">!</mo>").count(), 3);
+        let invalid = &render(r"$\frac{\sqrt{!n}}{\sqrt{k!}}$", true)[0].html;
+        assert!(!invalid.contains("rm-script-root"));
+    }
+
+    #[test]
     fn thin_spaces_widen_a_number_without_lowering_the_radical_bar() {
         // \scriptstyle\sqrt{10\,000} and \sqrt{1\,000+x} in pdfTeX.
         let space = r#"<mspace width="0.16666667em"/>"#;
