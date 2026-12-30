@@ -169,6 +169,30 @@ impl Term {
         }
     }
 
+    // The top-level 7pt terms and the 5pt scripts have different
+    // advances. One half point follows each 5pt script.
+    fn measure(&self, next: Option<u8>, cramped: bool) -> (f32, f32, f32) {
+        let (mut w, mut h, mut d) = self.metrics();
+        match self.script {
+            None => w += self.kern(next),
+            Some(Script::Power(c)) => {
+                h = h.max(power_extent(c, cramped));
+                w += c.width() + 0.5;
+            }
+            Some(Script::Index(c)) => {
+                (w, d) = subscript(self.base, c, d);
+                w += c.width() + 0.5;
+            }
+            Some(Script::Pair(low, high)) => {
+                let metrics = pair::metrics(self.base, w, low, high, cramped);
+                w = metrics.width;
+                h = h.max(metrics.height);
+                d = d.max(metrics.depth);
+            }
+        }
+        (w, h, d)
+    }
+
     fn write_factor(&self, next: Option<u8>, denom: bool, out: &mut String) {
         let (mut base, height, mut depth) = self.metrics();
         let glyph = char::from(self.base);

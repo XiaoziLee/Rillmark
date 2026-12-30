@@ -430,7 +430,8 @@ impl<'a> Series<'a> {
                 d = d.max(0.83334);
             }
             let (w, up, down) = match factor {
-                Factor::Term(t) => super::surds::cramped(t, self.next_base(i))?,
+                // The radicand is cramped on both sides of the fraction.
+                Factor::Term(t) => t.measure(self.next_base(i), true),
                 Factor::Number(n) => (n.width, 4.51111, 0.),
                 _ => return None,
             };

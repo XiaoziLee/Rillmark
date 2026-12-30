@@ -12,7 +12,7 @@ pub(super) struct Root<'a> {
 
 // The radical always sets its content in cramped style, even in the
 // numerator. A digit superscript therefore rises by only 1.99998pt.
-pub(super) fn cramped(term: &Term, next: Option<u8>) -> Option<(f32, f32, f32)> {
+fn cramped(term: &Term, next: Option<u8>) -> Option<(f32, f32, f32)> {
     let (w, h, d) = term.metrics();
     match term.script {
         None => Some((w + term.kern(next), h, d)),
@@ -165,9 +165,54 @@ mod tests {
     }
 
     #[test]
+    fn labels_choose_the_sign_from_the_whole_cramped_box() {
+        // pdfTeX, \scriptstyle\sqrt{x_i}, \sqrt{x_i^2}, \sqrt{x_1^2}
+        // and \sqrt{x^n}. The lower script changes both sign and clearance.
+        for (arg, width, above, below) in [
+            (
+                "<msub><mi>x</mi><mi>i</mi></msub>",
+                14.27205,
+                5.2294,
+                2.11057,
+            ),
+            (
+                "<msubsup><mi>x</mi><mi>i</mi><mn>2</mn></msubsup>",
+                16.77092,
+                7.48853,
+                2.91144,
+            ),
+            (
+                "<msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup>",
+                16.77092,
+                7.5436,
+                2.85637,
+            ),
+            (
+                "<msup><mi>x</mi><mi>n</mi></msup>",
+                16.0082,
+                6.29883,
+                1.04114,
+            ),
+        ] {
+            let src = format!("<msqrt>{arg}</msqrt>");
+            let root = Root::read(&src).unwrap().0;
+            let (w, h, d) = root.sign;
+            assert_eq!(root.tall, above + below > 8.);
+            assert!(
+                (w - width).abs() < 0.001 && (h - above).abs() < 0.001 && (d - below).abs() < 0.001,
+                "{arg} {w} {h} {d}"
+            );
+        }
+        let html = &render(r"$\frac{\sqrt{x_i^2+y_i^2}}{\sqrt{x_1+x_2}}$", true)[0].html;
+        assert_eq!(html.matches("rm-script-root").count(), 2, "{html}");
+        assert_eq!(html.matches("<msubsup>").count(), 2);
+        assert_eq!(html.matches("<msub>").count(), 2);
+    }
+
+    #[test]
     fn mixed_roots_do_not_partially_style_unsupported_arguments() {
         for tex in [
-            r"$\frac{1+\sqrt{x^2+y^n}}{2a}$",
+            r"$\frac{1+\sqrt{x^2+y^{n+2k}}}{2a}$",
             r"$\frac{a-\sqrt{x+\sqrt{y}}}{2a}$",
             r"$\frac{-b+\sqrt{b^2-4a\,c}}{2a}$",
             r"$\frac{a+\sqrt{x}}{2\,b}$",
@@ -192,11 +237,11 @@ mod tests {
         // a different advance for plus and minus in the radicand.
         assert_eq!(html.matches(r#"height="0.91670em""#).count(), 2, "{html}");
         for src in [
-            r"$\frac{1}{\sqrt{x^2+y_2^2}}$",
-            r"$\frac{1}{\sqrt{x_i}}$",
-            r"$\frac{1}{\sqrt{x^n}}$",
+            r"$\frac{1}{\sqrt{x^2+y_{ij}^2}}$",
+            r"$\frac{1}{\sqrt{x_{i_j}}}$",
+            r"$\frac{1}{\sqrt{x^{n^2}}}$",
             r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",
-            r"$\frac{1}{\sqrt{x^{12}}}$",
+            r"$\frac{1}{\sqrt{x^{123}}}$",
         ] {
             let raw = &render(src, true)[0].html;
             assert!(

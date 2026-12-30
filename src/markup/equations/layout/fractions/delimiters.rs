@@ -18,32 +18,9 @@ struct BoxSize {
 }
 
 fn measure(arg: &Argument, cramped: bool) -> (f32, f32, f32) {
-    // The top-level 7pt terms and the 5pt scripts have different
-    // advances. One half point follows each 5pt script.
-    let term = |piece: &super::Term| {
-        let (mut w, mut h, mut d) = piece.metrics();
-        match piece.script {
-            None => (),
-            Some(super::Script::Power(c)) => {
-                h = h.max(super::power_extent(c, cramped));
-                w += c.width() + 0.5;
-            }
-            Some(super::Script::Index(c)) => {
-                (w, d) = super::subscript(piece.base, c, d);
-                w += c.width() + 0.5;
-            }
-            Some(super::Script::Pair(low, high)) => {
-                let metrics = super::pair::metrics(piece.base, w, low, high, cramped);
-                w = metrics.width;
-                h = h.max(metrics.height);
-                d = d.max(metrics.depth);
-            }
-        }
-        (w, h, d)
-    };
-    let (mut w, mut h, mut d) = term(&arg.first);
+    let (mut w, mut h, mut d) = arg.first.measure(None, cramped);
     if let Some((op, piece)) = &arg.second {
-        let (right, up, down) = term(piece);
+        let (right, up, down) = piece.measure(None, cramped);
         w += right + if *op == '+' { 6.1389 } else { 6.25 };
         h = h.max(up).max(4.33334);
         d = d.max(down).max(0.83334);
