@@ -14,13 +14,26 @@ func verify(_ data: Data, _ size: Int) {
     }
     precondition(point(0, 0).alphaComponent < 0.01)
     precondition(point(0.5, 0.2).whiteLevel > 0.92)
-    precondition(point(0.405, 0.5).whiteLevel < 0.52)
+    // Each bank must stay distinct from the river, even at 16 px.
+    precondition(point(0.30, 0.52).whiteLevel < 0.24)
+    precondition(point(0.71, 0.51).whiteLevel < 0.24)
+    precondition(point(0.56, 0.59).whiteLevel > 0.80)
+    precondition(point(0.613, 0.29).whiteLevel < 0.45)
+    for x in 0..<size {
+        for y in 0..<size {
+            let c = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.deviceRGB)!
+            precondition(abs(c.redComponent - c.greenComponent) < 0.01)
+            precondition(abs(c.blueComponent - c.greenComponent) < 0.01)
+        }
+    }
     if size >= 64 {
-        precondition(point(0.51, 0.4).whiteLevel > 0.93)
-        precondition(point(0.637, 0.396).whiteLevel < 0.38)
-        let rule = point(0.25, 0.46).whiteLevel
-        precondition(rule > 0.79 && rule < 0.98)
-        precondition(point(0.25, 0.42).whiteLevel > rule)
+        precondition(point(0.38, 0.46).whiteLevel > 0.91)
+        precondition(point(0.50, 0.646).whiteLevel < 0.20)
+        precondition(point(0.45, 0.65).whiteLevel > 0.92)
+        precondition(point(0.55, 0.65).whiteLevel > 0.92)
+    }
+    if size >= 256 {
+        precondition(point(0.50, 0.70).whiteLevel < 0.25)
     }
 }
 extension NSColor {
@@ -49,4 +62,4 @@ if CommandLine.arguments.count > 1 {
         }
     }
 }
-print("Checked icon dimensions, alpha, paper, serif stem and counter, and ruled lines")
+print("Checked icon dimensions, alpha, monochrome ink, river, sun and pen nib")

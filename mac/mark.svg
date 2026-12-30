@@ -1,18 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Rillmark — ink and river</title>
   <defs>
-    <linearGradient id="paper" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop stop-color="#fff"/><stop offset="1" stop-color="#fcfcfd"/>
+    <linearGradient id="paper" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".58" stop-color="#fdfdfd"/>
+      <stop offset="1" stop-color="#f4f4f4"/>
     </linearGradient>
-    <linearGradient id="ink" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop stop-color="#414144"/><stop offset=".55" stop-color="#2e2e31"/><stop offset="1" stop-color="#38383c"/>
+    <linearGradient id="edge" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#ececec"/>
+      <stop offset="1" stop-color="#c8c8c8"/>
     </linearGradient>
+    <path id="tile" d="M366 100H658C755 100 800 109 846 143C875 165 897 197 909 234C921 271 924 306 924 365V653C924 750 915 795 881 841C859 870 827 892 790 904C753 916 718 919 659 919H365C268 919 223 910 177 876C148 854 126 822 114 785C102 748 100 713 100 654V366C100 269 109 224 143 178C165 149 197 127 234 115C271 103 306 100 366 100Z"/>
   </defs>
-  <rect x="99" y="102" width="826" height="826" rx="189" fill="#000" opacity=".10"/>
-  <rect x="101" y="98" width="822" height="822" rx="185" fill="url(#paper)" stroke="#dedee1" stroke-width="2"/>
-  <path d="M237 298h43m451 0h56M237 383h91m426 0h33M237 468h91m406 0h53M237 553h91m370 0h89M237 638h92m399 0h59M237 723h38m495 0h17"
-        fill="none" stroke="#eeeef0" stroke-width="31" stroke-linecap="round"/>
-  <path fill="#000" opacity=".07" fill-rule="evenodd" transform="translate(1 10)"
-        d="M310 287h207c117 0 173 44 173 119 0 68-49 106-121 120 37 8 55 28 79 69l42 73q21 40 61 42v29h-104q-13 0-21-14l-74-138c-17-32-31-44-68-44h-22v113c0 42 7 48 62 54v29H310v-29c53-6 61-12 61-54V371c0-43-8-50-61-55zm152 221h40c62 0 94-31 94-99 0-63-29-87-94-87h-24q-16 0-16 16z"/>
-  <path fill="url(#ink)" fill-rule="evenodd"
-        d="M310 287h207c117 0 173 44 173 119 0 68-49 106-121 120 37 8 55 28 79 69l42 73q21 40 61 42v29h-104q-13 0-21-14l-74-138c-17-32-31-44-68-44h-22v113c0 42 7 48 62 54v29H310v-29c53-6 61-12 61-54V371c0-43-8-50-61-55zm152 221h40c62 0 94-31 94-99 0-63-29-87-94-87h-24q-16 0-16 16z"/>
+  <use xlink:href="#tile" fill="#000" opacity=".07" y="10"/>
+  <use xlink:href="#tile" fill="url(#paper)" stroke="url(#edge)" stroke-width="3"/>
+  <g fill="#101010">
+    <circle cx="628" cy="296" r="54"/>
+    <!-- The paper between the two banks becomes the nib. -->
+    <path d="M225 394C342 337 458 426 545 424C444 433 372 440 372 470C372 508 527 493 527 543C527 590 335 605 335 678C335 729 426 784 512 792A300 300 0 0 1 225 394Z"/>
+    <path d="M545 424C626 416 695 342 789 370A300 300 0 0 1 512 792C587 688 674 661 674 585C674 478 418 500 418 463C418 445 488 433 545 424Z"/>
+    <circle cx="512" cy="661" r="24"/>
+    <path d="M501 671H523L514 792H510Z"/>
+  </g>
 </svg>

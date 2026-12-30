@@ -28,6 +28,7 @@ if CommandLine.arguments.contains("--assets") {
     for size in sizes {
         let png = try bitmap(size)
         if size == 64 { try write(png, "assets/Rillmark-64.png") }
+        if size == 128 { try write(png, "docs/media/Rillmark.png") }
         let side = UInt8(truncatingIfNeeded: size)
         directory.append(contentsOf: [side, side, 0, 0, 1, 0, 32, 0])
         directory.append(contentsOf: dword(png.count))
