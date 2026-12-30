@@ -44,7 +44,11 @@ function emojiProjection(text,block){
     if(at>=r[col+1])return at-r[col+1]+r[other+1];
     return (at-r[col])*2<r[col+1]-r[col]?r[other]:r[other+1];
   }
-  return {...reader,text:pieces.join(''),display:at=>translate(at,0),source:at=>translate(at,2)};
+  function step(at,left){
+    const token=bounds.find(row=>row[left?1:0]===at);
+    return token?.[left?0:1];
+  }
+  return {...reader,text:pieces.join(''),display:at=>translate(at,0),source:at=>translate(at,2),step};
 }
 
 // Suggestions are transient. The undoable edit inserts the original spelling,

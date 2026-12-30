@@ -264,9 +264,23 @@ const macRanges=(()=>{
     if(!enabled||state.raw||state.readOnly)return;
     const block=blocks.find(b=>b.start<=pos&&pos<=b.end);
     if(!supports(block)||block.end-block.start>8192)return;
-    const plan=layout(block,state.text.slice(block.start,block.end));
+    const text=state.text.slice(block.start,block.end),at=pos-block.start;
+    const plan=layout(block,text);
     if(!plan||plan.note||plan.draft||plan.waiting||plan.alert||plan.suffix)return;
-    return breakPosition(block,plan,pos-block.start,left);
+    // A disk selection uses the reader's mapping. Never consume a dollar
+    // pair, alias or escape by spelling alone: it may be inside code.
+    if(block.node?.isConnected&&(left?at>0:at<text.length)&&!/[A-Za-z0-9\s]/.test(text.charAt(left?at-1:at))){
+      const projection=emojiProjection(text,block);
+      const glyph=projection?.step?.(at,left);
+      if(glyph!=null)return block.start+glyph;
+      if(state.inline&&block.node.querySelector('math')){
+        const rows=inlineFormulaSpans(block,text,projection);
+        const source=i=>projection?.source(i)??i;
+        const eq=rows?.find(r=>source(left?r.to:r.from)===at);
+        if(eq)return block.start+source(left?eq.from:eq.to);
+      }
+    }
+    return breakPosition(block,plan,at,left);
   }
   function breakPosition(block,plan,at,left){
     const items=list(plan);
