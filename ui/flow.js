@@ -103,6 +103,10 @@ const flow=(()=>{
     }
     parked={owner:active,field,cell,source,caret:state.caret,run,runs,store,
       pieces:store.pieces,meta,waiting,raw:state.raw,start:store.point(active.start)};
+    if(active.field&&(active.block.listPart||active.block.quotePart)){
+      const glyph=localInline.focusGlyph(active);
+      if(glyph)parked.glyph={...glyph,point:store.point(active.start+glyph.at),ranges:new WeakMap()};
+    }
     for(const r of runs){
       if(r!==run){r.node=r.items=null;continue}
       for(const b of r.items)if(b!==active.block){b.node.remove();b.node=null}
@@ -132,12 +136,26 @@ const flow=(()=>{
       return resumeField(rect.top-view.top);
     }
     const start=store.local(parked.start);
-    if(start==null)return;
-    const b=blocks.find(b=>b.start===start&&b.end-start===owner.end-owner.start);
+    const b=start==null?null:blocks.find(b=>b.start===start&&b.end-start===owner.end-owner.start);
+    if(!b&&parked.glyph)return revealFragment(parked.glyph);
     if(!b?.node?.isConnected)return;
     const rect=b.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
     if(rect.bottom<=view.top||rect.top>=view.bottom||state.text.slice(b.start,b.end)!==parked.source)return;
     return resumeField(rect.top-view.top);
+  }
+  // A list or quotation can be split at a different line on the way
+  // back. Align the same source glyph in the reader and the live editor.
+  function revealFragment(mark){
+    const pos=store.local(mark.point);
+    if(pos==null||!parked.owner.node.contains(mark.range.startContainer))return;
+    const b=blocks.find(b=>b.kind===parked.owner.block.kind&&b.start<=pos&&pos+mark.size<=b.end);
+    if(!b?.node?.isConnected)return;
+    const view=scrollPane.getBoundingClientRect(),box=b.node.getBoundingClientRect();
+    if(box.bottom<=view.top||box.top>=view.bottom)return;
+    if(!mark.ranges.has(b.node))mark.ranges.set(b.node,streamHighlight.fragment(b,pos,pos+mark.size));
+    const rect=mark.ranges.get(b.node)?.getBoundingClientRect();
+    if(!rect?.height||rect.bottom<=view.top||rect.top>=view.bottom)return;
+    return resumeField(rect.top-view.top,mark.range);
   }
   function scrollTrack(){
     const h=height();
@@ -160,7 +178,7 @@ const flow=(()=>{
     const pick=visits.find(scrollTrack());
     if(pick&&(!pick.mark.first||state.raw||index.get(pick.mark.first)))return pick;
   }
-  function resumeField(row){
+  function resumeField(row,glyph){
     if(!parked)return true;
     const {owner,field,cell,caret,run,pieces}=parked;
     if(active||store!==parked.store||state.raw!==parked.raw||state.readOnly||switching||pageBusy||
@@ -181,7 +199,7 @@ const flow=(()=>{
     reflow();
     mount(run,null,owner);
     measure();
-    const pin=row!=null&&owner.fragmentCell?field.closest('tr'):owner.node;
+    const pin=glyph??(row!=null&&owner.fragmentCell?field.closest('tr'):owner.node);
     if(row==null)anchor(state.caret,height()*.35);
     else{
       const offset=pin===owner.node?0:pin.getBoundingClientRect().top-owner.node.getBoundingClientRect().top;

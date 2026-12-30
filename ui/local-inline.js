@@ -632,5 +632,33 @@ const localInline=(()=>{
       yield {node,from,start:0,end:node.length};
     }
   }
-  return {clear,project,markedRange,schedule,origin,handoff,point,mathRange,arrowRuns,glyphStep,cellView,multiClick};
+  // Keep a text glyph on the focus line when an offscreen list or
+  // quote loses its surrounding disk window. Look only once per park.
+  function focusGlyph(owner){
+    const {field}=owner,sheet=owner.node.querySelector('.inline-sheet'),source=field.value;
+    const {selectionStart:a,selectionEnd:b,selectionDirection:dir}=field;
+    if(sheet?.layout?.source!==source||sheet.layout.start!==a||sheet.layout.end!==b)return;
+    const focus=a===b||dir==='backward'?a:b-1;
+    const start=source.lastIndexOf('\n',focus-1)+1,end=source.indexOf('\n',focus);
+    const walk=document.createTreeWalker(sheet,NodeFilter.SHOW_TEXT);
+    let best;
+    while(walk.nextNode()){
+      const node=walk.currentNode,from=offsets.get(node);
+      if(!Number.isInteger(from)||!node.length||from+node.length<=start||end>=0&&from>=end||
+         node.parentElement.closest('.inline-mark'))continue;
+      const at=Math.max(from,Math.min(focus,from+node.length-1)),distance=Math.abs(at-focus);
+      if(!best||distance<best.distance)best={node,from,at,distance};
+      if(!distance)break;
+    }
+    if(!best)return;
+    const {node,from}=best;
+    let at=best.at;
+    if(at>from&&/[\udc00-\udfff]/.test(source[at]))at--;
+    const size=source.codePointAt(at)>65535?2:1;
+    if(at+size>from+node.length||source[at]==='\n')return;
+    const range=document.createRange();
+    range.setStart(node,at-from);range.setEnd(node,at-from+size);
+    return {at,size,range};
+  }
+  return {clear,project,markedRange,schedule,origin,handoff,point,mathRange,arrowRuns,glyphStep,focusGlyph,cellView,multiClick};
 })();
