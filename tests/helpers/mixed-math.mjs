@@ -5,11 +5,11 @@ import {readFile} from 'node:fs/promises';
 // MathML space independently locates the formula's baseline in that line.
 // Scale the paragraph, not only the formula: the font ratio and line height
 // must be the ones in the reader's active theme and standalone HTML export.
-export async function mixedMath(page,q,rows,verify){
+export async function mixedMath(page,q,rows,verify,boxSelector){
   const source=rows.map(([tex])=>'前行 gy 行  \n正文 W $'+tex+'$ 中  \n后行 Qp 段').join('\n\n');
   await page.evaluate(text=>{state.inline=true;loadFile({name:'混排.md',text})},source);
   async function measure(target){
-    const groups=await target.locator('p > math:not([display=block])').evaluateAll(async ms=>{
+    const groups=await target.locator('p > math:not([display=block])').evaluateAll(async(ms,boxSelector)=>{
       const rect=e=>e.getBoundingClientRect();
       const marker=()=>{
         const span=document.createElement('span');
@@ -30,7 +30,9 @@ export async function mixedMath(page,q,rows,verify){
         // Gecko inserts a thin space between an mfrac and an empty
         // mspace. Read the untouched formula before probing its baseline.
         const values=cases.map(({para,m,first,middle,last})=>{
-          const b=rect(m),y=rect(middle).top,unit=parseFloat(getComputedStyle(m).fontSize)/10;
+          // Gecko gives inline math the surrounding prose's line box.
+          // A standalone fraction can instead supply its own bounds.
+          const b=rect(boxSelector?m.querySelector(boxSelector):m),y=rect(middle).top,unit=parseFloat(getComputedStyle(m).fontSize)/10;
           return {size,unit,width:b.width/unit,above:(y-b.top)/unit,below:(b.bottom-y)/unit,
             line:parseFloat(getComputedStyle(para).lineHeight),
             before:y-rect(first).top,after:rect(last).top-y};
@@ -45,7 +47,7 @@ export async function mixedMath(page,q,rows,verify){
         if(style==null)para.removeAttribute('style');else para.setAttribute('style',style);
       }
       return result;
-    });
+    },boxSelector);
     assert.equal(groups.length,4);
     for(const measurements of groups){
       assert.equal(measurements.length,rows.length);

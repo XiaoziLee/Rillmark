@@ -1,7 +1,7 @@
 //! Adjacent 7pt atoms in a top-level fraction. A radical or a sized
 //! fence measures its own extent and keeps the simpler argument grammar.
 use super::super::{flat_script::greek_points, variable::UPRIGHT};
-use super::{Argument, Label, Script, Term, power_extent};
+use super::{Argument, Label, Script, Term, power_extent, surds::Root};
 use std::fmt::{Display, Write};
 
 pub(super) enum Attachment {
@@ -306,6 +306,7 @@ pub(super) enum Factor<'a> {
     Term(Term),
     Number(Number<'a>),
     Factorial,
+    Root(Root<'a>),
     Symbol(Symbol<'a>),
     Function(Box<Function<'a>>),
     Group(Fixed, Series<'a>, Option<Script>),
@@ -324,6 +325,11 @@ impl<'a> Factor<'a> {
     fn product(src: &'a str, first: bool, depth: u8) -> Option<(Self, &'a str)> {
         if let Some(atom) = Self::read(src) {
             return Some(atom);
+        }
+        if depth == 0
+            && let Some((root, rest)) = Root::read(src)
+        {
+            return Some((Self::Root(root), rest));
         }
         // Ordinary TeX delimiters are consecutive atoms. A script
         // attaches to the closing glyph, not to a stretching fence.
@@ -361,6 +367,7 @@ impl<'a> Factor<'a> {
         match self {
             Self::Term(t) => t.write_factor(next, denom, out),
             Self::Number(n) => n.write(denom, out),
+            Self::Root(root) => root.write(out),
             Self::Factorial => write_atom(
                 (2.2639, 4.8611, 0.),
                 r#"<mo form="postfix" lspace="0" rspace="0">!</mo>"#,
@@ -386,6 +393,40 @@ impl<'a> Series<'a> {
     fn read(src: &'a str, close: &str, depth: u8) -> Option<(Self, &'a str)> {
         let (items, tail) = Self::terms(src, depth, |s| s.starts_with(close))?;
         Some((items, tail.strip_prefix(close)?))
+    }
+
+    // Accept only the same bounded series of measurable script terms
+    // under a radical. Depth one excludes another root or a function.
+    pub(super) fn radicand(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some(row) = src.strip_prefix("<mrow>") {
+            return Self::read(row, "</mrow>", 1);
+        }
+        let (term, rest) = Factor::read(src)?;
+        Some((Self(vec![(None, term)]), rest))
+    }
+
+    pub(super) fn root_metrics(&self) -> Option<(f32, f32, f32)> {
+        let (mut width, mut h, mut d) = (0., 0_f32, 0_f32);
+        for (i, (sign, factor)) in self.0.iter().enumerate() {
+            if let Some(op) = sign {
+                width += match op {
+                    '+' => 6.1389,
+                    '−' => 6.25,
+                    _ => return None,
+                };
+                h = h.max(4.33334);
+                d = d.max(0.83334);
+            }
+            let (w, up, down) = match factor {
+                Factor::Term(t) => super::surds::cramped(t, self.next_base(i))?,
+                Factor::Number(n) => (n.width, 4.51111, 0.),
+                _ => return None,
+            };
+            width += w;
+            h = h.max(up);
+            d = d.max(down);
+        }
+        Some((width, h, d))
     }
 
     fn terms(
@@ -469,7 +510,7 @@ impl<'a> Series<'a> {
                 Factor::Factorial => 2.2639,
                 Factor::Symbol(s) => s.metrics.0 + extra(s.power),
                 Factor::Group(f, g, p) => g.advance(*f, *p, denom)?,
-                Factor::Function(_) => return None,
+                Factor::Function(_) | Factor::Root(_) => return None,
             };
         }
         Some(width)
@@ -518,7 +559,7 @@ impl<'a> Series<'a> {
         }
     }
 
-    fn write(&self, denom: bool, out: &mut String) {
+    pub(super) fn write(&self, denom: bool, out: &mut String) {
         for (i, (sign, factor)) in self.0.iter().enumerate() {
             if let Some(s) = sign {
                 // cmsy7 dots are much narrower and shallower than the
@@ -565,6 +606,7 @@ impl<'a> Series<'a> {
 
 pub(super) enum InlineArgument<'a> {
     Simple(Argument),
+    Root(Root<'a>),
     Number(Number<'a>),
     Symbol(Symbol<'a>),
     Function(Function<'a>),
@@ -573,6 +615,9 @@ pub(super) enum InlineArgument<'a> {
 
 impl<'a> InlineArgument<'a> {
     pub(super) fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some((root, rest)) = Root::read(src) {
+            return Some((Self::Root(root), rest));
+        }
         if let Some((arg, rest)) = Argument::read(src) {
             return Some((Self::Simple(arg), rest));
         }
@@ -605,6 +650,7 @@ impl<'a> InlineArgument<'a> {
     pub(super) fn write(&self, denom: bool, out: &mut String) {
         match self {
             Self::Simple(arg) => arg.write(denom, out),
+            Self::Root(root) => root.write(out),
             Self::Number(n) => n.write(denom, out),
             Self::Symbol(s) => s.write(denom, out),
             Self::Function(f) => f.write(None, denom, out),

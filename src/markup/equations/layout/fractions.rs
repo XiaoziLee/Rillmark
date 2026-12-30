@@ -1,7 +1,8 @@
 //! Top-level text fractions use 7pt arguments and 5pt scripts. A
 //! denominator is cramped, so the same exponent has a different shift.
 //! Recognise complete generated terms, short products and signed sums.
-//! Display, nested and explicitly spaced arguments keep native layout.
+//! Handle short roots in cramped style. Nested fractions and explicitly
+//! spaced products keep native layout.
 use super::super::scripts;
 use super::{spacing::Spacing, variable::Variable};
 use std::fmt::Write;
@@ -264,11 +265,6 @@ pub(super) fn mark(before: &str, body: &str, operand: bool, out: &mut String) ->
     let args = body
         .strip_prefix("<mfrac>")
         .or_else(|| body.strip_prefix(r#"<mfrac displaystyle="false">"#))?;
-    if args.starts_with("<msqrt>")
-        || atom(args).is_some_and(|(_, tail)| tail.starts_with("<msqrt>"))
-    {
-        return surds::mark(before, body, args, out);
-    }
     let (upper, rest) = InlineArgument::read(args)?;
     let (lower, rest) = InlineArgument::read(rest)?;
     let tail = rest.strip_prefix("</mfrac>")?;
@@ -375,7 +371,7 @@ mod tests {
             r"$\dfrac{dy}{dx}$",
             r"$$\frac{dy}{dx}$$",
             r"$x^{\frac{dy}{dx}}$",
-            r"$\frac{dy}{\sqrt{dx}}$",
+            r"$\frac{dy}{\sqrt{d\,x}}$",
         ] {
             let html = &render(src, true)[0].html;
             assert!(
@@ -487,7 +483,7 @@ mod tests {
             r"$\frac{x_i^{n+1}}{y_j}$",
             r"$$\frac{x_i}{x_j}$$",
             r"$\dfrac{x_i}{y_j}$",
-            r"$\frac{x_i}{\sqrt{2}}$",
+            r"$\frac{x_i}{\sqrt[3]{2}}$",
         ] {
             let html = &render(src, true)[0].html;
             assert!(

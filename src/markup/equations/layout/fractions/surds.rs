@@ -1,20 +1,20 @@
 //! The sign in a 7pt numerator or denominator comes from cmsy7.
 //! The shortest Latin Modern radical instead scales a 10pt sign down.
 //! Preserve the script glyphs but restore the original advance and gap.
-use super::{Argument, Script, Term, atom};
+use super::{Argument, Script, Term, factor::Series};
 use std::fmt::Write;
 
-struct Operand {
-    arg: Argument,
-    sign: Option<(f32, f32, f32)>,
+pub(super) struct Root<'a> {
+    arg: Series<'a>,
+    sign: (f32, f32, f32),
 }
 
 // The radical always sets its content in cramped style, even in the
 // numerator. A digit superscript therefore rises by only 1.99998pt.
-fn cramped(term: &Term) -> Option<(f32, f32, f32)> {
+pub(super) fn cramped(term: &Term, next: Option<u8>) -> Option<(f32, f32, f32)> {
     let (w, h, d) = term.metrics();
     match term.script {
-        None => Some((w, h, d)),
+        None => Some((w + term.kern(next), h, d)),
         Some(Script::Power(super::Label::Single(n))) if n.symbol.is_ascii_digit() => {
             let (advance, rise) = (n.width, n.height);
             Some((w + advance + 0.5, h.max(1.99998 + rise), d))
@@ -27,9 +27,9 @@ impl Argument {
     // A fraction inside a radical also sets both arguments in cramped
     // style, even when the outer formula is in regular text style.
     pub(super) fn cramped_metrics(&self) -> Option<(f32, f32, f32)> {
-        let (mut advance, mut h, mut d) = cramped(&self.first)?;
+        let (mut advance, mut h, mut d) = cramped(&self.first, None)?;
         if let Some((op, second)) = &self.second {
-            let (right, up, down) = cramped(second)?;
+            let (right, up, down) = cramped(second, None)?;
             // 7pt TeX plus and minus have the same vertical box, but
             // different advances. Neither gets extra glue at this size.
             advance += right + if *op == '+' { 6.1389 } else { 6.25 };
@@ -40,24 +40,11 @@ impl Argument {
     }
 }
 
-impl Operand {
-    fn read(s: &str) -> Option<(Self, &str)> {
-        if let Some(inner) = s.strip_prefix("<msqrt>") {
-            let (arg, tail) = Argument::read(inner)?;
-            let rest = tail.strip_prefix("</msqrt>")?;
-            let sign = Some(Self::size(&arg)?);
-            return Some((Self { arg, sign }, rest));
-        }
-        let (base, rest) = atom(s)?;
-        let arg = Argument {
-            first: Term { base, script: None },
-            second: None,
-        };
-        Some((Self { arg, sign: None }, rest))
-    }
-
-    fn size(arg: &Argument) -> Option<(f32, f32, f32)> {
-        let (advance, h, d) = arg.cramped_metrics()?;
+impl<'a> Root<'a> {
+    pub(super) fn read(s: &'a str) -> Option<(Self, &'a str)> {
+        let (arg, tail) = Series::radicand(s.strip_prefix("<msqrt>")?)?;
+        let rest = tail.strip_prefix("</msqrt>")?;
+        let (advance, h, d) = arg.root_metrics()?;
         // In TeX's 7pt script style the rule is .33998pt and its
         // clearance is 1.25 rules. Split the sign's remaining height.
         let rule = 0.33998;
@@ -69,13 +56,12 @@ impl Operand {
             return None;
         }
         let above = h + 2. * rule + gap + extra;
-        Some((6.56947 + advance, above, 7. + rule - above))
+        let sign = (6.56947 + advance, above, 7. + rule - above);
+        Some((Self { arg, sign }, rest))
     }
 
-    fn write(&self, denom: bool, out: &mut String) {
-        let Some((w, h, d)) = self.sign else {
-            return self.arg.write(denom, out);
-        };
+    pub(super) fn write(&self, out: &mut String) {
+        let (w, h, d) = self.sign;
         let (w, h, d) = (w / 7., h / 7., d / 7.);
         // The visible .833em sign sits in the centre of a .9385em
         // advance. Offer the same .875em box to the sign for every
@@ -88,18 +74,6 @@ impl Operand {
         self.arg.write(true, out);
         out.push_str("</mpadded></msqrt></mpadded>");
     }
-}
-
-pub(super) fn mark(prefix: &str, body: &str, args: &str, out: &mut String) -> Option<usize> {
-    let (above, rest) = Operand::read(args)?;
-    let (below, rest) = Operand::read(rest)?;
-    let tail = rest.strip_prefix("</mfrac>")?;
-    out.push_str(prefix);
-    out.push_str(&body[..body.len() - args.len()]);
-    above.write(false, out);
-    below.write(true, out);
-    out.push_str("</mfrac>");
-    Some(body.len() - tail.len())
 }
 
 #[cfg(test)]
@@ -115,12 +89,59 @@ mod tests {
             ("<mi>y</mi>", 10.87622, 5.04884, 2.29112),
             ("<mi>f</mi>", 11.25356, 5.97246, 1.36751),
         ] {
-            let (actual, _) = Operand::read(&format!("<msqrt>{src}</msqrt>")).unwrap();
-            let (aw, ah, ad) = actual.sign.unwrap();
+            let input = format!("<msqrt>{src}</msqrt>");
+            let (actual, _) = Root::read(&input).unwrap();
+            let (aw, ah, ad) = actual.sign;
             assert!(
                 (aw - w).abs() < 0.001 && (ah - h).abs() < 0.001 && (ad - d).abs() < 0.001,
                 "{src} {aw} {ah} {ad}"
             );
+        }
+    }
+
+    #[test]
+    fn inline_roots_share_the_fraction_parser_and_keep_one_cramped_script() {
+        let h = &render(r"$\frac{-b\pm\sqrt{b^2-4ac}}{2a}$", true)[0].html;
+        assert_eq!(h.matches("rm-script-root").count(), 1, "{h}");
+        assert!(h.contains(r#"height="0.91670em""#));
+        assert_eq!(h.matches(r#"voffset="-.0046em""#).count(), 1);
+        assert!(h.contains("rm-frac-product") && h.contains("rm-frac-series"));
+        assert!(h.find('±').unwrap() < h.find("<msqrt>").unwrap());
+        assert!(h.contains("<mn>4</mn>") && h.contains("<mi>c</mi>"));
+
+        for (tex, expected) in [
+            (r"$\frac{dy}{\sqrt{dx}}$", "rm-frac-product"),
+            (r"$\frac{x_i}{\sqrt{2}}$", "rm-frac-index"),
+            (r"$\frac{x_i}{\sqrt{a}}$", "rm-frac-index"),
+            (r"$\frac{\sqrt{x}}{1+y}$", "<mi>y</mi>"),
+            (r"$\frac{1}{\sqrt{1+x+2}}$", "<mn>2</mn>"),
+            (r"$\frac{1}{\sqrt{1+0.5x}}$", "<mn>0.5</mn>"),
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(
+                h.contains("rm-script-root") && h.contains(expected),
+                "{tex} {h}"
+            );
+        }
+        let h = &render(r"$\frac{\sqrt{2}-\sqrt{3}}{\sqrt{2}+\sqrt{3}}$", true)[0].html;
+        assert_eq!(h.matches("rm-script-root").count(), 4);
+    }
+
+    #[test]
+    fn mixed_roots_do_not_partially_style_unsupported_arguments() {
+        for tex in [
+            r"$\frac{1+\sqrt{x^2+y^2}}{2a}$",
+            r"$\frac{a-\sqrt{x+\sqrt{y}}}{2a}$",
+            r"$\frac{-b+\sqrt{b^2-4a\,c}}{2a}$",
+            r"$\frac{a+\sqrt{x}}{2\,b}$",
+            r"$\frac{x_i}{\sqrt[3]{2}}$",
+        ] {
+            let h = &render(tex, true)[0].html;
+            assert!(
+                h.contains("<math") && !h.contains("rm-script-root"),
+                "{tex} {h}"
+            );
+            assert!(!h.contains("rm-frac-series") && !h.contains("rm-frac-product"));
         }
     }
 
@@ -137,7 +158,7 @@ mod tests {
             r"$\frac{1}{\sqrt{x^2+y^2}}$",
             r"$\frac{1}{\sqrt{x_i}}$",
             r"$\frac{1}{\sqrt{x^n}}$",
-            r"$\frac{1}{\sqrt{1+x+2}}$",
+            r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",
             r"$\frac{1}{\sqrt{x^{12}}}$",
         ] {
             let raw = &render(src, true)[0].html;
@@ -161,8 +182,8 @@ mod tests {
         for src in [
             r"$$\frac{1}{\sqrt{2}}$$",
             r"$\dfrac{1}{\sqrt{2}}$",
-            r"$\frac{x_i}{\sqrt{a}}$",
-            r"$\frac{\sqrt{x}}{1+y}$",
+            r"$\frac{x_{i_j}}{\sqrt{a}}$",
+            r"$\frac{\sqrt{x}}{1+\,y}$",
             r"$\frac{1}{\sqrt{\alpha}}$",
             r"$\frac{\sqrt{\frac{1}{2}}}{2}$",
             r"$\frac{1}{\sqrt[3]{2}}$",

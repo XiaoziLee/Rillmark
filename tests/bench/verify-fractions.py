@@ -10,10 +10,10 @@ SUITES = (
     "products", "variables", "differentials", "greek-bases", "chains",
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
-    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers",
+    "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "surd-products",
 )
 COMMANDS = {
-    "frac", "tfrac", "partial", "mathrm", "alpha", "beta", "gamma", "delta",
+    "frac", "tfrac", "sqrt", "partial", "mathrm", "alpha", "beta", "gamma", "delta",
     "epsilon", "varepsilon", "zeta", "eta", "theta", "kappa", "lambda", "mu",
     "nu", "xi", "pi", "rho", "sigma", "tau", "phi", "varphi", "chi", "psi",
     "omega", "Gamma", "Delta", "Pi", "Sigma", "Phi", "Psi", "Omega",
