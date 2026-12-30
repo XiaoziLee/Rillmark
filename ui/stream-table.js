@@ -66,6 +66,32 @@ const streamTable=(()=>{
     }
     return result;
   }
+  // An I/O seam can move the repeated table heading and split the
+  // fragment above us. Anchor a complete physical row, never the heading.
+  function readingRow(b,view){
+    const table=b.node.querySelector(':scope > .table table');
+    if(!table)return;
+    const lines=rows(b);
+    if(lines.length!==table.rows.length)return;
+    let visible;
+    for(let i=1;i<lines.length;i++){
+      const rect=table.rows[i].getBoundingClientRect();
+      if(rect.top>=view.bottom)break;
+      if(rect.bottom<=view.top||!rect.height)continue;
+      const point={pos:b.start+lines[i].start,dy:rect.top-view.top,glyph:'row'};
+      if(rect.top>=view.top&&rect.bottom<=view.bottom)return point;
+      visible??=point;
+    }
+    return visible;
+  }
+  function rowBox(b,pos){
+    const table=b.node.querySelector(':scope > .table table');
+    if(!table)return;
+    const lines=rows(b);
+    if(lines.length!==table.rows.length)return;
+    const i=lines.findIndex((line,i)=>i>0&&b.start+line.start===pos);
+    if(i>0)return table.rows[i].getBoundingClientRect();
+  }
   function lineAt(b,cell){
     const line=rows(b)[cell.parentElement.rowIndex];
     if(!line)return;
@@ -323,5 +349,5 @@ const streamTable=(()=>{
     else input.setSelectionRange(input.value.length,input.value.length);
     state.caret=b.start+start+(selection?.[1]===0?data.start:data.end);
   }
-  return {open,point,rows,lineAt,shiftOrigin};
+  return {open,point,rows,lineAt,shiftOrigin,readingRow,rowBox};
 })();

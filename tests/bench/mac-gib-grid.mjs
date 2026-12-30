@@ -28,6 +28,8 @@ const change=(prior,i,n,label,math)=>{
   assert.ok(at>=0&&at===prior[i].lastIndexOf(before));
   return prior.map((s,j)=>i===j?s.replace(before,()=>row(tag,n,label,math)):s);
 };
+export const gridFixture={parts,size,page,gap,change};
+
 export async function macGiBGrid(exercise){
   const bands=sampleRegions(parts,[gap,gap]);
   await exercise(parts,async({p,key,save,disk,check,open})=>{

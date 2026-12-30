@@ -70,8 +70,10 @@ const flow=(()=>{
       if(!parked)return;
       state.text=store.bind(records);meta=null;state.caret=keep.pos;
       plan(null,null,{},keep);
-      if(mark.edge)scrollPane.scrollTop=mark.edge==='last'?layout.extent:0;
-      paint();
+      if(mark.edge){
+        scrollPane.scrollTop=mark.edge==='last'?layout.extent:0;
+        paint();
+      }
     },'locate');
   }
   function focusedField(){
@@ -205,6 +207,11 @@ const flow=(()=>{
     // a stable reference. Pin an actual character on the visible line.
     const anchor=visible();
     if(!state.raw&&desktop&&window.__rillMac===true){
+      const grid=blocks.find(b=>b.start===anchor.pos&&b.gridPart&&b!==active?.block);
+      if(grid){
+        const row=streamTable.readingRow(grid,scrollPane.getBoundingClientRect());
+        if(row)return row;
+      }
       // Soft lines share one paragraph. The top of that paragraph may be
       // off screen, and its first line can change after a disk read.
       const quote=blocks.find(b=>b.start===anchor.pos&&b.quotePart&&b!==active?.block);
@@ -284,10 +291,14 @@ const flow=(()=>{
   function anchor(pos,dy,glyph=false){
     const r=runFor(pos);
     if(glyph){
-      const part=r.items?.find(b=>b.start<=pos&&pos<b.end&&wrappedText(b));
-      const rect=part&&part!==active?.block&&glyphBox(part,pos);
+      const part=r.items?.find(b=>b.start<=pos&&pos<b.end&&(wrappedText(b)||glyph==='row'&&b.gridPart));
+      const rect=part&&part!==active?.block&&
+        (part.gridPart?streamTable.rowBox(part,pos):glyphBox(part,pos));
       if(rect?.height){
-        scrollPane.scrollTop+=rect.top-scrollPane.getBoundingClientRect().top-dy;
+        // WebKit truncates fractional scroll positions. Repeated small
+        // corrections on a long table should round to the nearest pixel.
+        const delta=rect.top-scrollPane.getBoundingClientRect().top-dy;
+        scrollPane.scrollTop+=glyph==='row'?Math.round(delta):delta;
         return;
       }
     }
@@ -357,7 +368,10 @@ const flow=(()=>{
     if(!changed)return;
     reflow();
     if(bottom&&tail()===store.total-1)scrollPane.scrollTop=layout.extent;
-    else if(a.y!==y)scrollPane.scrollTop=top+a.y-y;
+    else if(a.y!==y){
+      const grid=desktop&&window.__rillMac===true&&a.items?.some(b=>b.gridPart);
+      scrollPane.scrollTop=top+(grid?Math.round(a.y-y):a.y-y);
+    }
     schedule();
   }
   function parse(r,editing,resolved=null,selection=null){
@@ -776,6 +790,9 @@ const flow=(()=>{
     if(focus?.kind==='table'||active?.fragmentCell)
       focus.node.querySelector('.grid-editor :is(input,textarea.mac-grid-lines):focus')?.scrollIntoView({block:'nearest',inline:'nearest'});
     paint();
+    // A preceding fragment can grow during paint. Correct the physical
+    // row against its measured box after all visible fragments are mounted.
+    if(keep?.glyph==='row'&&!focus&&!waiting)anchor(keep.pos,keep.dy,keep.glyph);
     // Painting a newly reached row can mount a preceding fragment and
     // correct its estimated height. Re-check against the measured layout.
     if(active?.fragmentCell)active.fragmentCell.input.scrollIntoView({block:'nearest',inline:'nearest'});
