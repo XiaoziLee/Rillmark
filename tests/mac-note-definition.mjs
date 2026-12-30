@@ -76,6 +76,13 @@ await test(async(p,k,f,q)=>{
   await check(saved,true);
   await k.press('Meta+s');
   assert.equal(await p.evaluate(()=>sent.find(m=>m.op==='save')?.text),saved);
+  // Before the reply arrives the live definition still owns its source.
+  // A formula in the first paragraph can follow an edit in the second.
+  await q('.inline-sheet mfrac').click();
+  assert.deepEqual(await f.evaluate(el=>[el===document.activeElement,el.selectionStart,el.selectionEnd]),
+    [true,body,body+tex.length]);
+  await k.insertText('4');await check(saved.replace(tex,'4'),true);
+  await k.press('Meta+z');await check(saved,true);
   await load(saved);
   assert.equal(await def.locator('p').count(),2);
   assert.equal(await def.locator('strong').last().textContent(),'晚🌙霞');

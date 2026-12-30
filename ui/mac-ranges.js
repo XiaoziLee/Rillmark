@@ -100,7 +100,10 @@ const macRanges=(()=>{
   // The DOM order inside a fraction bears no relationship to the TeX
   // spelling. Select on the near side of the whole verified expression.
   function formulaHit(block,math,x){
-    if(!enabled||!state.inline||state.raw||!supports(block)||!block.node?.contains(math))return;
+    // A live sheet also owns independently editable footnote definitions.
+    // The prose restriction only applies to a hit in a different block.
+    if(!enabled||!state.inline||state.raw||!block?.node?.contains(math)||
+       active?.block!==block&&!supports(block))return;
     const rect=math.getBoundingClientRect();
     if(!rect.width||!rect.height)return;
     const right=x-rect.left>=rect.width/2;
