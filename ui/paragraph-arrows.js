@@ -65,10 +65,13 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
   }
   hooks.key.push((event,key,mod)=>{
     if(!['arrowup','arrowdown'].includes(key)||mod||event.altKey||pageBusy||switching||
-       state.raw||state.readOnly||!active?.field||active.field!==event.target||
+       state.raw||state.readOnly||
        composing||event.isComposing||event.keyCode===229||event.target.hasAttribute('aria-controls'))return false;
     const up=key==='arrowup';
-    if(event.shiftKey)return macRanges.vertical(event,anchor=>move(event,up,anchor));
+    const extend=()=>macRanges.vertical(event,anchor=>move(event,up,anchor));
+    if(event.shiftKey&&macRanges.streamMove(event,extend))return true;
+    if(!active?.field||active.field!==event.target)return false;
+    if(event.shiftKey)return extend();
     return move(event,up);
   });
   function move(event,up,fixed){

@@ -301,6 +301,40 @@ const macRanges=(()=>{
     if(block.listPart)return !!(other?.listPart&&(up?block.listPart.previous:block.listPart.after));
     return !!(other&&(up?adjacent(other,block):adjacent(block,other))&&section(block)&&section(other));
   }
+  // A disk drag normally lives on a separate clipboard field. For a
+  // painted-line command, promote only a fully verified, mounted range.
+  // Unmounted content, a pending edit or a raw marker stays untouched.
+  function streamMove(event,move){
+    const item=streamSelection.current;
+    if(!enabled||!state.large||state.raw||state.readOnly||active||!event.cancelable||
+       event.defaultPrevented||event.target.id!=='stream-selection'||!event.shiftKey||
+       event.isComposing||event.keyCode===229||composing||switching||pageBusy||flow.reading||
+       !item?.data?.text||item.preview||item.store!==flow.store||streamInput.pending)return false;
+    const {start,end,direction}=item.span;
+    const a=item.store.local(start),b=item.store.local(end);
+    if(a==null||b==null||a>=b||b-a>8192||state.text.slice(a,b)!==item.data.text)return false;
+    const path=blocks.filter(it=>it.end>=a&&it.start<=b);
+    if(path.length===1){
+      const block=path[0],plan=section(block);
+      if(!plan||![a,b].every(pos=>macBlocks.visible(plan).some(r=>
+          block.start+r.body<=pos&&pos<=block.start+r.end)))return false;
+    }else if(!combine(path,a,b))return false;
+    let moved=false;
+    streamSelection.clear();
+    try{
+      draw(a,b,{still:true,keepRange:true,direction});
+      const f=active?.field;
+      if(f&&document.activeElement===f&&active.start+f.selectionStart===a&&
+         active.start+f.selectionEnd===b&&f.value.slice(f.selectionStart,f.selectionEnd)===item.data.text){
+        editCommands.orient(direction);
+        moved=move(f);
+      }
+    }finally{
+      if(!moved)streamSelection.select(item.anchor,item.focus,undefined,undefined,item.data);
+    }
+    event.preventDefault();
+    return true;
+  }
   // Reuse the ordinary vertical arrow's measured column, including soft
   // wraps. Temporarily project the moving endpoint as a caret. No native
   // input or history record is created during this synchronous measurement.
@@ -379,5 +413,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,restore,readerHit,editingHit,take,extend,streamBreak,streamMove,select,vertical,supports,continues,line};
 })();
