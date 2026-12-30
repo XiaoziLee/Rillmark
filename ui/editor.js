@@ -630,10 +630,7 @@ function toggleSource(){
     return;
   }
   draw(start,end,{keepRange:end>start,imageSource:end>start});
-  if(active?.field&&direction==='backward'){
-    const f=active.field;
-    f.setSelectionRange(f.selectionStart,f.selectionEnd,'backward');
-  }
+  editCommands.orient(direction);
   if(!active)scrollPane.scrollTop=top;
   else sourceAnchor.restore(y);
 }
