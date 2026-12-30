@@ -837,21 +837,33 @@ const flow=(()=>{
       if(loading===task){loading=null;schedule()}
     }
   }
+  // A backward selection starts at its moving end. Its clipboard pages
+  // omit the preceding page, which can determine whether a dollar sign
+  // is math or literal code. Retain just the original bounded window,
+  // with the matching incoming context, for the lifetime of this span.
+  function selectionWindow(point){
+    if(waiting||state.raw||store.local(point)==null||store.pieces.length>3)return;
+    return {entries:store.pieces.map(p=>p.entry),context:meta};
+  }
   // The selection buffer already has every affected raw page. Rebind the
   // caret in this task, before a following keystroke can leave the editor.
-  function afterSpan(point,records,editing=true){
-    serial++;loading=failure=meta=null;
+  function afterSpan(point,records,editing=true,reader){
+    serial++;loading=failure=null;
+    meta=reader?.context??null;
+    state.text=store.bind(reader?.entries??spanWindow(point,records));
+    const pos=store.local(point);
+    state.caret=pos;
+    if(editing)plan(pos,pos);
+    else plan(null,null,{},{pos,dy:height()*.35});
+  }
+  function spanWindow(point,records){
     const [first,count]=range(point.page),entries=new Map();
     for(const p of store.pieces)entries.set(p.page,p.entry);
     for(const entry of records)entries.set(entry.page,entry);
     let start=point.page,last=point.page;
     while(start>first&&entries.has(start-1))start--;
     while(last+1<first+count&&entries.has(last+1))last++;
-    state.text=store.bind(Array.from({length:last-start+1},(_,i)=>entries.get(start+i)));
-    const pos=store.local(point);
-    state.caret=pos;
-    if(editing)plan(pos,pos);
-    else plan(null,null,{},{pos,dy:height()*.35});
+    return Array.from({length:last-start+1},(_,i)=>entries.get(start+i));
   }
   // A word, line or Markdown block may continue past the displayed bytes.
   // Read a neighbour on either side without committing an edit to a stale
@@ -1122,7 +1134,7 @@ const flow=(()=>{
     return false;
   });
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
-    edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
+    edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16
     // boundaries no longer identify this text, even at the same length.

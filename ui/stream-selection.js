@@ -66,6 +66,7 @@ const streamSelection=(()=>{
   function paint(){
     if(!chosen||painted===blocks)return;
     if(chosen.store!==flow.store)return clear();
+    if(mac&&!chosen.preview)chosen.reader??=flow.selectionWindow(chosen.focus);
     streamHighlight.show(chosen.span,chosen.store);
     painted=blocks;
   }
@@ -100,7 +101,7 @@ const streamSelection=(()=>{
     const pos=store.local(focus);
     if(pos==null||flow.reading){
       if(!streamSpan.current(item,pageEdits))return;
-      flow.afterSpan(focus,item.data.records.map(r=>r.entry),false);
+      flow.afterSpan(focus,item.data.records.map(r=>r.entry),false,item.reader);
     }else if(!blocks.some(b=>b.start<=pos&&pos<=b.end&&b.node?.isConnected)){
       flow.revealSelection(pos);
     }
@@ -134,7 +135,7 @@ const streamSelection=(()=>{
   function resolved(item,anchor,focus,records){
     if(item!==chosen||item.store!==flow.store)return;
     if(!composing&&!streamInput.pending&&!streamSpan.compare(anchor,focus))return select(anchor,focus);
-    item.anchor=anchor;item.focus=focus;
+    item.anchor=anchor;item.focus=focus;item.reader=null;
     item.span=streamSpan.ordered(anchor,focus);
     painted=null;
     if(!composing&&!streamInput.pending)flow.afterSpan(focus,records,false);
