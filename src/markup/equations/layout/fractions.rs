@@ -15,6 +15,18 @@ mod pair;
 pub(super) mod radicals;
 mod surds;
 
+// MathML groups digits and a decimal point in a single mn. TeX uses
+// equal-width digits and a narrower math-italic point at both sizes.
+// Single characters take the glyph path, including the 5pt shortcuts.
+fn numeral_width(text: &str, digit: f32, point: f32) -> Option<f32> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    match text.split_once('.') {
+        Some((a, b)) if digits(a) && digits(b) => Some(digit * (a.len() + b.len()) as f32 + point),
+        None if text.len() > 1 && digits(text) => Some(digit * text.len() as f32),
+        _ => None,
+    }
+}
+
 // TeX Live 2026: 10pt article, \setbox0=\hbox{$\scriptscriptstyle x$}.
 // Width in thousandths of a point, including italic correction, a-z,A-Z.
 const DEEP: [u16; 52] = [

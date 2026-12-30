@@ -337,12 +337,7 @@ pub(super) struct Number<'a> {
 impl<'a> Number<'a> {
     fn base(src: &'a str) -> Option<((&'a str, Nucleus), &'a str)> {
         let (text, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
-        let digits = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
-        let width = match text.split_once('.') {
-            Some((a, b)) if digits(a) && digits(b) => 3.98613 * (a.len() + b.len()) as f32 + 2.375,
-            None if text.len() > 1 && digits(text) => 3.98613 * text.len() as f32,
-            _ => return None,
-        };
+        let width = super::numeral_width(text, 3.98613, 2.375)?;
         // The script attaches to the final digit. All digits in cmr7
         // have zero italic correction, so the entire mn is one nucleus.
         Some(((text, Nucleus::fixed((width, 4.51111, 0.))), rest))
@@ -833,7 +828,7 @@ mod tests {
             "<msub><mi>σ</mi><mi>i</mi></msup>",
             "<msub><mi>σ</mi><mo>+</mo></msub>",
             "<msubsup><mi>τ</mi><mi>j</mi></msubsup>",
-            "<msubsup><mi>σ</mi><mi>i</mi><mn>1.2</mn></msubsup>",
+            "<msubsup><mi>σ</mi><mi>i</mi><mn>1.2.3</mn></msubsup>",
             "<msub><mi>Δ</mi><mn>2</mn></msub>",
         ] {
             assert!(super::Symbol::read(invalid).is_none(), "{invalid}");

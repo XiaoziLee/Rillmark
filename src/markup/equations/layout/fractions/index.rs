@@ -7,7 +7,7 @@ use std::fmt::Write;
 #[derive(Clone, Copy)]
 enum Item<'a> {
     Single(Glyph),
-    Digits(&'a str),
+    Number(&'a str, f32),
 }
 
 impl<'a> Item<'a> {
@@ -15,20 +15,15 @@ impl<'a> Item<'a> {
         if let Some((glyph, rest)) = Glyph::read(src) {
             return Some((Self::Single(glyph), rest));
         }
-        let (digits, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
-        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        Some((Self::Digits(digits), rest))
+        let (text, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
+        let width = super::numeral_width(text, super::deep(b'0').0, 2.29169)?;
+        Some((Self::Number(text, width), rest))
     }
 
     fn size(self) -> (f32, f32, f32) {
         match self {
             Self::Single(g) => (g.width, g.height, g.depth),
-            Self::Digits(s) => {
-                let (width, height) = super::deep(b'0');
-                (width * s.len() as f32, height, 0.)
-            }
+            Self::Number(_, width) => (width, super::deep(b'0').1, 0.),
         }
     }
 
@@ -36,7 +31,7 @@ impl<'a> Item<'a> {
         write!(out, r#"<mpadded width="{:.5}em">"#, self.size().0 / 5.).unwrap();
         match self {
             Self::Single(g) => g.write(out),
-            Self::Digits(s) => write!(out, "<mn>{s}</mn>").unwrap(),
+            Self::Number(s, _) => write!(out, "<mn>{s}</mn>").unwrap(),
         }
         out.push_str("</mpadded>");
     }
@@ -138,7 +133,7 @@ impl<'a> Label<'a> {
         if self.first.is_none() && self.sign.is_none() {
             return match self.last {
                 Item::Single(c) => c.write(out),
-                digits => digits.write(out),
+                number => number.write(out),
             };
         }
         out.push_str("<mrow>");
@@ -168,6 +163,10 @@ mod tests {
             ("ik", 6.53941, 1.06111),
             ("12", 6.80566, 1.),
             ("001", 10.20849, 1.),
+            ("0.5", 9.09735, 1.),
+            ("00.50", 15.90301, 1.),
+            ("-1.25", 17.91691, 1.83336),
+            ("i+0.5", 16.90433, 1.83336),
             ("-1", 8.81956, 1.83336),
             ("+12", 11.94464, 1.83336),
             ("i+12", 14.61264, 1.83336),
@@ -196,9 +195,24 @@ mod tests {
                     .unwrap();
                 assert!((7. * value - pt).abs() < 0.001, "{src} {html}");
             }
-            if index == "12" || index == "001" {
+            if index.as_bytes()[0].is_ascii_digit() {
                 assert!(html.contains(&format!("<mn>{index}</mn>")), "{html}");
             }
+        }
+    }
+
+    #[test]
+    fn decimal_superscripts_keep_their_source_and_their_script_size() {
+        for (src, tag) in [
+            (r"$\frac{x^{-0.50}}{1}$", "rm-frac-power"),
+            (r"$\frac{1}{a_{0.50}}$", "rm-frac-index"),
+            (r"$\frac{\sigma_i^{0.50}}{y}$", "rm-frac-pair"),
+        ] {
+            let html = &render(src, true)[0].html;
+            assert!(
+                html.contains(tag) && html.contains(r#"width="2.50004em"><mn>0.50</mn>"#),
+                "{src} {html}"
+            );
         }
     }
 
@@ -215,7 +229,17 @@ mod tests {
                 "{src} {html}"
             );
         }
-        for data in ["", "1.", "1x", "-1", "3 4", "1<mi>i</mi>"] {
+        for data in [
+            "",
+            ".",
+            "1.",
+            ".1",
+            "1.2.3",
+            "1x",
+            "-1",
+            "3 4",
+            "1<mi>i</mi>",
+        ] {
             let input = format!(r#"<mrow><mo lspace="0" rspace="0">−</mo><mn>{data}</mn></mrow>"#);
             assert!(super::Label::read(&input).is_none(), "{input}");
         }
