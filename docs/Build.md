@@ -66,6 +66,27 @@ RILLMARK_MAC_GIB_ONLY=1 node tests/bench/history-threshold.mjs
 
 The last command uses the `document_io` example built above. It scrolls through three regions of a temporary 1 GiB manuscript and tests cancelling and committing a replacement while a save is in flight. The native reader compares the complete file with the expected bytes after each save and on reopening.
 
+### Adjust a selection after dragging
+
+In the example above, drag from the middle of **Water** back into **Lake**. Press ⇧↑ to extend the selection into the heading, then ⇧↓ to return to the task. Press ⌘⇧← to reach the first letter after the checkbox. Replace the selection, then press ⌘Z to check the direction and both ends of the highlight.
+
+The keyboard can take over a disk selection when all the selected blocks are visible to the editor and their source still matches. A selection beyond the loaded text stays in the file reader. The last test below straddles a 64 KiB boundary with a heading and a paragraph. It checks both drag directions, a deletion and a Chinese replacement during a delayed save. Allow several GiB of temporary space.
+
+```sh
+node tests/run.cjs --reuse --engine=webkit mac-drag-into-edit mac-drag-out-of-text mac-disk-drag-anchor mac-disk-drag-target
+node tests/run.cjs --reuse --engine=webkit mac-disk-shift-break mac-disk-shift-column mac-disk-shift-line mac-shift-first-line mac-save-drag
+RILLMARK_ENGINE=webkit RILLMARK_MAC_GIB_DRAG_ONLY=1 node tests/bench/history-threshold.mjs
+```
+
+### Check a fraction and its square root
+
+Try `\frac{\sqrt{x_i^2+y_i^2}}{n}` and `\sqrt{\frac{x_i^2+y_i^2}{n}}` in inline math. Look for white space between the exponent and the bar. The first command checks the reference dimensions with pdfTeX, amsmath and amssymb. The browser tests compare four text sizes in the editor and exported HTML, then check the painted strokes in the editor.
+
+```sh
+python3 -B tests/bench/verify-fractions.py
+node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
+```
+
 ### Add a line inside a long quote
 
 Open [The night watch](mac-0.33.37/Night-watch.md). At the end of the **02:00** entry, press Shift+Return and type `A second light follows.` The new line belongs to the same paragraph. Press ⌘/ to see the marker-only line before **02:10**. Switch back, then undo the sentence and the line break separately.
