@@ -46,7 +46,14 @@
     if(!neighbor)return skip();
     const left=backwards?neighbor:active.block,right=backwards?active.block:neighbor;
     if(mac&&removeRule(event,left,right,backwards))return true;
-    if(mac&&!backwards&&left.kind==='quote')return macQuotes.append(event,left,right,heading(right));
+    if(mac&&!backwards&&left.kind==='quote'&&!sourceFragment(left)&&!left.quotePart?.after&&
+       right.start>left.end&&/^[ \t\n]+$/.test(state.text.slice(left.end,right.start))){
+      // A generic disk-window Delete removes the gap verbatim. If the
+      // next block cannot be adopted safely, keep its boundary intact.
+      event.preventDefault();
+      macQuotes.append(left,right,heading(right));
+      return true;
+    }
     const head=heading(left);
     if(left.kind!=='paragraph'&&!head)return skip();
     const title=heading(right);

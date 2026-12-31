@@ -494,6 +494,18 @@ const flow=(()=>{
     const run=runs[i+step];
     if(run)return (run.items??parse(run,false)).at(left?-1:0);
   }
+  // The stream parser records the complete source span before splitting
+  // long paragraphs for layout. Its final line terminator is outside the
+  // editable body. An open disk window is not proof of a paragraph end.
+  function paragraphEnd(block){
+    if(block.start===block.end)return block.end;
+    const r=runFor(block.start);
+    if(!r?.partial)return block.end;
+    if(r.kind!=='paragraph'||r.carried||r.blockStart!==block.start||
+       state.large&&r.blockEnd===state.text.length&&tail()<store.total-1)return;
+    const end=r.blockEnd-(state.text[r.blockEnd-1]==='\n'?1:0);
+    if(end>=block.end)return end;
+  }
   function mount(r,selection,retained=null){
     const node=r.node=retained?.node.parentElement??document.createElement('div');
     node.className='flow-run';
@@ -1400,7 +1412,7 @@ const flow=(()=>{
   return {reset,draw:drawFlow,cachedContext:page=>index?.get(page),readContext:page=>index?.lookup(page),
     resumeField,releaseField,replayWindow,parkedSource,get parkedField(){return parked?.field},
     readingBookmark,restoreReading,
-    edit,cursor,jump,adjacent,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
+    edit,cursor,jump,adjacent,paragraphEnd,inspectBlock,focusCell,afterSpan,selectionWindow,revealSelection,expandSelection,readDeletion,schedule,remeasure,holdField,
     // A pending or partially rendered paragraph may bypass renderMathRun
     // after history binds a new page window. The previous plan's UTF-16
     // boundaries no longer identify this text, even at the same length.
