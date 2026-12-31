@@ -122,7 +122,13 @@ fn whitespace(line: &str) -> &str {
 
 // Return whether the new line starts an indented suite, and the original
 // indentation of a matching closer just to the right of the selection.
-fn split_hint<'a>(source: &'a str, language: &str, a: usize, b: usize) -> (bool, Option<&'a str>) {
+fn split_hint<'a>(
+    source: &'a str,
+    language: &str,
+    a: usize,
+    b: usize,
+    mac: bool,
+) -> (bool, Option<&'a str>) {
     let Some(lang) = super::Language::parse(language) else {
         return (false, None);
     };
@@ -167,6 +173,20 @@ fn split_hint<'a>(source: &'a str, language: &str, a: usize, b: usize) -> (bool,
         rest.starts_with(close)
             .then(|| whitespace(source[..start].rsplit('\n').next().unwrap_or("")))
     });
+    // In a Mac script fence only adjacent empty array and object
+    // literals open two lines. A call or a replaced argument splits once.
+    // Use the token stack above so strings and comments remain literal.
+    if mac
+        && matches!(lang, super::Language::Js | super::Language::Ts)
+        && closing.is_some()
+        && (a != b
+            || !matches!(
+                (source.as_bytes()[..a].last(), source.as_bytes().get(b)),
+                (Some(b'{'), Some(b'}')) | (Some(b'['), Some(b']'))
+            ))
+    {
+        return (false, closing);
+    }
     (deeper, closing)
 }
 
@@ -177,6 +197,7 @@ fn newline(
     b: usize,
     unit: &str,
     code: Range<usize>,
+    mac: bool,
 ) -> Result<Edit, String> {
     let Range { start: body, end } = code;
     if a < body || body != 0 && b >= end {
@@ -194,7 +215,7 @@ fn newline(
     };
     let line = text[..a].rsplit('\n').next().unwrap_or_default();
     let indent = whitespace(line);
-    let (deeper, closing) = split_hint(&text[body..end], language, a - body, b - body);
+    let (deeper, closing) = split_hint(&text[body..end], language, a - body, b - body, mac);
     let mut left = &text[..a];
     let mut right = &text[b..];
     if closing.is_some() {
@@ -247,7 +268,7 @@ pub fn fragment(
     if text.len() > 128 * 1024 || base > 3 || start > end {
         return Err("请在一个代码片段内选择要调整的行".into());
     }
-    if action == "newline" {
+    if matches!(action, "newline" | "mac-newline") {
         // Only the first fragment can safely interpret braces and strings.
         // Other fragments inherit physical indentation without guessing
         // whether the current line is inside a multiline comment or string.
@@ -264,6 +285,7 @@ pub fn fragment(
             byte(text, end)?,
             width(value)?,
             0..text.len(),
+            action == "mac-newline",
         );
     }
     if !matches!(action, "indent" | "outdent") {
@@ -293,15 +315,26 @@ pub fn edit(
     let range = language_range(text)?;
     let a = byte(text, start)?;
     let b = byte(text, end)?;
-    if matches!(action, "indent" | "outdent" | "newline" | "autoIndent") {
+    if matches!(
+        action,
+        "indent" | "outdent" | "newline" | "mac-newline" | "autoIndent"
+    ) {
         let unit = width(value)?;
         if action == "autoIndent" {
             return reindent::apply(text, &text[range], a, b, unit);
         }
         let start = text.find('\n').unwrap() + 1;
         let end = text.strip_suffix('\n').unwrap_or(text).rfind('\n').unwrap() + 1;
-        if action == "newline" {
-            return newline(text, &text[range], a, b, unit, start..end);
+        if matches!(action, "newline" | "mac-newline") {
+            return newline(
+                text,
+                &text[range],
+                a,
+                b,
+                unit,
+                start..end,
+                action == "mac-newline",
+            );
         }
         let base = text.len() - text.trim_start_matches(' ').len();
         return Ok(indent(
@@ -389,6 +422,56 @@ mod tests {
         assert_eq!(tail.text, "\tif ok:\n\t\t");
         assert!(fragment("🪐", "newline", 1, 1, "2", 0, "").is_err());
     }
+    #[test]
+    fn mac_script_return_splits_calls_once_and_expands_empty_literals() {
+        for (left, selected, right, next, tail) in [
+            ("  f(", "", ")", "  ", ")"),
+            ("  f(", "", " )", "  ", ")"),
+            ("  f(", "🎈", ")", "  ", ")"),
+            ("  return f(", "", "a)", "    ", "a)"),
+            ("  let a = {", "", "};", "    ", "\r\n  };"),
+            ("  let a = {", "", "  };", "  ", "};"),
+            ("  let b = [", "", "];", "    ", "\r\n  ];"),
+            ("  let b = [", "item", "]", "  ", "]"),
+            ("  const s = '{", "", "}'", "  ", "}'"),
+            ("  // {", "", "}", "  ", "}"),
+        ] {
+            for lang in ["javascript", "ts"] {
+                let head = format!("~~~{lang}\r\n");
+                let fragment_text = format!("{left}{selected}{right}\r\n");
+                let source = format!("{head}{fragment_text}~~~");
+                let a = units(left);
+                let b = a + units(selected);
+                let prefix = format!("{left}\r\n{next}");
+                let body = format!("{prefix}{tail}\r\n");
+                let result = edit(
+                    &source,
+                    "mac-newline",
+                    units(&head) + a,
+                    units(&head) + b,
+                    "2",
+                )
+                .unwrap();
+                assert_eq!(result.text, format!("{head}{body}~~~"));
+                assert_eq!(
+                    (result.start, result.end),
+                    (units(&head) + units(&prefix), units(&head) + units(&prefix))
+                );
+                let part = fragment(&fragment_text, "mac-newline", a, b, "2", 0, &head).unwrap();
+                assert_eq!(part.text, body);
+                assert_eq!((part.start, part.end), (units(&prefix), units(&prefix)));
+            }
+        }
+        for (language, action) in [("js", "newline"), ("go", "mac-newline")] {
+            let head = format!("~~~{language}\nf(");
+            let source = format!("{head})\n~~~");
+            let result = edit(&source, action, head.len(), head.len(), "4").unwrap();
+            assert_eq!(result.text, format!("{head}\n    \n)\n~~~"));
+        }
+        let part = fragment("  a{}\n", "mac-newline", 4, 4, "2", 0, "").unwrap();
+        assert_eq!(part.text, "  a{\n  }\n");
+    }
+
     #[test]
     fn newline_uses_parent_indentation_around_comments_and_spaced_closers() {
         for (lang, before, after, inserted) in [

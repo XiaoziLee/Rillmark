@@ -37,6 +37,7 @@ function editCodeBlock(block,action){
   if(block.literal&&(!field||block.kind!=='code'))return;
   const text=field?field.value:state.text.slice(block.start,block.end);
   const [start,end]=field?selection():[0,0];
+  if(action==='newline'&&desktop&&window.__rillMac===true)action='mac-newline';
   try{
     const edit=block.literal?streamLiteral.edit(block,text,start,end,action):
       call({op:'fenceEdit',text,start,end,action,value:codePreferences.widthFor(completeFence(text)?.language)});
