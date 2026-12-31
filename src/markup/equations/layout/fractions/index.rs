@@ -9,11 +9,27 @@ enum Item<'a> {
     Single(Glyph),
     Number(&'a str, f32),
     Sign(char),
+    Comma,
 }
+
+const COMMA: &str = r#"<mo rspace="0">,</mo>"#;
 
 impl<'a> Item<'a> {
     fn read(src: &'a str) -> Option<(Self, &'a str)> {
-        if let Some((glyph, rest)) = Glyph::read(src) {
+        if let Some(rest) = src.strip_prefix(COMMA) {
+            return Some((Self::Comma, rest));
+        }
+        if let Some((mut glyph, rest)) = Glyph::read(src) {
+            // cmmi5.tfm KRN O 73. A comma is tight against some
+            // italic letters. Move the entire remaining row with it.
+            if rest.starts_with(COMMA) {
+                glyph.width -= match glyph.symbol {
+                    'V' | 'W' | 'Y' => 1.04168,
+                    'F' | 'J' | 'P' | 'U' => 0.69446,
+                    c if "fjrCHKMNSTXZδνστ".contains(c) => 0.34723,
+                    _ => 0.,
+                };
+            }
             return Some((Self::Single(glyph), rest));
         }
         if let Some(op) = src.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
@@ -31,6 +47,7 @@ impl<'a> Item<'a> {
     fn size(self) -> (f32, f32, f32) {
         match self {
             Self::Single(g) => (g.width, g.height, g.depth),
+            Self::Comma => (2.29169, 0.61111, 0.97221),
             // No binary glue in scriptscriptstyle. The minus is wider.
             Self::Sign(c) => (if c == '+' { 5.13898 } else { 5.41673 }, 3.33336, 0.83336),
             Self::Number(_, width) => (width, super::deep(b'0').1, 0.),
@@ -41,6 +58,7 @@ impl<'a> Item<'a> {
         write!(out, r#"<mpadded width="{:.5}em">"#, self.size().0 / 5.).unwrap();
         match self {
             Self::Single(g) => g.write(out),
+            Self::Comma => out.push_str(r#"<mo lspace="0" rspace="0">,</mo>"#),
             Self::Sign(c) => write!(out, r#"<mo lspace="0" rspace="0">{c}</mo>"#).unwrap(),
             Self::Number(s, _) => write!(out, "<mn>{s}</mn>").unwrap(),
         }
@@ -69,7 +87,7 @@ impl<'a> Label<'a> {
             .filter(|_| !input.starts_with(UPRIGHT))
         else {
             let (item, rest) = Item::read(input)?;
-            if matches!(item, Item::Sign(_)) {
+            if matches!(item, Item::Sign(_) | Item::Comma) {
                 return None;
             }
             return Some((
@@ -80,26 +98,31 @@ impl<'a> Label<'a> {
                 rest,
             ));
         };
-        // Accept a bounded product with at most one prefix or infix
-        // sign. Nested scripts, explicit spacing and operators still
-        // belong to the general renderer. Consume the complete row.
+        // Each comma-separated component may have a prefix or infix
+        // sign. Keep the total factor limit across the entire index.
         let mut rest = row;
         let mut factors = 0;
         let mut signed = false;
-        let mut last_sign = false;
+        let mut complete = false;
         let (mut width, mut height, mut depth) = (0., 0_f32, 0_f32);
         while !rest.starts_with("</mrow>") {
             let (item, next) = Item::read(rest)?;
-            last_sign = matches!(item, Item::Sign(_));
-            if last_sign {
-                if signed {
-                    return None;
+            match item {
+                Item::Comma if complete => {
+                    signed = false;
+                    complete = false;
                 }
-                signed = true;
-            } else {
-                factors += 1;
-                if factors > 8 {
-                    return None;
+                Item::Sign(_) if !signed => {
+                    signed = true;
+                    complete = false;
+                }
+                Item::Comma | Item::Sign(_) => return None,
+                _ => {
+                    factors += 1;
+                    if factors > 8 {
+                        return None;
+                    }
+                    complete = true;
                 }
             }
             let (w, h, d) = item.size();
@@ -108,7 +131,7 @@ impl<'a> Label<'a> {
             depth = depth.max(d);
             rest = next;
         }
-        if last_sign || factors == 0 || factors == 1 && !signed {
+        if !complete || factors == 1 && !signed {
             return None;
         }
         let content = Content::Row(&row[..row.len() - rest.len()]);
@@ -172,6 +195,16 @@ mod tests {
     fn deep_scripts_reserve_their_own_width_and_descender() {
         for (index, expected, depth) in [
             ("ij", 5.9037, 1.97221),
+            ("i,j", 8.19539, 1.97221),
+            ("i,j,k", 14.01141, 2.03332),
+            ("j,r,f", 14.66536, 2.03332),
+            ("V,W,Y", 20.80232, 1.97778),
+            ("P,J,F", 17.98453, 1.97778),
+            (r"\delta,\nu,\tau", 15.22234, 2.03332),
+            (r"\alpha,\beta", 11.06839, 2.03332),
+            ("10,001", 19.30585, 1.97221),
+            ("i+1,j-1", 25.55676, 1.97221),
+            ("i,-2j", 17.01495, 1.97221),
             ("ik", 6.53941, 1.06111),
             ("ijk", 9.77527, 2.03332),
             ("-ijk", 15.192, 2.03332),
@@ -304,6 +337,12 @@ mod tests {
     #[test]
     fn leave_nested_labels_unbounded_rows_and_manual_spacing_untouched() {
         for src in [
+            r"$\frac{x_{,j}}1$",
+            r"$\frac{x_{i,,j}}1$",
+            r"$\frac{x_{i,}}1$",
+            r"$\frac{x_{i+,j}}1$",
+            r"$\frac{x_{i,j-}}1$",
+            r"$\frac{x_{i,j,k,l,m,n,o,p,q}}1$",
             r"$\frac{x_{i\!j}}1$",
             r"$\frac{x_{abcdefghi}}1$",
             r"$\frac{x_{-abcdefghi}}1$",

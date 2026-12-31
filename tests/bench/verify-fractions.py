@@ -8,7 +8,7 @@ import tempfile
 TESTS = Path(__file__).resolve().parents[1]
 SUITES = (
     "products", "variables", "differentials", "greek-bases", "greek-indices", "signed-scripts", "decimal-scripts", "signed-products",
-    "long-scripts", "compound-pairs", "chains",
+    "long-scripts", "comma-indices", "compound-pairs", "chains",
     "functions", "function-parens", "function-products", "polynomials", "arguments", "groups",
     "operators", "nested", "brackets", "function-brackets", "braces", "absolute",
     "group-scripts", "rounding", "angles", "slash", "factorials", "numbers", "numeric-bases", "number-spacing", "surd-products", "tall-surds",
