@@ -823,9 +823,19 @@ math .rm-frac-index > msub > mpadded:last-child {font-size:calc(.7142857em + 0px
 math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow >
   :is(mi,mn) + mo:has(+ :is(mi,mn)) {padding-inline:.044em}
 @supports not (-moz-appearance:none) {
+  /* A padded number must use its full advance before a variable or
+     another script. The 5pt digit is .68057em wide and its decimal
+     point .45834em. Latin Modern's default face uses .5 and .278.
+     Gecko selects the optical sizes directly. */
+  math :is(.rm-frac-index,.rm-frac-power,.rm-frac-pair) >
+    :is(msub,msup,msubsup) > mpadded:not(:first-child) mpadded[width] > mn {
+    letter-spacing:.18055em;position:relative;left:.090275em
+  }
   /* The 7pt cmr7 digit advances 3.986pt. Blink and WebKit instead
      scale a 5pt numeral down to 3.5pt. Add .486pt in script units.
      Letters have a larger average correction, about .68pt. */
+  math :is(.rm-frac-index,.rm-frac-power,.rm-frac-pair) >
+    :is(msub,msup,msubsup) > mpadded[width]:first-child > mn,
   math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mn,
   math:not([display=block]) > mfrac:not([linethickness],[displaystyle=true]) > mrow > mn {
     letter-spacing:.06945em;position:relative;left:.034725em
