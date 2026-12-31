@@ -32,8 +32,11 @@ export async function mixedMath(page,q,rows,verify,boxSelector){
         const values=cases.map(({para,m,first,middle,last})=>{
           // Gecko gives inline math the surrounding prose's line box.
           // A standalone fraction can instead supply its own bounds.
-          const b=rect(boxSelector?m.querySelector(boxSelector):m),y=rect(middle).top,unit=parseFloat(getComputedStyle(m).fontSize)/10;
-          return {size,unit,width:b.width/unit,above:(y-b.top)/unit,below:(b.bottom-y)/unit,
+          const b=rect(typeof boxSelector==='string'?m.querySelector(boxSelector):m);
+          const y=rect(middle).top,unit=parseFloat(getComputedStyle(m).fontSize)/10;
+          const top=boxSelector?.top?rect(m.querySelector(boxSelector.top)).top:b.top;
+          const bottom=boxSelector?.bottom?rect(m.querySelector(boxSelector.bottom)).bottom:b.bottom;
+          return {size,unit,width:b.width/unit,above:(y-top)/unit,below:(bottom-y)/unit,
             line:parseFloat(getComputedStyle(para).lineHeight),
             before:y-rect(first).top,after:rect(last).top-y};
         });

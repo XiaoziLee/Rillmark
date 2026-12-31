@@ -46,13 +46,21 @@ const rows=[
 ];
 await test(async(p,k,f,q)=>{
   const peak=[0,0,0],failures=new Map();
+  // Gecko reports the surrounding font line for inline <math>. The
+  // scripted base is the highest box in these samples. A trailing
+  // closing parenthesis, where present, supplies the lowest edge.
+  // Keep measuring the width on the original complete expression.
+  const bounds=browserType.name()==='firefox'?{
+    top:':scope > :is(mpadded,mrow):first-child',
+    bottom:':scope > :is(mpadded,mrow,mo):last-child',
+  }:undefined;
   await mixedMath(p,q,rows,(actual,ref,why)=>{
     for(const [i,key] of ['width','above','below'].entries()){
       const diff=Math.abs(actual[key]-ref[key]);
       peak[i]=Math.max(peak[i],diff);
       if(diff>.08)failures.set(ref.tex,[key,actual[key],ref[key]]);
     }
-  });
+  },bounds);
   if(process.env.RILLMARK_MATH_METRICS)console.log('Maximum errors in pt',peak);
   assert.equal(failures.size,0,JSON.stringify([...failures]));
 });

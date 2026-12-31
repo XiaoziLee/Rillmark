@@ -34,6 +34,12 @@ math mtext {font-family:inherit}
 /* A TeX prime occupies the script's full height. The corresponding
    Latin Modern character is a smaller, already raised punctuation mark. */
 math .rm-prime > mo {font-size:1.54em;position:relative;left:-.04em}
+@supports (-moz-appearance:none) {
+  /* Gecko supplies a full optical script prime. Compensate for the
+     negative mpadded offset used by the raised punctuation face. */
+  math .rm-prime > mo {font-size:1em;transform:translate(-.025em,-.60em)}
+  math[display=block] .rm-prime > mo {transform:translate(-.025em,-.66em)}
+}
 /* A smashed argument still paints ink outside its metrics. The surrounding
    Markdown block is already horizontally scrollable. */
 math[display=block]:has(.rm-smash) {overflow:visible}
