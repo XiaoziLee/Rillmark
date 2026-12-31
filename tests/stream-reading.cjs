@@ -19,6 +19,16 @@ test('a shifted page origin counts UTF-8 bytes until it can switch to normalized
     assert.deepEqual({...result},{...view,pos:view.pos+pagePlain(prefix,1).length});
   }
 });
+test('an offscreen edit keeps wheel motion only for its original field',()=>{
+  const owner={start:14};
+  const mark={...track,owner,pos:351,dy:-4,held:1900};
+  const next={...track,top:track.top+600};
+  assert.equal(continuedWheel(mark,next,2500,owner).dy,-2504);
+  for(const other of [null,undefined,{...owner}]){
+    assert.equal(continuedWheel(mark,next,2500,other),undefined);
+    assert.equal(continuedWheel({...mark,owner:other},next,2500,owner),undefined);
+  }
+});
 test('the native map wins after a second change in the same output page',()=>{
   const mark=bookmark(source,view,new Map());
   const mapped=target(mark,[{from:1,page:0,offset:3}],2);

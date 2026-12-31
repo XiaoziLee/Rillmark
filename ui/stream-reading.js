@@ -50,8 +50,10 @@ const streamReading=(()=>{
   // During an adjacent read the wheel can cross into the compressed
   // scrollbar. Carry the pixel delta from the previous measured row only
   // if actual wheel events account for it. A thumb seek must still win.
-  function continuedWheel(mark,view,wheel){
-    if(mark.raw!==view.raw||mark.width!==view.width||mark.height!==view.height||
+  // An offscreen editor may still own the insertion point. A change
+  // of editor invalidates this trip, even in identical source text.
+  function continuedWheel(mark,view,wheel,owner){
+    if(mark.owner!==owner||mark.raw!==view.raw||mark.width!==view.width||mark.height!==view.height||
        view.top<=0||view.top>=view.span-1)return;
     const distance=view.top-mark.top+mark.held;
     if(wheel*distance<=0||Math.abs(wheel-distance)>Math.max(view.height,Math.abs(wheel)*.08))return;

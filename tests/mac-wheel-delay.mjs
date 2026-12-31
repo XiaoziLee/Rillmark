@@ -28,7 +28,7 @@ await test(async(p,k,f,q)=>{
   const position=()=>p.evaluate(async()=>{
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
     const rect=scrollPane.getBoundingClientRect();
-    const visible=[...paper.querySelectorAll('h3')].find(e=>e.getBoundingClientRect().bottom>=rect.top);
+    const visible=[...paper.querySelectorAll('.flow-run:not(.parked-field) h3')].find(e=>e.getBoundingClientRect().bottom>=rect.top);
     const middle=document.elementFromPoint(rect.left+rect.width*.45,rect.top+rect.height/2);
     const onPage=!!middle?.closest('.flow-run');
     return {onPage,top:Math.round(scrollPane.scrollTop),first:flow.store.pieces[0].page,
@@ -37,15 +37,21 @@ await test(async(p,k,f,q)=>{
   });
 
   let id=720;
-  for(const [direction,action] of [[-1,'carry'],[1,'carry'],[1,'reverse'],[-1,'seek']]){
-    await p.evaluate(async({direction,id})=>{
+  for(const [direction,action] of [[-1,'carry'],[1,'carry'],[1,'reverse'],[-1,'seek'],[-1,'edited'],[1,'edited']]){
+    await p.evaluate(async({direction,id,edit})=>{
       window.hold=false;window.release=null;window.requests=[];
-      rillNative({type:'opened',name:'River.md',large:true,page:0,offset:0,next:PAGE,size:16384*PAGE,
+      rillNative({type:'opened',name:'River.md',large:true,editedIndex:true,page:0,offset:0,next:PAGE,size:16384*PAGE,
         text:contentFor(0),documentId:id});
-      await flow.jump({page:8192,offset:direction===1?65530:0},undefined,false);
-    },{direction,id:id++});
+      const offset=edit?(direction===1?63*1024:0)+14:direction===1?65530:0;
+      await flow.jump({page:8192,offset},undefined,edit);
+    },{direction,id:id++,edit:action==='edited'});
     const ready=()=>p.waitForFunction(()=>!flow.reading&&!paper.hasAttribute('data-context-pending')&&!!paper.querySelector('h3'));
     await ready();
+    const original='### Row '+(8192*64+(direction===1?63:0));
+    if(action==='edited'){
+      await k.insertText('潮');
+      assert.equal(await f.inputValue(),original+'潮');
+    }
     await q('#scroll').hover();await p.evaluate(()=>window.hold=true);
     const wheel=async dir=>{await p.mouse.wheel(0,dir*620);return position()};
     let edge;
@@ -83,9 +89,13 @@ await test(async(p,k,f,q)=>{
       const moved=(next.row-edge.row)*direction;
       assert.ok(moved>=7&&moved<=15,why);
     }
+    if(action==='edited'){
+      assert.deepEqual(await p.evaluate(()=>[flow.parkedField?.value,dirty,pageEdits.size]),
+        [original+'潮',true,1],why);
+    }
     const located=await p.evaluate(()=>{
       const box=scrollPane.getBoundingClientRect();
-      const node=[...paper.querySelectorAll('h3')].find(el=>{
+      const node=[...paper.querySelectorAll('.flow-run:not(.parked-field) h3')].find(el=>{
         const r=el.getBoundingClientRect();return r.top>=box.top+6&&r.bottom<box.bottom-6;
       });
       if(!node)return;
@@ -99,7 +109,14 @@ await test(async(p,k,f,q)=>{
     await k.insertText('潮');await k.press('Backspace');await k.press('Meta+z');
     assert.equal(await f.inputValue(),'### '+row+'潮');
     await k.press('Meta+z');
-    assert.deepEqual(await p.evaluate(()=>[active.field.value,dirty,pageEdits.size]),['### '+row,false,0]);
+    const status=()=>p.evaluate(()=>[active?.field?.value,dirty,pageEdits.size]);
+    assert.deepEqual(await status(),['### '+row,action==='edited',Number(action==='edited')]);
+    if(action==='edited'){
+      await k.press('Meta+z');await ready();
+      assert.deepEqual(await status(),[original,false,0]);
+      await k.press('Meta+Shift+z');await ready();
+      assert.deepEqual(await status(),[original+'潮',true,1]);
+    }
   }
 },{width:830,height:760});
 console.log('Delayed Mac reads keep measured wheel travel, reverse immediately, accept a thumb seek and edit the visible heading');

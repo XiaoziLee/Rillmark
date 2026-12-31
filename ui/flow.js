@@ -993,7 +993,7 @@ const flow=(()=>{
       a!==owner?.field?.selectionStart||b!==owner?.field?.selectionEnd);
     loading={first,count,id};
     try{
-      if(mode==='adjacent')loading.motion={...scrollTrack(),...readingPosition(),source,wheel:0,held:0};
+      if(mode==='adjacent')loading.motion={...scrollTrack(),...readingPosition(),source,owner,wheel:0,held:0};
       // Queue the visible bytes first, even on a host that dispatches IPC
       // in order. Start context in the same turn to keep both reads in flight.
       const incoming=streamWindow.fetch(store,first,count);
@@ -1286,13 +1286,16 @@ const flow=(()=>{
   // next page is in flight. The held pixels are applied once on rebind.
   function pendingWheel(hold){
     const mark=loading?.motion;
-    if(!mark?.wheel||active||mark.source!==state.text||
+    if(!mark?.wheel||mark.source!==state.text||
        streamSelection.current||streamGridSelection.current)return;
     const view=scrollTrack();
     const min=head()?Math.ceil(layout.base):0;
     const max=tail()<store.total-1?Math.floor(layout.end-view.height):view.span;
     if(max<=min||!mark.held&&view.top>=min&&view.top<=max)return;
-    const travel=streamReading.continuedWheel(mark,view,mark.wheel);
+    // Let a visible caret keep its measured position. Once the field
+    // leaves the screen it can be parked independently of the reader.
+    if(visibleField())return;
+    const travel=streamReading.continuedWheel(mark,view,mark.wheel,active);
     if(!travel)return;
     if(hold){
       const top=clamp(view.top,min,max);
@@ -1348,7 +1351,7 @@ const flow=(()=>{
     const [first,count]=next;
     if(first===head()&&count===store.pieces.length)return;
     if(loading||failure?.first===first&&failure.count===count)return;
-    const moving=!outside&&!active&&state.large&&desktop&&window.__rillMac===true&&
+    const moving=!outside&&state.large&&desktop&&window.__rillMac===true&&
       !streamSelection.current&&!streamGridSelection.current;
     move(first,count,records=>{
       if(visibleGrid())return;
