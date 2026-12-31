@@ -157,7 +157,7 @@ const livePageSave=(()=>{
     return matches(info.live)&&current().phase==='committing'&&info.saved===true&&info.documentId>documentId;
   }
   function resume({live,page,text}){
-    const job=current();
+    const job=current(),restoreLists=macListStarts.saved(live,page,text);
     function local(point){
       const mapped=live.positions.find(p=>p.from===point.page);
       if(mapped?.page===page)return mapped.offset+point.offset;
@@ -196,6 +196,7 @@ const livePageSave=(()=>{
       }
     }
     return {raw:job.raw,async draw(){
+      restoreLists?.();
       // The anchor of the focused source page describes saved bytes only
       // when there are no newer edits between the snapshot and the reply.
       const position=!live.patches.length&&live.positions.find(p=>p.page===page&&p.from===job.start.page);

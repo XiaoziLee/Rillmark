@@ -145,7 +145,7 @@ async function exercise(text,run,bands){
     }
   }
   try{
-    if(bands||process.env.RILLMARK_MAC_WIDE_SELECTION_ONLY==='1'||process.env.RILLMARK_MAC_REFERENCE_SEAMS_ONLY==='1'||process.env.RILLMARK_MAC_MATH_FALLBACK_ONLY==='1'||process.env.RILLMARK_MAC_MIXED_ONLY==='1'||process.env.RILLMARK_MAC_INDEX_ONLY==='1'||process.env.RILLMARK_MAC_CHILD_ONLY==='1'||process.env.RILLMARK_MAC_COMPACT_ONLY==='1'||
+    if(bands||process.env.RILLMARK_MAC_ORIGIN_ONLY==='1'||process.env.RILLMARK_MAC_WIDE_SELECTION_ONLY==='1'||process.env.RILLMARK_MAC_REFERENCE_SEAMS_ONLY==='1'||process.env.RILLMARK_MAC_MATH_FALLBACK_ONLY==='1'||process.env.RILLMARK_MAC_MIXED_ONLY==='1'||process.env.RILLMARK_MAC_INDEX_ONLY==='1'||process.env.RILLMARK_MAC_CHILD_ONLY==='1'||process.env.RILLMARK_MAC_COMPACT_ONLY==='1'||
        process.env.RILLMARK_MAC_ALERT_ONLY==='1'||process.env.RILLMARK_MAC_HTML_ONLY==='1'||process.env.RILLMARK_MAC_QUOTE_ONLY==='1'||process.env.RILLMARK_MAC_INLINE_ONLY==='1'||process.env.RILLMARK_MAC_REPEAT_ONLY==='1'||process.env.RILLMARK_MAC_END_BLOCKS_ONLY==='1'||process.env.RILLMARK_MAC_COMMIT_ONLY==='1'||process.env.RILLMARK_MAC_VISUAL_ONLY==='1'||process.env.RILLMARK_MAC_WORD_ONLY==='1'||process.env.RILLMARK_MAC_TAIL_ONLY==='1'||process.env.RILLMARK_MAC_PARAGRAPHS_ONLY==='1'||process.env.RILLMARK_MAC_FORMULA_ONLY==='1'||
        process.env.RILLMARK_MAC_KEYS_ONLY==='1'||process.env.RILLMARK_MAC_TASKS_ONLY==='1'||
        process.env.RILLMARK_MAC_STYLE_ONLY==='1'||process.env.RILLMARK_MAC_TAGS_ONLY==='1'||
@@ -293,6 +293,10 @@ try{
     const {macGiBDrag}=await import('./mac-gib-drag.mjs');
     await macGiBDrag(exercise);
     console.log(checks,'Mac GiB page-spanning drag edits, deletion, undo, IME, delayed saves and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_ORIGIN_ONLY==='1'){
+    const {listOriginSave}=await import('./mac-list-origin-save.mjs');
+    await listOriginSave(exercise);
+    console.log(checks,'Mac list origins, delayed saves, undo, redo and byte-exact disk checks passed');
   }else if(process.env.RILLMARK_MAC_GIB_QUOTE_JOINS_ONLY==='1'){
     const {macGiBQuoteJoins}=await import('./mac-gib-quote-joins.mjs');
     await macGiBQuoteJoins(exercise);

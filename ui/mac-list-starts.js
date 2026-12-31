@@ -99,8 +99,59 @@ const macListStarts=(()=>{
       return moved;
     });
   }
+  function relocated(s,page,text,offset){
+    if(!Number.isSafeInteger(offset)||offset<0||offset&&text[offset-1]!=='\n'||!text.startsWith(s.token,offset))return;
+    return {...s,page,offset,row:rowAt(text,offset)};
+  }
+  // Capture before loadFile clears the old generation. A real reopen
+  // has no handoff. The host's positions include the UTF-16 prefix of
+  // any prior page sharing this new page, even after queued input.
+  function saved(live,page,text){
+    if(!starts.length)return;
+    const previous=starts;
+    if(live.stablePages===true)return ()=>{starts=previous};
+    const mapped=new Map(live.positions.map(p=>[p.from,p]));
+    const sources=new Map([[page,text]]);
+    for(const patch of live.patches)sources.set(patch.page,patch.text);
+    const result=[],plain=new Map();
+    for(const s of previous){
+      const p=mapped.get(s.page);
+      if(!p||!sources.has(p.page))continue;
+      if(!plain.has(p.page))plain.set(p.page,pagePlain(sources.get(p.page),p.page));
+      const moved=relocated(s,p.page,plain.get(p.page),p.offset+s.offset);
+      if(moved)result.push(moved);
+    }
+    return ()=>{starts=result};
+  }
+  // A remapped history action owns only its changed pages. Translate
+  // relative to the verified selection on each side, and compare every
+  // character up to the marker. Never search for a repeated "1. ".
+  function project(prior,entry){
+    if(!prior?.listStarts)return;
+    const scope=new Set(entry.changes.map(c=>c.page));
+    function side(key){
+      const a=prior.selection?.[key]?.start,b=entry.selection?.[key]?.start;
+      const old=prior.changes.find(c=>c.page===a?.page);
+      const next=entry.changes.find(c=>c.page===b?.page);
+      if(!old||!next||!prior.listStarts[key]?.length)return [];
+      const src=pagePlain(old[key],old.page),dest=pagePlain(next[key],next.page);
+      const delta=b.offset-a.offset,result=[];
+      for(const s of prior.listStarts[key]){
+        if(s.page!==old.page)continue;
+        const left=Math.min(a.offset,s.offset),right=Math.max(a.offset,s.offset+s.token.length);
+        if(left+delta<0||right>src.length||!dest.startsWith(src.slice(left,right),left+delta))continue;
+        const moved=relocated(s,next.page,dest,s.offset+delta);
+        if(moved)result.push(moved);
+      }
+      return result;
+    }
+    entry.listStarts={before:side('before'),after:side('after'),scope};
+  }
   function replay(entry,backwards){
-    if(entry.listStarts)starts=entry.listStarts[backwards?'before':'after'];
+    const set=entry.listStarts;
+    if(!set)return;
+    const restored=set[backwards?'before':'after'];
+    starts=set.scope?starts.filter(s=>!set.scope.has(s.page)).concat(restored):restored;
   }
   hooks.mount.push((node,b)=>{
     if(b.listStart!=null){
@@ -108,5 +159,5 @@ const macListStarts=(()=>{
       if(list)list.start=b.listStart;
     }
   });
-  return {number,continued,pull,replace,split,splice,pages,replay};
+  return {number,continued,pull,replace,split,splice,pages,saved,project,replay};
 })();

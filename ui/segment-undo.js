@@ -342,6 +342,7 @@ const pageHistory=(()=>{
       stack.push({changes,from:{page:first.page,offset:start},
         to:{page:first.page,offset:right.length-tail},typing:false,
         selection:projectedSpan(action,changes,here,forward)});
+      macListStarts.project(action,stack.at(-1));
       if(index===0)follow=followCell(stack.at(-1),action,forward);
     }
     for(const action of stack.reverse()){
@@ -379,6 +380,7 @@ const pageHistory=(()=>{
     const mapped=late&&!remote?projectedSpan(late,changes,null,false):undefined;
     const selection=mapped??(remote?{after:remote}:pos==null?undefined:{after:{start:to,end:flow.store.point(end),direction}});
     const entry={changes,from,to,selection,typing:false};
+    macListStarts.project(late,entry);
     record(entry);
     return followCell(entry,late,false,prior);
   }
