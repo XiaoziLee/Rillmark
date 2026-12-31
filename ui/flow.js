@@ -667,7 +667,8 @@ const flow=(()=>{
     // After saving, the prefix index may arrive later than an undo
     // selection. Reconstruct both endpoints using the *current* field.
     // Do not turn a carried fence into a Markdown fragment on the way.
-    const next=block.pendingRange?prepareRuns(from,to,true):prepareRuns();
+    const range=desktop&&window.__rillMac===true&&from<to&&to-from<=8192;
+    const next=range?prepareRuns(from,to,true):prepareRuns();
     const atEnd=active.macEnd&&from===to&&to===end&&end===state.text.length&&
       tail()===store.total-1&&field===document.activeElement;
     const r=next.find(r=>r.start<=start&&r.end>=end)??
@@ -809,7 +810,7 @@ const flow=(()=>{
     }
     return ranges;
   }
-  function prepareRuns(pos,end,wholeOnly=false){
+  function prepareRuns(pos,end,resolving=false){
     const body=state.text;
     const last=tail()===store.total-1;
     const ranges=rangesFor(body,last);
@@ -826,13 +827,18 @@ const flow=(()=>{
       if(!state.raw&&desktop&&window.__rillMac===true&&last>=0&&last+1<groups.length&&
          end-pos<=8192&&body[end-1]==='\n'&&groups[last].end===end&&groups[last+1].start===end&&
          !groups[last].partial&&!groups[last+1].partial)last++;
-      if(first>=0&&last>first&&(!wholeOnly||!groups.slice(first,last+1).some(r=>r.partial))){
+      if(first>=0&&last>first){
         const a=groups[first],b=groups[last];
-        // Do not restart an ordered list when a selection joins render
-        // requests for the same logical block. Keep its ordinal context.
-        const list=!state.raw&&desktop&&window.__rillMac===true&&a.partial&&b.partial&&
-          a.kind==='list'&&b.kind==='list'&&a.blockStart===b.blockStart&&a.blockEnd===b.blockEnd;
-        groups.splice(first,last-first+1,{...a,end:b.end,kind:list?'list':'markdown',partial:!!list});
+        // A range may straddle two render requests for one logical block.
+        // Keep its ordinal and continuation context. During a late index
+        // handoff never reinterpret unrelated partial blocks as Markdown.
+        const shared=!state.raw&&desktop&&window.__rillMac===true&&a.partial&&b.partial&&
+          (a.kind==='list'||a.kind==='quote')&&a.kind===b.kind&&
+          a.blockStart===b.blockStart&&a.blockEnd===b.blockEnd;
+        if(shared&&(!resolving||b.end-a.start<=streamBlockLimit))
+          groups.splice(first,last-first+1,{...a,end:b.end});
+        else if(!resolving||!groups.slice(first,last+1).some(r=>r.partial))
+          groups.splice(first,last-first+1,{...a,end:b.end,kind:'markdown',partial:false});
       }
     }
     const {columns,lineHeight}=dimensions();

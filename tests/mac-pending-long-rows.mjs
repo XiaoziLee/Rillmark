@@ -9,17 +9,23 @@ await test(async(p,k,f,q)=>{
   for(const kind of ['list','quote']){
     const tail=Array.from({length:960},(_,i)=>
       (kind==='list'?(i?1:37)+'. ':'> ')+`River ${i} **light** 🌿`).join('\n')+'\n\nEnd';
-    const at=tail.indexOf('River 345 ');
-    for(const mode of ['range','early','preedit']){
+    const cut=await p.evaluate(text=>call({op:'streamRanges',text,first:true,last:true,
+      action:'viewport',limit:4096}).ranges[1].end,tail);
+    for(const mode of ['range','early','preedit','boundary']){
+      const at=mode==='boundary'?tail.lastIndexOf('River',cut-6):tail.indexOf('River 345 ');
+      const end=mode==='boundary'?tail.indexOf('River',cut)+5:at+5;
+      const selected=tail.slice(at,end);
+      if(mode==='boundary')assert.ok(selected.includes('\n'));
+      const range=mode==='range'||mode==='boundary';
       await open(tail,id++);
-      await p.evaluate(async at=>{
-        await flow.jump({page:39,offset:at},{page:39,offset:at+5},true,()=>true,
+      await p.evaluate(async({at,end})=>{
+        await flow.jump({page:39,offset:at},{page:39,offset:end},true,()=>true,
           {keepRange:true,direction:'backward'});
         window.original=active.field;
-      },at);
+      },{at,end});
       await p.waitForFunction(()=>indexReply&&!flow.reading&&paper.hasAttribute('data-context-pending'));
       const value=()=>f.evaluate(el=>[el.value.slice(...selection()),el.selectionDirection]);
-      assert.deepEqual(await value(),['River','backward']);
+      assert.deepEqual(await value(),[selected,'backward']);
       const ime=mode==='preedit'&&await startPreedit(p);
       if(mode==='early')await k.insertText('映🌊');
       if(ime)await ime.compose('ying');
@@ -40,13 +46,13 @@ await test(async(p,k,f,q)=>{
         active.field.value===state.text.slice(active.start,active.end)]),
         [false,true,true,kind,true,true],kind+' '+mode);
       if(!ime)assert.deepEqual(await p.evaluate(()=>[flow.cursor(),flow.cursor(true),state.text,[...pageEdits]]),before);
-      if(mode==='range')assert.deepEqual(await value(),['River','backward']);
+      if(range)assert.deepEqual(await value(),[selected,'backward']);
       const check=async word=>assert.ok(await p.evaluate(t=>state.text.endsWith(t),
-        tail.slice(0,at)+word+tail.slice(at+5)),kind+' '+mode+' '+word);
-      await check(mode==='range'?'River':'映🌊');
+        tail.slice(0,at)+word+tail.slice(end)),kind+' '+mode+' '+word);
+      await check(range?selected:'映🌊');
       await k.insertText('柳');
-      await check(mode==='range'?'柳':'映🌊柳');
-      if(mode==='range'){
+      await check(range?'柳':'映🌊柳');
+      if(range){
         await k.press('Meta+z');
         await p.waitForFunction(t=>!dirty&&state.text.endsWith(t),tail);
       }
