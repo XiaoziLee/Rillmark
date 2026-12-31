@@ -9,12 +9,26 @@ function rebaseMathRows(prior,source,size){
   const old=prior?.source;
   if(!old||!source||source.fragment!==old.fragment||!prior.rows.length||prior.rows.length>256||
      !prior.rows.every(r=>r.html&&!r.issue&&!r.commandStart))return;
+  // A disk batch shares one ordered TeX context. The active run is
+  // reparsed by Rust. All other sources must match in the same slots.
+  if(source.batch||old.batch){
+    if(!source.batch||!old.batch||old.slot!==source.slot||
+       source.batch.length!==old.batch.length||
+       source.batch.some((text,i)=>i!==source.slot&&text!==old.batch[i]))return;
+  }
   const positions=call({op:'rebaseInline',value:old.text,text:source.text,
     syntax:source.fragment?{...syntaxFeatures,fragment:true}:syntaxFeatures,
     inlineBodies:prior.rows.map(({start,end})=>[start+old.base,end+old.base])});
   const {base}=source;
   if(!positions||positions.some(([start,end])=>start<base||end>base+size))return;
   return positions.map(([start,end],i)=>({...prior.rows[i],start:start-base,end:end-base}));
+}
+function batchMathSource(input,run,base){
+  if(input.before.length||input.after.length||input.references||earlierMacMath()||
+     mathWindow.local?.needed||mathWindow.missing)return;
+  const slot=input.subset.indexOf(run),batch=input.runs;
+  if(slot<0||batch[slot].length>8192||batch.some(usesMathContext))return;
+  return {text:batch[slot],fragment:true,base,batch,slot};
 }
 function locatedMath(span,text,prior){
   let run,input,base=0,context={};
@@ -23,8 +37,7 @@ function locatedMath(span,text,prior){
       mathWindow.runs.find(r=>r.start<=span.start&&r.end>=span.start+text.length);
     if(run&&text.includes('\\')){
       const {runs,store,meta}=mathWindow;
-      renderMathRun(run,runs,store,meta);
-      if(mathWindow.parts?.includes(run)){
+      if(prepareMathRun(run,runs,store,meta)){
         input=mathGroupInput(mathWindow,run);
         base=span.start-run.start;
       }
@@ -32,20 +45,31 @@ function locatedMath(span,text,prior){
   }else if(text.includes('\\')&&usesMathContext(state.text)){
     context=mathContext(span);
   }
-  // A shared TeX window can acquire a definition without changing this
-  // paragraph. Only reuse a standalone render with identical preferences.
-  // A paged run may include other Markdown on either side of the field.
-  // Validate the entire run with fragment parsing and its real local base.
   let source,group;
-  if(input?input.runs.length===1&&!input.before.length&&!input.after.length&&
-      !input.references&&!earlierMacMath():!context.before&&!context.after){
-    const raw=input?input.runs[0]:text;
-    if(raw.length<=8192)source={text:raw,fragment:!!input,base};
-  }
+  if(input)source=batchMathSource(input,run,base);
+  else if(!context.before&&!context.after&&text.length<=8192)source={text,fragment:false,base};
   const rows=rebaseMathRows(prior,source,text.length);
-  if(rows)return {rows,source};
-  if(input)group=renderMathGroups(mathWindow,run,true,input);
-  else{
+  if(rows){
+    // Neighboring blocks use local offsets. A line wrap can bring one
+    // into view on the very next frame. Restore only verified neighbors,
+    // never the old reading HTML of the paragraph being edited.
+    if(input&&prior.source.neighbors){
+      source.neighbors=prior.source.neighbors;
+      mathWindow.groups??=new Map();
+      input.subset.forEach((other,i)=>{
+        const blocks=source.neighbors[i];
+        if(blocks&&!mathWindow.groups.has(other))mathWindow.groups.set(other,blocks);
+      });
+    }
+    return {rows,source};
+  }
+  if(input){
+    const {runs,store,meta}=mathWindow;
+    renderMathRun(run,runs,store,meta);
+    group=renderMathGroups(mathWindow,run,true,input);
+    if(source&&input.subset.length>1&&!mathWindow.missing)
+      source.neighbors=input.subset.map(other=>other===run?null:mathWindow.groups?.get(other));
+  }else{
     [group]=call({op:'mathRuns',inline:state.inline,tags:equationTags,math:{runs:[text],locate:true,...context}});
   }
   return {group,base,source};

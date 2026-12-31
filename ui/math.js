@@ -11,7 +11,9 @@ let mathWindow=null;
 function usesMathContext(text){
   return /\\(?:eqref|ref|newcommand|renewcommand|providecommand|gdef|def|DeclareMathOperator)\b/.test(text);
 }
-function renderMathRun(run,runs,store,meta){
+// Preparing an ordered batch does not render it. An active paragraph can
+// verify its Markdown slots against the same batch before requesting TeX.
+function prepareMathRun(run,runs,store,meta){
   const {text,inline}=state,tags=equationTags,physics=syntaxFeatures.physics;
   if(mathWindow?.runs!==runs||mathWindow.text!==text||mathWindow.inline!==inline||mathWindow.tags!==tags||mathWindow.physics!==physics){
     clearTimeout(mathWindow?.timer);
@@ -21,17 +23,23 @@ function renderMathRun(run,runs,store,meta){
   }
   const source=r=>text.slice(r.start,r.end);
   const candidate=r=>mathCandidate(source(r),inline,r);
-  const raw=source(run);
+  if(!candidate(run))return false;
+  mathWindow.shared??=tags!=='none'||usesMathContext(text)||
+    !!(store.pieces?.[0]?.page&&/\\[a-zA-Z]/.test(text));
+  if(!mathWindow.shared)return false;
+  if(!mathWindow.parts)prepareMathGroups(mathWindow,runs.filter(candidate));
+  return true;
+}
+function renderMathRun(run,runs,store,meta){
+  const shared=prepareMathRun(run,runs,store,meta);
+  const {text,inline,tags}=mathWindow;
+  const raw=text.slice(run.start,run.end);
   const plain=()=>call({op:'render',text:raw,inline,tags,references:referenceIndex.select(raw),syntax:{...syntaxFeatures,fragment:true}});
   const visible=items=>{
     if(raw.includes('['))referenceIndex.visible(mathWindow,run,raw,items);
     return items;
   };
-  if(!candidate(run))return visible(plain());
-  mathWindow.shared??=tags!=='none'||usesMathContext(text)||
-    !!(store.pieces?.[0]?.page&&/\\[a-zA-Z]/.test(text));
-  if(!mathWindow.shared)return visible(plain());
-  if(!mathWindow.parts)prepareMathGroups(mathWindow,runs.filter(candidate));
+  if(!shared)return visible(plain());
   if(!mathWindow.groups?.has(run))renderMathGroups(mathWindow,run);
   const items=mathWindow.groups.get(run)?.map(b=>({...b}))??plain();
   if(store.pieces?.length){
