@@ -65,8 +65,7 @@ function locatedMath(span,text,prior){
   }
   if(input){
     const {runs,store,meta}=mathWindow;
-    renderMathRun(run,runs,store,meta);
-    group=renderMathGroups(mathWindow,run,true,input);
+    group=renderMathRun(run,runs,store,meta,input);
     if(source&&input.subset.length>1&&!mathWindow.missing)
       source.neighbors=input.subset.map(other=>other===run?null:mathWindow.groups?.get(other));
   }else{

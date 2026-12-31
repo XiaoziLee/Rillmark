@@ -41,10 +41,10 @@ function mathGroupInput(cache,run){
 function renderMathGroups(cache,run,locate=false,input=mathGroupInput(cache,run)){
   const {parts,inline,tags,local}=cache;
   const {subset,runs,before,after,references}=input;
-  const render=mode=>call({op:'mathRuns',math:{runs,before,after,locate,references},inline,tags:mode,syntax:{...syntaxFeatures,fragment:true}});
+  const locateRun=locate?subset.indexOf(run):undefined;
+  const render=mode=>call({op:'mathRuns',math:{runs,before,after,locate,locateRun,references},inline,tags:mode,syntax:{...syntaxFeatures,fragment:true}});
   const groups=render(tags);
   if(earlierMacMath())reserveMacTags(groups,runs,render);
-  if(locate)return groups[subset.indexOf(run)];
   if(local&&after.length&&groups.some(group=>group.some(b=>b.html.includes('data-equation=')))){
     // A known later label may already resolve, but its automatic number
     // still depends on the unvisited runs between here and that label.
@@ -54,7 +54,13 @@ function renderMathGroups(cache,run,locate=false,input=mathGroupInput(cache,run)
   if(local){
     for(const r of cache.groups.keys())if(!r.node?.isConnected)cache.groups.delete(r);
   }
-  subset.forEach((r,i)=>cache.groups.set(r,groups[i]));
+  subset.forEach((r,i)=>{
+    // Keep the slot in the refresh set even if only its detached
+    // editor view was requested. Never mount its private diagnostics.
+    if(i!==locateRun)cache.groups.set(r,groups[i]);
+    else if(!cache.groups.has(r))cache.groups.set(r,null);
+  });
+  if(locate)return groups[locateRun];
 }
 function scheduleLocalMath(cache){
   const {local,parts,inline,text}=cache;

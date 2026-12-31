@@ -26,6 +26,10 @@ pub(crate) struct MathWindow {
     references: super::Definitions,
     scan: bool,
     locate: bool,
+    // Editing one run still uses the complete TeX document. Other runs
+    // return reading HTML with no editor marks, even on conversion errors.
+    #[serde(rename = "locateRun")]
+    locate_run: Option<usize>,
     before: Vec<(String, bool)>,
     after: Vec<(String, bool)>,
 }
@@ -167,15 +171,25 @@ impl MathWindow {
         tags: TaggingStrategy,
         syntax: super::Syntax,
     ) -> MathOutput {
-        let mut equations = Equations {
-            locate: self.locate && !self.scan,
-            ..Default::default()
-        };
-        let mut groups: Vec<_> = self
-            .runs
-            .iter()
-            .map(|text| super::parse_blocks(text, inline, &mut equations, syntax, &self.references))
-            .collect();
+        let mut equations = Equations::default();
+        let mut groups = Vec::with_capacity(self.runs.len());
+        for (i, text) in self.runs.iter().enumerate() {
+            equations.locate = self.locate && !self.scan && self.locate_run.is_none_or(|n| i == n);
+            let start = equations.snippets.len();
+            groups.push(super::parse_blocks(
+                text,
+                inline,
+                &mut equations,
+                syntax,
+                &self.references,
+            ));
+            if equations.locate {
+                if self.locate_run.is_some() {
+                    equations.diagnostics.start = start;
+                }
+                equations.diagnostics.end = equations.snippets.len();
+            }
+        }
         if self.scan {
             let mut snippets = equations.snippets.into_iter();
             let mut output = Vec::with_capacity(groups.len());
@@ -238,6 +252,7 @@ const SLOT: &str = "<!--rillmark-equation-->";
 #[derive(Default)]
 pub(super) struct Equations {
     pub(super) locate: bool,
+    diagnostics: std::ops::Range<usize>,
     pub(super) positions: Option<Vec<[usize; 2]>>,
     pub(super) physics: bool,
     pub(super) math_breaks: bool,
@@ -420,7 +435,7 @@ impl Equations {
                 }
                 let result = match result {
                     Some(Ok(output)) => &output.mathml,
-                    Some(Err(err)) if self.locate => {
+                    Some(Err(err)) if self.diagnostics.contains(&index) => {
                         // Only detached editor previews need diagnostics. A
                         // parser span addresses UTF-8, a textarea uses UTF-16.
                         // Pass the exact (escaped) source so the UI can decline
@@ -570,6 +585,44 @@ mod tests {
         }
         let bad = render_tagged(r"$$\mbox{未完$$", false, TaggingStrategy::None);
         assert!(bad[0].html.contains(r"\mbox{未完"));
+    }
+
+    #[test]
+    fn locate_one_run_preserves_all_other_rendered_bytes_and_the_shared_context() {
+        let render = |locate, locate_run| {
+            let window = MathWindow {
+                before: vec![(r"\newcommand{\sq}[1]{#1^2}".into(), true)],
+                runs: vec![
+                    "First $\\sq{a}$ and $\\badcontrol$\n\n$$z\\label{z}$$".into(),
+                    "🌊 $\\sq{q}$ then $\\badcontrol$ and $\\ref{z}$".into(),
+                    "Last $\\badcontrol$ and $\\ref{z}$\n\n$$x$$".into(),
+                ],
+                locate,
+                locate_run,
+                ..Default::default()
+            };
+            let MathOutput::Groups(groups) = window.render(true, TaggingStrategy::All) else {
+                panic!()
+            };
+            groups
+                .into_iter()
+                .map(|g| g.into_iter().map(|b| b.html).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        let plain = render(false, None);
+        let editing = render(true, None);
+        assert!(plain.iter().all(|html| !html.contains("data-tex")));
+        assert!(editing.iter().all(|html| html.contains("data-tex-issue")));
+        assert!(editing[1].contains(r#"data-tex="4 10""#));
+        assert!(editing[1].contains("<msup>") && editing[1].contains("data-equation="));
+        for slot in 0..3 {
+            let mut expected = plain.clone();
+            expected[slot] = editing[slot].clone();
+            assert_eq!(render(true, Some(slot)), expected);
+        }
+        assert_eq!(render(false, Some(1)), plain);
+        assert_eq!(render(true, Some(3)), plain);
+        assert_eq!(render(false, None), plain);
     }
 
     #[test]

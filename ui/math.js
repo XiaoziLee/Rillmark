@@ -30,8 +30,9 @@ function prepareMathRun(run,runs,store,meta){
   if(!mathWindow.parts)prepareMathGroups(mathWindow,runs.filter(candidate));
   return true;
 }
-function renderMathRun(run,runs,store,meta){
-  const shared=prepareMathRun(run,runs,store,meta);
+function renderMathRun(run,runs,store,meta,editing){
+  // An editor request has already prepared the batch to try a rebase.
+  const shared=editing||prepareMathRun(run,runs,store,meta);
   const {text,inline,tags}=mathWindow;
   const raw=text.slice(run.start,run.end);
   const plain=()=>call({op:'render',text:raw,inline,tags,references:referenceIndex.select(raw),syntax:{...syntaxFeatures,fragment:true}});
@@ -40,8 +41,12 @@ function renderMathRun(run,runs,store,meta){
     return items;
   };
   if(!shared)return visible(plain());
-  if(!mathWindow.groups?.has(run))renderMathGroups(mathWindow,run);
-  const items=mathWindow.groups.get(run)?.map(b=>({...b}))??plain();
+  let items;
+  if(editing)items=renderMathGroups(mathWindow,run,true,editing);
+  else{
+    if(!mathWindow.groups?.get(run))renderMathGroups(mathWindow,run);
+    items=mathWindow.groups.get(run)?.map(b=>({...b}))??plain();
+  }
   if(store.pieces?.length){
     if(items.some(b=>/data-equation="[^"]*">\(?\?\?/.test(b.html)))mathWindow.missing=true;
     if(!scheduleLocalMath(mathWindow))scheduleMathScan(mathWindow,mathIndex(store));
