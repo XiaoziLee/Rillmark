@@ -82,12 +82,13 @@ const streamLiteral=(()=>{
     if(continued&&!body.slice(0,a).includes('\n'))
       throw Error('行首位于上一片段，请从行首调整缩进');
     const result=call({op:'fenceFragment',text:body,start:a,end:z,action,left:prefix,
-      value:codePreferences.width,base:indent});
+      value:codePreferences.widthFor(b.literal.language),base:indent});
     return {text:prefix+result.text+suffix,
       start:start<left?start:left+result.start,
       end:end>right?end+result.text.length-body.length:left+result.end};
   }
-  function syncWrap(node){
+  function syncWrap(node,language){
+    codePreferences.tabSize(node,language);
     const scroll=codePreferences.wrap==='scroll';
     node.classList.toggle('fragment-scroll',scroll);
     if(desktop&&window.__rillMac===true)node.classList.toggle('fence-scroll',scroll);
@@ -107,7 +108,7 @@ const streamLiteral=(()=>{
       return;
     }
     if(existing)return;
-    syncWrap(node);
+    syncWrap(node,language);
     const bar=document.createElement('div');
     bar.className='fragment-tools';
     bar.dataset.label=(language||'代码')+' · 片段';

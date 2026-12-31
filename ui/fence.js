@@ -39,7 +39,7 @@ function editCodeBlock(block,action){
   const [start,end]=field?selection():[0,0];
   try{
     const edit=block.literal?streamLiteral.edit(block,text,start,end,action):
-      call({op:'fenceEdit',text,start,end,action,value:codePreferences.width});
+      call({op:'fenceEdit',text,start,end,action,value:codePreferences.widthFor(completeFence(text)?.language)});
     if(!edit)return;
     if(!field){
       if(edit.text!==text){
@@ -188,6 +188,7 @@ function completeFence(text){
   let numbered=false;
   try{numbered=localStorage.getItem('rillmark.code.lines')==='on'}catch{}
   function showLines(node,text,info){
+    codePreferences.tabSize(node,info?.language);
     const enabled=!!info&&numbered;
     const mode=codePreferences.wrap;
     const count=enabled?text.slice(info.body,info.close).split('\n').length-1:0;
@@ -247,7 +248,7 @@ function completeFence(text){
   function refreshLines(){
     for(const row of blocks){
       if(row.kind!=='code'||!row.node)continue;
-      if(row.literal)streamLiteral.syncWrap(row.node);
+      if(row.literal)streamLiteral.syncWrap(row.node,row.literal.language);
       else{
         if(!row.node.querySelector('.fence-tools'))continue;
         const text=state.text.slice(row.start,row.end);

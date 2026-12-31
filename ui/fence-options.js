@@ -9,7 +9,17 @@ const codePreferences=(()=>{
     ['bash','Bash'],['zsh','Zsh'],['svg','SVG'],['sqlite','SQLite'],['postgresql','PostgreSQL'],
     ['mermaid','Mermaid'],['flow','Flowchart'],['sequence','Sequence']
   ];
-  const settings={language:'',apply:'both',last:'',width:4,wrap:'auto',shiftTab:'outdent'};
+  const mac=!!window.ipc?.postMessage&&window.__rillMac===true;
+  const settings={language:'',apply:'both',last:'',width:mac?null:4,wrap:'auto',shiftTab:'outdent'};
+  function widthFor(language){
+    const script=/^(?:[mc]?js|[jt]sx?|javascript|typescript)$/i.test(language);
+    return String(settings.width??(script?2:4));
+  }
+  function tabSize(node,language){
+    const width=widthFor(language);
+    if(settings.width==null&&width!=='4')node.style.setProperty('--code-tab',width);
+    else node.style.removeProperty('--code-tab');
+  }
   const key='rillmark.fence';
   const valid=s=>typeof s==='string'&&/^[\p{L}\p{N}_+#./-]{1,32}$/u.test(s)&&s.toLowerCase()!=='math';
   try{
@@ -22,7 +32,7 @@ const codePreferences=(()=>{
     if(saved?.shiftTab==='autoIndent')settings.shiftTab=saved.shiftTab;
   }catch{}
   function refresh(){
-    paper.style.setProperty('--code-tab',settings.width);
+    paper.style.setProperty('--code-tab',widthFor(''));
     if(active?.field&&active.block.kind==='code')resize(active.field);
   }
   refresh();
@@ -68,8 +78,9 @@ const codePreferences=(()=>{
       scope.add(new Option(title,value));
     pick.value=settings.language;
     scope.value=settings.apply;
+    if(mac)width.add(new Option('自动（JS 和 TS 用 2 个空格，其余用 4 个）','auto'));
     for(const n of [2,4,8])width.add(new Option(n+' 个空格',n));
-    width.value=settings.width;
+    width.value=settings.width??'auto';
     shift.add(new Option('减少缩进','outdent'));
     shift.add(new Option('自动缩进','autoIndent'));
     shift.value=settings.shiftTab;
@@ -83,7 +94,7 @@ const codePreferences=(()=>{
       e.preventDefault();
       settings.language=pick.value;
       settings.apply=scope.value;
-      settings.width=Number(width.value);
+      settings.width=width.value==='auto'?null:Number(width.value);
       settings.shiftTab=shift.value;
       settings.wrap=wrap.value;
       refresh();
@@ -95,6 +106,6 @@ const codePreferences=(()=>{
     dialog.showModal();
   }
   return {languages,open,remember,language,
-    get width(){return String(settings.width)},get wrap(){return settings.wrap},
+    widthFor,tabSize,get wrap(){return settings.wrap},
     get shiftTab(){return settings.shiftTab}};
 })();
