@@ -38,6 +38,23 @@ function richPasteEdit(clip,text='',start=0,end=0){
     return call({op:'edit',action:'pasteHtml',text,start,end,value:pasteTree(html)});
   }catch{/* Unsupported or oversized content stays plain. */}
 }
+// A textarea can only restyle its own block. Reparse a multiline splice
+// before the next keystroke so the caret belongs to its final paragraph.
+function pasteMacBlocks(e,clip,start,end){
+  const {field,block}=active;
+  if(!desktop||window.__rillMac!==true||!e.cancelable||switching||field.disabled||field.readOnly||
+     active.gridGap||active.cell||active.draftStyle||active.inlineEquation||block.macRange||
+     streamSelection.current||sourceFragment(block)||!['paragraph','heading'].includes(block.kind)||
+     clip.files.length||field.value!==state.text.slice(active.start,active.end))return;
+  const raw=clip.getData('text/markdown')||clip.getData('text/plain');
+  if(!/[\r\n]/.test(raw))return;
+  const text=raw.replace(/\r\n?/g,'\n');
+  if(field.maxLength>=0&&field.value.length-end+start+text.length>field.maxLength)return;
+  const from=active.start+start,to=active.start+end,at=from+text.length;
+  e.preventDefault();
+  editCommands.record([from,to,field.selectionDirection],[at,at,'none'],()=>replaceRange(from,to,text));
+  draw(at);
+}
 // A remote selection handles paste at its own input and stops propagation.
 // Consume a plain-paste gesture during capture, once for this exact event.
 const plainPasteEvents=new WeakSet();
@@ -61,7 +78,7 @@ const plainPasteEvents=new WeakSet();
       ['math','code','metadata','html'].includes(active.block.kind))return;
     const [start,end]=selection();
     const edit=richPasteEdit(clip,field.value,start,end);
-    if(!edit)return;
+    if(!edit)return pasteMacBlocks(e,clip,start,end);
     const at=active.start+edit.end;
     e.preventDefault();
     const merged=macRanges.joinedQuote(active.block?.macRange,start,end,edit.text,edit.end);
