@@ -418,6 +418,7 @@ const macBlocks=(()=>{
     // Give an otherwise invisible selected break a highlight without a
     // text node. Its prefix stays out of both the display and native IME.
     function appendLabel(element,row){
+      if(row.softBreak)element.append(document.createElement('br'));
       append(element,row.body,row.end);
       if(nextBody&&row.end===f.selectionStart&&nextBody.start>=row.end){
         const marker=document.createElement('span');

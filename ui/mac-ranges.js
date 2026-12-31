@@ -374,6 +374,33 @@ const macRanges=(()=>{
     const tail=plain.slice(end-row.body);
     if(tail!==source.slice(end))return value.slice(0,caret)+tail;
   }
+  // While a candidate is pending, retain the old source coordinates
+  // (minus just the selected span) for bold, links and math. Hide the
+  // continuation markers now, and change the file only on commit.
+  function markedQuote(range,start,end,text){
+    const first=range.parts[0],last=range.parts.at(-1);
+    if(last.tag!=='blockquote'||last.rows.some(r=>r.depth!==1||r.heading||r.list)||
+       joinedQuote(range,start,end,text,start)==null)return;
+    const index=last.rows.findIndex(r=>r.body<=end&&end<=r.end);
+    const delta=end-start;
+    const lead={...first.rows[0],end:last.rows[index].end-delta};
+    const parts=[{...first,rows:[lead]}];
+    const tail=last.rows.slice(index+1).map(r=>({
+      ...r,start:r.start-delta,body:r.body-delta,end:r.end-delta
+    }));
+    const gap=tail.findIndex(r=>r.body===r.end);
+    const lines=tail.slice(0,gap<0?tail.length:gap);
+    if(lines.length){
+      if(first.tag!=='p')parts.push({tag:'p',rows:[]});
+      const rows=parts.at(-1).rows;
+      for(const line of lines)rows.push({...line,softBreak:!!rows.length});
+    }
+    if(gap>=0&&gap+1<tail.length)parts.push({...last,rows:tail.slice(gap+1)});
+    return {rows:parts.flatMap(p=>p.rows),parts};
+  }
+  function marked(range,start,end,text){
+    return markedList(range,start,end)??markedQuote(range,start,end,text);
+  }
   // Return a collapsed range to its original block. An edit that retains
   // a selection (such as clicking a task) needs new descriptors instead.
   function restore(field){
@@ -684,5 +711,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,joinedQuote,restore,formulaHit,pictureHit,linkHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,marked,joinedQuote,restore,formulaHit,pictureHit,linkHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();
