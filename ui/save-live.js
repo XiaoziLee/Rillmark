@@ -296,6 +296,7 @@ const livePageSave=(()=>{
       }
       if(store!==flow.store)return;
       state.text=store.bind(records);
+      restoreLists?.(store.pieces);
       commit();
     }};
   }

@@ -33,6 +33,20 @@ test('a saved origin follows the exact UTF-16 page prefix and late patches, neve
   reset();assert.equal(number(20,text),undefined);
 });
 
+test('a second save splits a large late patch at normalized page boundaries without stealing an earlier list',()=>{
+  const {api,reset,number,set}=fixture();
+  const first='9. Oak\n\n🌊',last='彼岸\n\n9. Oak';
+  const live={positions:[{from:6,page:6,offset:0}],patches:[]};
+  set([origin(6,first.length+4)]);
+  const restore=api.saved(live,6,first.replaceAll('\n','\r\n'));
+  reset();restore();
+  assert.equal(number(6,first),undefined);
+  restore([{page:6,plain:first},{page:7,plain:''},{page:8,plain:last}]);
+  assert.equal(number(6,first),undefined);
+  assert.equal(number(8,last),8);
+  assert.equal(api.continued({origin:[8,2],next:10,delimiter:'.'}).next,9);
+});
+
 test('stable pages keep a remote start, missing anchors and mid-line matches lose it',()=>{
   const {api,reset,number,set}=fixture(),text='A\n\n9. Oak';
   for(const [stablePages,positions,raw,expected] of [

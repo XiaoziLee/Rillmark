@@ -80,7 +80,7 @@ const pageHistory=(()=>{
         group.push(forward?{page,original:before,text:after}:{page,original:after,text:before});
       }
       if(job&&t.selection?.before&&(t.selection.before.remote||
-          (t.changes.length===1||globalThis.__rillMac&&t.selection.before.cell)&&t.selection.after))
+          (t.changes.length===1||globalThis.__rillMac&&(t.selection.before.cell||t.listStarts))&&t.selection.after))
         job.spans[forward?'redo':'undo'][out.length]=t;
       bytes-=used;
       out.push(group);
@@ -325,7 +325,11 @@ const pageHistory=(()=>{
       }
       if(anchor){
         const c=action?.changes[0],entry=older.get(anchor.page);
-        if(action?.changes.length!==1||c.page!==anchor.from||
+        // A projected list edit can spill into consecutive pages.
+        // Preserve the first page's anchor only while no earlier page
+        // changes. anchoredSpan verifies both entire source spans again.
+        const run=action?.listStarts&&consecutive(action.changes);
+        if(!c||action.changes.length!==1&&!run||c.page!==anchor.from||
           entry&&entry.original!==anchor.text||changes.some(part=>part.page<anchor.page))anchor=null;
         else anchor={...anchor,source:forward?c.after:c.before,current:entry?.text??anchor.text};
       }

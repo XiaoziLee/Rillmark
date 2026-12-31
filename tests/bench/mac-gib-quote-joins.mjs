@@ -32,6 +32,14 @@ export async function macGiBQuoteJoins(exercise){
     const {pick,windows,report}=wheelTargets(p);
     const ready=()=>p.waitForFunction(()=>state.large&&!flow.reading&&!pageBusy&&
       !paper.hasAttribute('data-context-pending')&&paper.querySelector('.flow-run blockquote > p strong'));
+    // Thousands of neighbouring lists start with the same lamp. Only
+    // the edited one starts with 港口, whose literal number is still 9.
+    const checkNumber=async()=>{
+      await p.waitForFunction(()=>!paper.hasAttribute('data-context-pending')&&!flow.reading&&
+        [...paper.querySelectorAll('ol')].some(o=>o.firstElementChild?.textContent.trim()==='港口'));
+      assert.deepEqual(await p.evaluate(()=>[...paper.querySelectorAll('ol')]
+        .filter(o=>o.firstElementChild?.textContent.trim()==='港口').map(o=>o.start)),[8]);
+    };
     let expected=parts,late;
     await disk(parts);
     for(const [i,offset,limit] of [[0,0,330],[1,bytes/2,2390],[2,bytes-10*page,2460]]){
@@ -51,16 +59,21 @@ export async function macGiBQuoteJoins(exercise){
       await history();await check(parts,before);
       await history(true);await check(parts,expected);
       assert.equal(await caret(),left(i,n));
-      if(i===2)late=merged(before,i,n,'晚');
+      if(i===2){
+        late=merged(before,i,n,'晚');
+        await checkNumber();
+      }
     }
     await disk(parts);
     await save('liveSavePages',async()=>{
-      await key.insertText('晚');await check(parts,late);
+      await key.insertText('晚');await check(parts,late);await checkNumber();
     });
-    await disk(expected);await check(expected,late);
-    await history();await check(expected,expected);
-    await history(true);await check(expected,late);
-    await save('liveSavePages');await disk(late);await check(late,late);
+    await disk(expected);await check(expected,late);await checkNumber();
+    await history();await check(expected,expected);await checkNumber();
+    await history(true);await check(expected,late);await checkNumber();
+    await save('liveSavePages');await disk(late);await check(late,late);await checkNumber();
+    await history();await check(late,expected);await checkNumber();
+    await history(true);await check(late,late);await checkNumber();
     await open();await ready();await check(late,late);await disk(late);
     assert.ok(windows.size>=6,JSON.stringify(report()));
     console.log(JSON.stringify({...report(),bytes,comparisons:bands.comparisons}));

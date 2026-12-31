@@ -113,15 +113,31 @@ const macListStarts=(()=>{
     const mapped=new Map(live.positions.map(p=>[p.from,p]));
     const sources=new Map([[page,text]]);
     for(const patch of live.patches)sources.set(patch.page,patch.text);
-    const result=[],plain=new Map();
-    for(const s of previous){
-      const p=mapped.get(s.page);
-      if(!p||!sources.has(p.page))continue;
-      if(!plain.has(p.page))plain.set(p.page,pagePlain(sources.get(p.page),p.page));
-      const moved=relocated(s,p.page,plain.get(p.page),p.offset+s.offset);
-      if(moved)result.push(moved);
-    }
-    return ()=>{starts=result};
+    // A late patch can temporarily hold more than one disk page.
+    // The next save splits it again. Reuse the same verified suffix
+    // that the caret loaded, counting normalized UTF-16 units per page.
+    const plain=new Map();
+    return (pieces=[])=>{
+      for(const piece of pieces)plain.set(piece.page,piece.plain);
+      const result=[];
+      for(const s of previous){
+        const p=mapped.get(s.page);
+        if(!p)continue;
+        let page=p.page,offset=p.offset+s.offset;
+        while(plain.has(page)||sources.has(page)){
+          if(!plain.has(page))plain.set(page,pagePlain(sources.get(page),page));
+          const body=plain.get(page);
+          if(offset<body.length){
+            const moved=relocated(s,page,body,offset);
+            if(moved)result.push(moved);
+            break;
+          }
+          offset-=body.length;
+          page++;
+        }
+      }
+      starts=result;
+    };
   }
   // A remapped history action owns only its changed pages. Translate
   // relative to the verified selection on each side, and compare every
