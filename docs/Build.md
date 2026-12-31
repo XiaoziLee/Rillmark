@@ -470,11 +470,14 @@ cargo +1.99.1 build --locked --release --manifest-path native/Cargo.toml --examp
 RILLMARK_MAC_EQUATION_LINE_ONLY=1 node tests/bench/history-threshold.mjs dist/index.html native/target/release/examples/document_io
 RILLMARK_PAREN_LINE=1 RILLMARK_MAC_EQUATION_LINE_ONLY=1 node tests/bench/history-threshold.mjs dist/index.html native/target/release/examples/document_io
 RILLMARK_EQUATION_SEAMS=1 RILLMARK_MAC_EQUATION_LINE_ONLY=1 node tests/bench/history-threshold.mjs dist/index.html native/target/release/examples/document_io
+RILLMARK_MAC_GIB_FRACTIONS_ONLY=1 node tests/bench/history-threshold.mjs dist/index.html native/target/release/examples/document_io
 ```
 
 The [boundary test](../tests/bench/mac-equation-seams.mjs) places seven fractions across separate 64 KiB reads. It removes each one, undoes the deletion, and replaces it with an indexed variable. On reopen, it checks every rendered subscript against the visible row label.
 
 The [disk test](../tests/bench/mac-equation-line.mjs) gives each of 7,000 identical equations a visible number. It uses that number to predict the edited bytes independently of the caret. It scrolls, changes two expressions, deletes during a save, steps through history, then reopens the document. The Rust adapter compares the whole 100 MiB file, including untouched regions.
+
+The [1 GiB test](../tests/bench/mac-gib-fractions.mjs) scrolls to paragraphs containing two identical fractions near the start, middle and end. It inserts an emoji and Chinese text before both, then deletes, restores and changes the second fraction. It also tests an edit during an outstanding save. The adapter compares the entire file after each save. On reopen, the test checks both equations and the order of each derivative.
 
 ## Reproduce Mac typing and disk checks
 
