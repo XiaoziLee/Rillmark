@@ -33,7 +33,7 @@ function pairPanel(panel){
 (()=>{
   const sessions=new WeakMap();
   function blockBounds(field,at){
-    if(!desktop||window.__rillMac!==true||state.raw||active.inlineEquation||streamSelection.current)return;
+    if(state.raw||active.inlineEquation||streamSelection.current)return;
     const block=active.block;
     let bounds;
     if(block.kind==='math'&&!sourceFragment(block))bounds=equationBounds(field.value);
@@ -74,6 +74,16 @@ function pairPanel(panel){
     showCaret();
     return true;
   }
+  function blockBackspace(e,field,at){
+    if(!at||!['()','[]','{}'].includes(field.value.slice(at-1,at+1)))return false;
+    const bounds=blockBounds(field,at);
+    if(!bounds||at===bounds.start||at===bounds.end)return false;
+    const pos=active.start+at;
+    editCommands.record([pos,pos,'none'],[pos-1,pos-1,'none'],()=>
+      updateSelection({op:'edit',action:'unpair',value:field.value[at-1]}));
+    e.preventDefault();
+    return true;
+  }
   paper.addEventListener('beforeinput',e=>{
     const field=e.target;
     if(e.defaultPrevented||field!==active?.field||state.readOnly||composing||e.isComposing||!e.cancelable||pageBusy||switching)return;
@@ -83,7 +93,8 @@ function pairPanel(panel){
     const back=e.inputType==='deleteContentBackward';
     const typing=e.inputType==='insertText'&&key?.length===1;
     if(!back&&!typing)return;
-    if(typing&&start===end&&pairSettings.bracket&&blockBracket(e,field,start,key))return;
+    if(start===end&&pairSettings.bracket&&desktop&&window.__rillMac===true&&
+       (back?blockBackspace(e,field,start):blockBracket(e,field,start,key)))return;
     const pairs=sessions.get(field)||[];
     if(!pairs.length&&(back||!syntaxFeatures.smartTyping&&!enabledPair(key,start!==end)))return;
     const marker=pairs.findLastIndex(p=>p.remaining===field.value.length-start&&p.at<start&&

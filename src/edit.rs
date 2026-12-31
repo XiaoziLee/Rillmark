@@ -403,6 +403,25 @@ mod tests {
     }
 
     #[test]
+    fn unpair_removes_only_an_empty_matching_argument_at_a_unicode_caret() {
+        for (open, close) in [("(", ")"), ("[", "]"), ("{", "}")] {
+            let source = format!("🍋\\{open}{open}{close}{close}β");
+            let outer = format!("🍋\\{open}{close}β");
+            assert_eq!(
+                apply(&source, 5, 5, "unpair", open).unwrap(),
+                caret(outer.clone(), 4)
+            );
+            assert_eq!(
+                apply(&outer, 4, 4, "unpair", open).unwrap(),
+                caret("🍋\\β".into(), 3)
+            );
+        }
+        assert!(apply("{]", 1, 1, "unpair", "{").is_err());
+        assert!(apply("{x}", 1, 2, "unpair", "{").is_err());
+        assert!(apply("{ }", 1, 1, "unpair", "{").is_err());
+    }
+
+    #[test]
     fn punctuation_pairs_respect_unicode_words_and_selection() {
         let t = apply("图🪐示意", 1, 3, "pair", "【").unwrap();
         assert_eq!(t.text, "图【🪐】示意");
