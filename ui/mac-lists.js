@@ -150,7 +150,7 @@ const macLists=(()=>{
     };
     // An unobserved suffix cannot safely be renumbered. Preserve the
     // original markers outside the join/split until the sequence is known.
-    if(part.open&&part.number!=null&&(op==='macListBreak'||op==='macListDelete')){
+    if(part.open&&part.number!=null&&(op==='macListBreak'||op==='macListDelete'||op==='macListPaste')){
       const edge=next(at-1);
       return op==='macListDelete'&&edge<limit?next(edge):edge;
     }
@@ -169,14 +169,14 @@ const macLists=(()=>{
   // A display boundary is not a command boundary. Look back one full item
   // for its indent, and let Rust stop numbering at the first real restart.
   // Distances from the field edges survive ordinary typing in this section.
-  function change(event,op,action=''){
+  function change(event,op,action='',value=listEditMode()){
     const {block,start,end,field}=active,part=block.listPart;
-    if(!part||field.value!==state.text.slice(start,end))return false;
+    if(!part&&op!=='macListPaste'||field.value!==state.text.slice(start,end))return false;
     const a=start+field.selectionStart,b=start+field.selectionEnd;
-    const from=start-part.previous;
-    const to=commandEnd(part,op,a,end);
+    const from=start-(part?.previous??0);
+    const to=part?commandEnd(part,op,a,end):end;
     const text=state.text.slice(from,to),direction=field.selectionDirection;
-    const edit=call({op,action,text,start:a-from,end:b-from,value:listEditMode()});
+    const edit=call({op,action,text,start:a-from,end:b-from,value});
     if(!edit)return false;
     event?.preventDefault();
     if(text===edit.text)return true;

@@ -1,6 +1,8 @@
 //! Backspace in a list passes through an indented paragraph before joining.
 //! Offsets are supplied in UTF-16 and validated against the actual source.
+mod paste;
 use super::{Edit, apply, byte, lines, list_prefix, units};
+pub(crate) use paste::paste;
 
 // An empty unordered parent can share its physical line with the
 // first child. Following siblings use spaces in place of the parent.

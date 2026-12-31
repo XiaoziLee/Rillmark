@@ -44,18 +44,23 @@ function pasteMacBlocks(e,clip,start,end){
   const {field,block}=active;
   if(!desktop||window.__rillMac!==true||!e.cancelable||switching||field.disabled||field.readOnly||
      active.gridGap||active.cell||active.draftStyle||active.inlineEquation||block.macRange||
-     streamSelection.current||sourceFragment(block)||!['paragraph','heading','quote'].includes(block.kind)||
+     streamSelection.current||sourceFragment(block)||!['paragraph','heading','quote','list'].includes(block.kind)||
      clip.files.length||field.value!==state.text.slice(active.start,active.end))return;
   const raw=clip.getData('text/markdown')||clip.getData('text/plain');
   if(!/[\r\n]/.test(raw))return;
   let text=raw.replace(/\r\n?/g,'\n');
   const layout=macBlocks.describe(field.value,block);
+  if(layout?.tag==='ol'||layout?.tag==='ul'){
+    const row=layout.rows.find(row=>row.body<=start&&end<=row.end);
+    if(!row||row.continuation||row.compact)return;
+    return lineEndings.insert(active.start+start,()=>macLists.change(e,'macListPaste','',text));
+  }
   if(layout?.tag==='blockquote'){
     const row=layout.rows.find(row=>row.body<=start&&end<=row.end);
     if(!row||row.list||row.listGap)return;
     text=call({op:'macQuotePaste',text:field.value,start,end,value:text});
     if(text==null)return;
-  }else if(block.kind==='quote')return;
+  }else if(block.kind==='quote'||block.kind==='list')return;
   if(field.maxLength>=0&&field.value.length-end+start+text.length>field.maxLength)return;
   const from=active.start+start,to=active.start+end,at=from+text.length;
   e.preventDefault();
