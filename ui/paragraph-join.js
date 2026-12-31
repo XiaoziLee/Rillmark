@@ -102,7 +102,9 @@
       replacement=next+suffix;
     }
     event.preventDefault();
-    editCommands.record([at,at,'none'],[to,to,'none'],()=>replaceRange(a,b,replacement));
+    const replace=()=>replaceRange(a,b,replacement);
+    editCommands.record([at,at,'none'],[to,to,'none'],()=>structured&&right.kind==='quote'?
+      lineEndings.join(replace):replace());
     draw(to);
     return true;
   }

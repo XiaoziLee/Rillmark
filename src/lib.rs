@@ -158,7 +158,12 @@ fn run(q: Request) -> Result<Value, String> {
         }
         "streamEdit" => {
             let pages: Vec<_> = q.pages.into_iter().map(stream::Page::from).collect();
-            Ok(json!(stream::edit(&pages, q.start, q.end, &q.value)?))
+            let edit = if q.action == "join" {
+                stream::edit_with_endings(&pages, q.start, q.end, &q.value, true)
+            } else {
+                stream::edit(&pages, q.start, q.end, &q.value)
+            };
+            Ok(json!(edit?))
         }
         "scanContext" => Ok(json!(stream::scan_context(&q.pages, q.cursor)?)),
         "scanReferences" => Ok(json!(stream::scan_references(

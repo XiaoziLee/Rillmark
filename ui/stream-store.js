@@ -87,7 +87,7 @@ function createStreamStore(info,edits=pageEdits,reader=null){
     if(!p)return null;
     return Math.min(p.end,p.start+Math.max(0,offset));
   }
-  function edit(start,end,value,typing=false){
+  function edit(start,end,value,typing=false,join=false){
     const old=text.slice(start,end);
     let prefix=0,suffix=0;
     while(prefix<Math.min(value.length,old.length)&&value[prefix]===old[prefix])prefix++;
@@ -104,7 +104,7 @@ function createStreamStore(info,edits=pageEdits,reader=null){
     const startAt=point(a),endAt=point(b);
     const group=pieces.filter(p=>p.page>=startAt.page&&p.page<=endAt.page);
     const base=group[0].start;
-    const result=call({op:'streamEdit',start:a-base,end:b-base,value:insert,
+    const result=call({op:'streamEdit',start:a-base,end:b-base,value:insert,action:join?'join':undefined,
       pages:group.map(({page,raw})=>({page,text:raw}))});
     const from=point(start+prefix);
     const changes=result.pages.map(({page,text:after})=>{

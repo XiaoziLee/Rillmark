@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+
+// Keep an independent byte representation of the document so an
+// otherwise invisible change to a continuation's EOL fails the test.
+export async function quoteDocument(p,q){
+  await p.addInitScript(()=>{
+    window.__rillMac=true;
+    window.ipc={postMessage:async raw=>{
+      const {op,id,first,count,documentId}=JSON.parse(raw);
+      if(op==='readWindow')rillNative({type:'windowData',id,documentId,pages:await readWebPages(disk,first,count)});
+    }};
+  });
+  await p.reload();await q('body[data-ready]').waitFor();
+  let id=120;
+  return async(text,at,mode)=>{
+    const tail=mode==='disk'?'\r\n\r\n'+'Dust\r\n\r\n'.repeat(335000):
+      mode==='dense'?'\r\n\r\n'+'Dust\r\n\r\n'.repeat(3456):'';
+    const original=Buffer.from(text+tail);
+    await p.evaluate(async({text,at,mode,id})=>{
+      const name='Shore.md';
+      if(mode==='disk'){
+        window.disk=new File([text],name);
+        rillNative({type:'opened',documentId:id,...await readWebPage(disk,0)});
+        await flow.jump({page:0,offset:at});
+      }else{loadFile({name,text});draw(at)}
+    },{text:text+tail,at,mode,id:id++});
+    const ready=()=>p.waitForFunction(()=>active?.field===document.activeElement&&!flow.reading&&!pageBusy);
+    const check=async(expected,start,end=start,direction)=>{
+      await ready();
+      const result=await p.evaluate(()=>{
+        const {field,start}=active;
+        return {dirty,mode:state.large?'disk':state.dense?'dense':'ordinary',
+          pos:[start+field.selectionStart,start+field.selectionEnd],direction:field.selectionDirection,
+          ...(state.large?{changes:sortedPatches()}:{source:serialized()})};
+      });
+      assert.equal(result.mode,mode);
+      assert.deepEqual(result.pos,[start,end]);
+      if(direction)assert.equal(result.direction,direction);
+      const parts=[];
+      if(mode==='disk'){
+        let off=0;
+        for(const change of result.changes){
+          assert.ok(off<=change.offset&&original.subarray(change.offset,change.next).equals(Buffer.from(change.original)));
+          parts.push(original.subarray(off,change.offset),Buffer.from(change.text));off=change.next;
+        }
+        parts.push(original.subarray(off));
+      }else parts.push(Buffer.from(result.source));
+      const actual=Buffer.concat(parts);
+      assert.ok(actual.equals(Buffer.from(expected+tail)),JSON.stringify({mode,expected,actual:actual.subarray(0,128).toString()}));
+      assert.equal(result.dirty,text!==expected);
+    };
+    await check(text,at);
+    return check;
+  };
+}

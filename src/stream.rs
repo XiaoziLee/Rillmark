@@ -139,7 +139,7 @@ fn append(output: &mut String, part: &str) {
     output.push_str(part);
 }
 
-fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str) -> Vec<Page> {
+fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, keep_tail: bool) -> Vec<Page> {
     let mut result = Vec::new();
     for i in a.index..=b.index {
         let original = &pages[i];
@@ -148,7 +148,18 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str) -> Vec<Page> {
             text.push_str(&original.text[..a.byte]);
             // Reuse each removed separator in order. New lines inherit the
             // local style rather than normalizing an entire mixed document.
-            let mut removed = selected(pages, a, b).flat_map(endings);
+            // A paragraph join discards a leading gap but may also
+            // rewrite prefixes on the following lines. Those lines
+            // still own their original physical separators.
+            let skip = if keep_tail {
+                selected(pages, a, b)
+                    .flat_map(endings)
+                    .count()
+                    .saturating_sub(value.matches('\n').count())
+            } else {
+                0
+            };
+            let mut removed = selected(pages, a, b).flat_map(endings).skip(skip);
             let mut last = None;
             let mut parts = value.split('\n');
             text.push_str(parts.next().unwrap());
@@ -178,6 +189,16 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str) -> Vec<Page> {
 /// Replace an LF-normalized UTF-16 range, including a whole textarea value
 /// sent after IME composition. Preserve matching edges on their original pages.
 pub fn edit(pages: &[Page], start: usize, end: usize, value: &str) -> Result<Edit, String> {
+    edit_with_endings(pages, start, end, value, false)
+}
+
+pub(crate) fn edit_with_endings(
+    pages: &[Page],
+    start: usize,
+    end: usize,
+    value: &str,
+    keep_tail: bool,
+) -> Result<Edit, String> {
     if pages.is_empty()
         || pages
             .windows(2)
@@ -230,7 +251,7 @@ pub fn edit(pages: &[Page], start: usize, end: usize, value: &str) -> Result<Edi
         }
     }
     Ok(Edit {
-        pages: splice(pages, a, b, replacement),
+        pages: splice(pages, a, b, replacement, keep_tail),
         caret,
     })
 }
@@ -310,6 +331,29 @@ mod tests {
             [page(0, "\u{feff}x")]
         );
         assert!(edit(&pages, 0, 0, "").unwrap().pages.is_empty());
+    }
+
+    #[test]
+    fn joining_across_pages_keeps_mixed_separators_on_surviving_quote_lines() {
+        let pages = [
+            page(7, "Head\r\n\r\n> North🌊"),
+            page(8, "\n> moss\r\n> dawn\n>\r\n> End"),
+        ];
+        let end = "Head\n\n> North🌊\n> moss\n> dawn\n>\n> End"
+            .encode_utf16()
+            .count();
+        let target = "HeadNorth🌊\nmoss\ndawn\n\n> End";
+        let result = edit_with_endings(&pages, 0, end, target, true).unwrap();
+        assert_eq!(
+            result.pages,
+            [page(7, "HeadNorth🌊\nmoss\r\ndawn\n"), page(8, "\r\n> End"),]
+        );
+        assert_eq!(result.caret, target.encode_utf16().count());
+        let request = json!({"op":"streamEdit","action":"join","pages":pages,
+            "start":0,"end":end,"value":target});
+        let response: Value =
+            serde_json::from_slice(&crate::exchange(request.to_string().as_bytes())).unwrap();
+        assert_eq!(response, json!({"ok":result}));
     }
 
     #[test]
