@@ -380,6 +380,12 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
 function sourceFragment(block){
   return block?.kind==='context-pending'||!!block?.literal||!!block?.gridPart;
 }
+// Before the prefix arrives a list marker may be a literal code example.
+// Record just the requested newline. Reflow must never edit it later.
+function literalReturn(block){
+  return block.kind==='code'||block.kind==='metadata'||
+    desktop&&window.__rillMac===true&&block.kind==='context-pending';
+}
 function styleField(){
   const field=active.field;
   const match=/^(#{1,6}) /.exec(field.value);
@@ -736,7 +742,7 @@ function editorKeys(e){
       updateSelection({op:'edit',action:'frontmatter'});
       active.block.kind='metadata';
     }
-    else if(e.shiftKey||['code','metadata'].includes(active.block.kind))format('insert','\n');
+    else if(e.shiftKey||literalReturn(active.block))format('insert','\n');
     else updateSelection({op:'enter'},true);
     return;
   }

@@ -16,7 +16,7 @@ const macSaveInput=(()=>{
     const value=remote?'':original.value,start=remote?0:original.selectionStart,end=remote?0:original.selectionEnd;
     if(!remote&&value!==(cell?cell.value:(away?.text??state.text).slice(owner.start,owner.end)))return;
     const direction=original.selectionDirection,at=remote?0:owner.start+start;
-    const literal=remote||state.raw||['code','metadata'].includes(owner.block.kind);
+    const literal=remote||state.raw||literalReturn(owner.block);
     let deleteSelection=false;
     const f=document.createElement(original.localName);
     f.autocomplete='off';
