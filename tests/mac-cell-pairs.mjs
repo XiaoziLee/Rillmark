@@ -5,6 +5,12 @@ import {startPreedit} from './helpers/preedit.mjs';
 
 await test(async(p,k,f,q)=>{
   const {cell,open,expect,select,menu}=await macCells(p,k,q);
+  const sequence=await open('short','A');
+  await k.type('(');await expect('A()',2);await sequence('A()');
+  await k.press('Backspace');await expect('A',1);await sequence('A');
+  await k.type('(x)y');await expect('A(x)y',5);await sequence('A(x)y');
+  await k.press('Meta+Shift+ArrowLeft');await expect('A(x)y',0,5,'backward');
+  await k.type('[');await expect('[A(x)y]',1,6,'backward');await sequence('[A(x)y]');
   for(const mode of ['short','dense','fragment','paged']){
     const raw='雨<Br />🌙\\|光<br>。',text='雨\n🌙|光\n。',at=text.length;
     const check=await open(mode,raw);
