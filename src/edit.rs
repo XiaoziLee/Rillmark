@@ -123,8 +123,8 @@ pub(crate) fn apply_with_references(
     if op == "code" && value == "mac" {
         return inline_code(s, a, b);
     }
-    if op == "pair" || op == "unpair" {
-        return pair(left, middle, right, value, op == "unpair");
+    if matches!(op, "pair" | "unpair" | "block-pair") {
+        return pair(left, middle, right, value, op);
     }
     if op == "pasteHtml" {
         let md = paste::markdown(value)?;
@@ -231,13 +231,7 @@ fn inline_code(s: &str, a: usize, b: usize) -> Result<Edit, String> {
 /// Complement punctuation at a word boundary or wrap an explicit selection.
 /// Delimiters that also introduce blocks require selected content. A bare
 /// asterisk must still be able to start a list and $ must start an equation.
-fn pair(
-    left: &str,
-    selected: &str,
-    right: &str,
-    key: &str,
-    backspace: bool,
-) -> Result<Edit, String> {
+fn pair(left: &str, selected: &str, right: &str, key: &str, action: &str) -> Result<Edit, String> {
     let close = match key {
         "(" => ")",
         "[" => "]",
@@ -253,7 +247,7 @@ fn pair(
         "*" | "_" | "`" | "=" | "~" | "$" if !selected.is_empty() => key,
         _ => return Err("无需补齐".into()),
     };
-    if backspace {
+    if action == "unpair" {
         let Some((before, after)) = left.strip_suffix(key).zip(right.strip_prefix(close)) else {
             return Err("不相邻的符号".into());
         };
@@ -262,7 +256,19 @@ fn pair(
         }
         return Ok(caret(format!("{before}{after}"), units(before)));
     }
-    if selected.is_empty()
+    // In an equation or program the next token decides whether an
+    // opening bracket wraps an empty argument or is typed literally.
+    if action == "block-pair" {
+        if !matches!(key, "(" | "[" | "{")
+            || selected.is_empty()
+                && right
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| !ch.is_whitespace() && !")]}>:;\"'".contains(ch))
+        {
+            return Err("保留字面输入".into());
+        }
+    } else if selected.is_empty()
         && (left.bytes().rev().take_while(|&b| b == b'\\').count() % 2 == 1
             || right.starts_with(char::is_alphanumeric)
             || matches!(key, "'" | "\"") && left.ends_with(char::is_alphanumeric))
@@ -358,6 +364,44 @@ fn caret(text: String, at: usize) -> Edit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mac_code_and_tex_brackets_follow_the_next_token() {
+        for (right, pair) in [
+            ("", true),
+            (" ", true),
+            ("\n", true),
+            ("]", true),
+            (")", true),
+            ("}", true),
+            (":", true),
+            (";", true),
+            ("\"", true),
+            (">", true),
+            ("+", false),
+            (",", false),
+            ("A", false),
+            ("β", false),
+            ("\\frac", false),
+            ("$", false),
+            ("{", false),
+            ("=", false),
+        ] {
+            let source = format!("α🌱{right}");
+            let result = apply(&source, 3, 3, "block-pair", "{");
+            if pair {
+                assert_eq!(result.unwrap(), caret(format!("α🌱{{}}{right}"), 4));
+            } else {
+                assert!(result.is_err(), "{right}");
+            }
+        }
+        assert_eq!(
+            apply("\\", 1, 1, "block-pair", "{").unwrap(),
+            caret("\\{}".into(), 2)
+        );
+        assert!(apply("\\", 1, 1, "pair", "{").is_err());
+        assert!(apply("", 0, 0, "block-pair", "*").is_err());
+    }
+
     #[test]
     fn punctuation_pairs_respect_unicode_words_and_selection() {
         let t = apply("图🪐示意", 1, 3, "pair", "【").unwrap();

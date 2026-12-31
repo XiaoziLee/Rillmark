@@ -1,4 +1,4 @@
-// Track only the closers we inserted. Typing before an existing delimiter
+// In prose track only the closers we inserted. Typing before an existing delimiter
 // in the user's manuscript must not silently advance over it.
 const pairSettings={};
 function enabledPair(input,selected){
@@ -32,6 +32,48 @@ function pairPanel(panel){
 }
 (()=>{
   const sessions=new WeakMap();
+  function blockBounds(field,at){
+    if(!desktop||window.__rillMac!==true||state.raw||active.inlineEquation||streamSelection.current)return;
+    const block=active.block;
+    let bounds;
+    if(block.kind==='math'&&!sourceFragment(block))bounds=equationBounds(field.value);
+    else if(block.kind==='code'){
+      const info=active.macFenceBounds?.();
+      if(info)bounds={start:info.body,end:info.bodyEnd};
+    }
+    if(bounds&&bounds.start<=at&&at<=bounds.end)return bounds;
+  }
+  // In a program or display equation, an existing closing bracket also
+  // completes the argument after a reload, without creating a history entry.
+  function blockBracket(e,field,at,key){
+    if(!'()[]{}'.includes(key))return false;
+    const bounds=blockBounds(field,at);
+    if(!bounds)return false;
+    const text=field.value;
+    if(')]}'.includes(key)){
+      if(at<bounds.end&&text[at]===key){
+        e.preventDefault();
+        field.setSelectionRange(at+1,at+1);
+        markCaret();styleField();showCaret();
+      }
+      return true;
+    }
+    // Supply only the next scalar. A compact formula's closing marker
+    // and the rest of a long program are outside this decision.
+    const next=at===bounds.end?'':String.fromCodePoint(text.codePointAt(at));
+    let plan;
+    try{plan=call({op:'edit',action:'block-pair',text:next,start:0,end:0,value:key})}
+    catch{return true} // Preserve native input before an operand.
+    e.preventDefault();
+    const pos=active.start+at;
+    editCommands.record([pos,pos,'none'],[pos+1,pos+1,'none'],()=>{
+      field.setRangeText(plan.text.slice(0,plan.text.length-next.length),at,at);
+      field.setSelectionRange(at+1,at+1);
+      syncField(false);
+    });
+    showCaret();
+    return true;
+  }
   paper.addEventListener('beforeinput',e=>{
     const field=e.target;
     if(e.defaultPrevented||field!==active?.field||state.readOnly||composing||e.isComposing||!e.cancelable||pageBusy||switching)return;
@@ -41,13 +83,14 @@ function pairPanel(panel){
     const back=e.inputType==='deleteContentBackward';
     const typing=e.inputType==='insertText'&&key?.length===1;
     if(!back&&!typing)return;
+    if(typing&&start===end&&pairSettings.bracket&&blockBracket(e,field,start,key))return;
     const pairs=sessions.get(field)||[];
     if(!pairs.length&&(back||!syntaxFeatures.smartTyping&&!enabledPair(key,start!==end)))return;
     const marker=pairs.findLastIndex(p=>p.remaining===field.value.length-start&&p.at<start&&
       field.value[p.at]===p.open&&field.value.startsWith(p.after,start));
     const expected=pairs[marker];
     // An escaped closer is literal input. Keep the generated delimiter
-    // available after the escape, including inside a TeX group.
+    // available after the escape in ordinary text.
     if(typing&&start===end&&expected?.after[0]===key&&field.value[start-1]==='\\'){
       let pos=start-1;
       while(pos>0&&field.value[pos-1]==='\\')pos--;

@@ -157,6 +157,7 @@ function installMacFence(highlight){
     if(fresh){
       const block=active.block;
       active.macFence=()=>paint(field);
+      active.macFenceBounds=()=>layout(field.value,block);
       active.showCodeCaret=()=>showCodeCaret(node,field);
       // The real field owns selection, trackpad gestures and the native
       // caret. Only move the colored text. Numbers stay fixed at the left.
