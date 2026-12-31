@@ -297,6 +297,10 @@ try{
     const {listOriginSave}=await import('./mac-list-origin-save.mjs');
     await listOriginSave(exercise);
     console.log(checks,'Mac list origins, delayed saves, undo, redo and byte-exact disk checks passed');
+  }else if(process.env.RILLMARK_MAC_GIB_GROUPS_ONLY==='1'){
+    const {macGiBGroups}=await import('./mac-gib-groups.mjs');
+    await macGiBGroups(exercise);
+    console.log(checks,'Mac GiB equation and script groups, deletion, undo, delayed saves and disk comparisons passed');
   }else if(process.env.RILLMARK_MAC_GIB_PASTE_ONLY==='1'){
     const {macGiBPaste}=await import('./mac-gib-paste.mjs');
     await macGiBPaste(exercise);
