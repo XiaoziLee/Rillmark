@@ -32,9 +32,27 @@ export async function macCellFile(p,q,fragment,lines){
   // page. Hold its incomplete bytes for that page, as the file does.
   const first=await p.evaluate(async()=>new TextDecoder('utf-8',{fatal:true}).decode(
     await disk.slice(0,PAGE).arrayBuffer(),{stream:true}));
-  async function away(){
-    await p.evaluate(()=>{window.cellOwner=document.activeElement;scrollPane.scrollTop=scrollPane.scrollHeight});
-    await p.waitForFunction(()=>!active&&!flow.reading&&flow.store.pieces.at(-1).page===flow.store.total-1);
+  async function away(via='wheel'){
+    if(via==='wheel'){
+      const {x,y,distance}=await p.evaluate(()=>{
+        window.cellOwner=document.activeElement;
+        const box=scrollPane.getBoundingClientRect();
+        return {x:box.right-30,y:box.bottom-70,distance:scrollPane.scrollHeight};
+      });
+      await p.mouse.move(x,y);
+      await p.mouse.wheel(0,distance);
+    }else{
+      assert.equal(via,'thumb');
+      // In WebKit two script writes in one paint can replay the preceding
+      // reveal. Move the thumb from the frame the user actually sees.
+      await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        window.cellOwner=document.activeElement;
+        scrollPane.scrollTop=scrollPane.scrollHeight;
+        done();
+      }))));
+    }
+    await p.waitForFunction(()=>!active&&!flow.reading&&flow.store.pieces.at(-1).page===flow.store.total-1&&
+      scrollPane.scrollTop+scrollPane.clientHeight>=scrollPane.scrollHeight-2);
     assert.ok(await p.evaluate(()=>cellOwner===flow.parkedField&&cellOwner===document.activeElement));
   }
   async function edit(before,after){

@@ -12,7 +12,9 @@ for(const fragment of [false,true])for(const lines of [false,true])await test(as
   };
   const menu=command=>p.evaluate(command=>rillNative({type:'menu',command}),command);
   await cell.evaluate((t,a)=>t.setSelectionRange(a,a+2,'backward'),prefix.length);
-  await away();await menu('jump-selection');await selected();
+  for(const via of ['thumb','wheel','wheel']){
+    await away(via);await menu('jump-selection');await selected();
+  }
   await away();
   await k.insertText('山🌙|河');
   await edit('v1','山🌙\\|河');
@@ -21,12 +23,12 @@ for(const fragment of [false,true])for(const lines of [false,true])await test(as
     return cellOwner===t&&r.top>=view.top&&r.bottom<=view.bottom;
   }));
   await away();await k.press('Meta+z');await selected();
-  await away();await menu('redo');await edit('v1','山🌙\\|河');
+  await away('thumb');await menu('redo');await edit('v1','山🌙\\|河');
   await away();await menu('undo');await selected();
 
   const ime=await startPreedit(p);
   await away();await ime.compose('jian');await ime.compose('');await selected();
-  await away();await ime.compose('jian');await ime.commit('见🌙');
+  await away('thumb');await ime.compose('jian');await ime.commit('见🌙');
   await edit('v1','见🌙');
   await away();await k.press('Backspace');await edit('v1','见');
   await k.press('Meta+z');await edit('v1','见🌙');
