@@ -37,7 +37,18 @@ pub(super) fn apply(s: &str, a: usize, b: usize, action: &str) -> Result<Edit, S
         } else {
             ""
         };
-        let text = [&s[..a], "\n", pad, &s[b..]].concat();
+        // Expand an empty TeX group around the new editing line. A
+        // selected argument and a round parenthesis use an ordinary split.
+        let expand = action == "newline"
+            && a == b
+            && (s[..a].ends_with('{') && s[b..].starts_with('}')
+                || s[..a].ends_with('[') && s[b..].starts_with(']'));
+        let mut text = [&s[..a], "\n", pad].concat();
+        if expand {
+            text.push('\n');
+            text.push_str(pad);
+        }
+        text.push_str(&s[b..]);
         return Ok(caret(text, units(&s[..a]) + 1 + pad.len()));
     }
     if action == "indent" && a == b {
@@ -90,6 +101,25 @@ mod tests {
         let s = "v\n\t甲🌙+x";
         assert_eq!(edit(s, 4, 7, "newline"), caret("v\n\t甲\n\tx".into(), 6));
         assert_eq!(edit("  ", 2, 2, "newline"), caret("  \n  ".into(), 5));
+    }
+
+    #[test]
+    fn return_inside_empty_tex_groups_leaves_the_caret_on_the_middle_line() {
+        for (source, at, expected, caret) in [
+            ("x{}", 2, "x{\n\n}", 3),
+            ("  \\frac{}{}", 8, "  \\frac{\n  \n  }{}", 11),
+            ("\t\\sqrt[]{x}", 7, "\t\\sqrt[\n\t\n\t]{x}", 9),
+            ("x\n  🌱{}z", 7, "x\n  🌱{\n  \n  }z", 10),
+            ("  a()b", 4, "  a(\n  )b", 7),
+            ("x{]", 2, "x{\n]", 3),
+        ] {
+            let after = edit(source, at, at, "newline");
+            assert_eq!(after.text, expected);
+            assert_eq!((after.start, after.end), (caret, caret));
+        }
+        assert_eq!(edit("  x{}z", 4, 4, "plain").text, "  x{\n}z");
+        assert_eq!(edit("x{y}z", 2, 3, "newline").text, "x{\n}z");
+        assert_eq!(edit("x{ }z", 2, 2, "newline").text, "x{\n }z");
     }
 
     #[test]
