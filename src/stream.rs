@@ -146,7 +146,14 @@ pub(crate) enum Breaks {
     Insert(usize),
 }
 
-fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, policy: Breaks) -> Vec<Page> {
+fn splice(
+    pages: &[Page],
+    a: Cursor,
+    b: Cursor,
+    value: &str,
+    from_end: bool,
+    inserted: std::ops::Range<usize>,
+) -> Vec<Page> {
     let mut result = Vec::new();
     for i in a.index..=b.index {
         let original = &pages[i];
@@ -158,7 +165,7 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, policy: Breaks) -> 
             // A paragraph join discards a leading gap but may also
             // rewrite prefixes on the following lines. Those lines
             // still own their original physical separators.
-            let skip = if policy == Breaks::FromEnd {
+            let skip = if from_end {
                 selected(pages, a, b)
                     .flat_map(endings)
                     .count()
@@ -171,7 +178,7 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, policy: Breaks) -> 
             let mut parts = value.split('\n');
             text.push_str(parts.next().unwrap());
             for (index, part) in parts.enumerate() {
-                let eol = if policy == Breaks::Insert(index) {
+                let eol = if inserted.contains(&index) {
                     last.unwrap_or_else(|| nearby_ending(pages, a))
                 } else {
                     removed
@@ -208,7 +215,7 @@ pub(crate) fn edit_with_endings(
     start: usize,
     end: usize,
     value: &str,
-    mut policy: Breaks,
+    policy: Breaks,
 ) -> Result<Edit, String> {
     if pages.is_empty()
         || pages
@@ -230,6 +237,7 @@ pub(crate) fn edit_with_endings(
         .checked_add(value.encode_utf16().count())
         .ok_or("光标超出范围")?;
     let mut replacement = value.as_ref();
+    let mut inserted = 0..0;
     if start < end && !value.is_empty() {
         let old: String = selected(pages, a, b)
             .flat_map(logical)
@@ -252,14 +260,18 @@ pub(crate) fn edit_with_endings(
         // to the new item, even when several following numbers change.
         let mut limit = value.len();
         if let Breaks::Insert(row) = policy {
-            if let Some((at, _)) = value.match_indices('\n').nth(row)
-                && old.matches('\n').count() + 1 == value.matches('\n').count()
-            {
-                prefix = prefix.min(at);
-                limit = value.len() - at - 1;
-                policy = Breaks::Insert(row - value[..prefix].matches('\n').count());
-            } else {
-                policy = Breaks::FromStart;
+            // A multiline paste can renumber existing rows in the same
+            // replacement. Protect every new separator from both trims.
+            let old_count = old.matches('\n').count();
+            let extra = value.matches('\n').count().saturating_sub(old_count);
+            if extra > 0 && row <= old_count {
+                let mut breaks = value.match_indices('\n').skip(row).take(extra);
+                let (first, _) = breaks.next().unwrap();
+                let (last, _) = breaks.last().unwrap_or((first, ""));
+                prefix = prefix.min(first);
+                limit = value.len() - last - 1;
+                let start = row - value[..prefix].matches('\n').count();
+                inserted = start..start + extra;
             }
         }
         let suffix: usize = old[prefix..]
@@ -278,7 +290,14 @@ pub(crate) fn edit_with_endings(
         }
     }
     Ok(Edit {
-        pages: splice(pages, a, b, replacement, policy),
+        pages: splice(
+            pages,
+            a,
+            b,
+            replacement,
+            policy == Breaks::FromEnd,
+            inserted,
+        ),
         caret,
     })
 }
@@ -388,6 +407,11 @@ mod tests {
         let pages = [page(4, "1. A\r\n2. "), page(5, "B\n3. C\r\n4. D")];
         let old = visible(&pages);
         for (row, target, expected) in [
+            (
+                1,
+                "1. A\n2. B甲\n\n   乙\n3. B\n4. C\n5. D",
+                "1. A\r\n2. B甲\r\n\r\n   乙\r\n3. B\n4. C\r\n5. D",
+            ),
             (
                 0,
                 "1. A\n2. \n3. B\n4. C\n5. D",

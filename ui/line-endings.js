@@ -2,8 +2,8 @@
 // logical break. The first original separator remains the insertion default.
 const lineEndings=(()=>{
   let replacement,joining=false,insertAt;
-  // When Return also rewrites several markers, the text diff alone cannot
-  // distinguish the inserted separator from the existing ones.
+  // When Return or paste also rewrites several markers, the text diff
+  // alone cannot distinguish the new separators from the existing ones.
   function insert(at,run){
     const previous=insertAt;
     insertAt=at;
@@ -51,8 +51,8 @@ const lineEndings=(()=>{
     }
     const from=count(cut),to=count(add);
     if(from===to)return;
-    if(insertAt!=null&&to===from+1)
-      return {at:count(state.text,insertAt),cut:'',add:pack(fileInfo.ending)};
+    if(insertAt!=null&&to>from)
+      return {at:count(state.text,insertAt),cut:'',add:pack(fileInfo.ending).repeat(to-from)};
     // Keep separators shared by both versions, then splice only the
     // surplus. Never store the whole document's separator map in history.
     const at=count(state.text,start)+(joining&&from>to?0:Math.min(from,to));
