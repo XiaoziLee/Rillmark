@@ -810,7 +810,12 @@ math .rm-frac-function > mpadded:first-child mspace + mi {
 math .rm-frac-power > msup > mpadded:last-child,
 math .rm-frac-pair > msubsup > mpadded:not(:first-child),
 math .rm-frac-index > msub > mpadded:last-child {font-size:calc(.7142857em + 0px)}
+math .rm-frac-prime mo {font-size:1.54em;position:relative;left:-.006em}
 @supports (-moz-appearance:none) {
+  /* Gecko already uses the larger 5pt optical prime. Return the stroke
+     to its measured baseline without moving the surrounding exponent. */
+  math .rm-frac-prime mo {font-size:.91em}
+  math .rm-frac-prime > mpadded {transform:translateY(-.59em)}
   math .rm-frac-pair > msubsup > mpadded:last-child,
   math .rm-frac-power > msup > mpadded:last-child {transform:translateX(-1px)}
   /* Gecko applies a .344em lower bound on a paired upper script's

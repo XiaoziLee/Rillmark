@@ -10,12 +10,24 @@ enum Item<'a> {
     Number(&'a str, f32),
     Sign(char),
     Comma,
+    Prime(char, u8),
 }
 
 const COMMA: &str = r#"<mo rspace="0">,</mo>"#;
 
 impl<'a> Item<'a> {
     fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some(rest) = src.strip_prefix("<mo>") {
+            let (op, tail) = rest.split_once("</mo>")?;
+            let n = match op {
+                "′" => 1,
+                "″" => 2,
+                "‴" => 3,
+                "⁗" => 4,
+                _ => return None,
+            };
+            return Some((Self::Prime(op.chars().next()?, n), tail));
+        }
         if let Some(rest) = src.strip_prefix(COMMA) {
             return Some((Self::Comma, rest));
         }
@@ -48,6 +60,9 @@ impl<'a> Item<'a> {
         match self {
             Self::Single(g) => (g.width, g.height, g.depth),
             Self::Comma => (2.29169, 0.61111, 0.97221),
+            // One cmsy5 mark per derivative, even when math-core
+            // combines the source apostrophes into a single operator.
+            Self::Prime(_, n) => (2.20488 * f32::from(n), 2.77779, 0.),
             // No binary glue in scriptscriptstyle. The minus is wider.
             Self::Sign(c) => (if c == '+' { 5.13898 } else { 5.41673 }, 3.33336, 0.83336),
             Self::Number(_, width) => (width, super::deep(b'0').1, 0.),
@@ -55,10 +70,25 @@ impl<'a> Item<'a> {
     }
 
     fn write(self, out: &mut String) {
-        write!(out, r#"<mpadded width="{:.5}em">"#, self.size().0 / 5.).unwrap();
+        let width = self.size().0 / 5.;
+        if let Self::Prime(mark, _) = self {
+            write!(out, r#"<mpadded class="rm-frac-prime" aria-label="{mark}" width="{width:.5}em" height=".55556em" depth="0" voffset="-.61em">"#).unwrap();
+        } else {
+            write!(out, r#"<mpadded width="{width:.5}em">"#).unwrap();
+        }
         match self {
             Self::Single(g) => g.write(out),
             Self::Comma => out.push_str(r#"<mo lspace="0" rspace="0">,</mo>"#),
+            // The combined Latin Modern glyph is too tightly spaced at
+            // 5pt. Preserve its accessible name and place each stroke at
+            // the cmsy5 advance without stretching the stroke itself.
+            Self::Prime(_, count) => {
+                for _ in 0..count {
+                    out.push_str(
+                        r#"<mpadded width=".440976em"><mo lspace="0" rspace="0">′</mo></mpadded>"#,
+                    );
+                }
+            }
             Self::Sign(c) => write!(out, r#"<mo lspace="0" rspace="0">{c}</mo>"#).unwrap(),
             Self::Number(s, _) => write!(out, "<mn>{s}</mn>").unwrap(),
         }
@@ -332,6 +362,30 @@ mod tests {
                 rest = rest.split_once(token).unwrap_or_else(|| panic!("{html}")).1;
             }
         }
+    }
+
+    #[test]
+    fn derivative_names_and_apostrophes_share_the_scriptscript_metrics() {
+        for (i, mark) in ['′', '″', '‴', '⁗'].into_iter().enumerate() {
+            let input = format!("<mo>{mark}</mo></msup>");
+            let (label, tail) = super::Label::read(&input).unwrap();
+            assert_eq!(tail, "</msup>");
+            assert!((label.width() - 2.20488 * (i + 1) as f32).abs() < 0.0001);
+            assert_eq!((label.height(), label.depth()), (2.77779, 0.));
+            let source = format!(r"$\frac{{f{}_i}}{{n}}$", "'".repeat(i + 1));
+            let html = &render(&source, true)[0].html;
+            assert_eq!(html.matches("rm-frac-prime").count(), 1, "{html}");
+            assert_eq!(html.matches(">′</mo>").count(), i + 1, "{html}");
+            assert!(
+                html.contains("rm-frac-pair") && html.contains(mark),
+                "{html}"
+            );
+        }
+        let html = &render(r"$\frac{x^{\prime\prime}}{\sqrt{x^\prime}}$", true)[0].html;
+        assert_eq!(html.matches("rm-frac-prime").count(), 3, "{html}");
+        assert!(super::Label::read("<mo>′+</mo>").is_none());
+        assert!(super::Label::read("<mo>′").is_none());
+        assert!(super::Label::read("<mo>′′</mo>").is_none());
     }
 
     #[test]
