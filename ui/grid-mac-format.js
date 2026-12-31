@@ -132,11 +132,13 @@ const macGridFormat=(()=>{
   }
   // Snippet slots are in the native control's coordinates. Replace just
   // the requested TeX, preserving exact break spellings on both sides.
+  function acceptsSnippet(input,row){
+    return macGridHistory.owns(input)&&input===document.activeElement&&macGridLines.fresh(input,row.raw)&&
+      !state.raw&&!state.readOnly&&!pageBusy&&!switching&&!composing&&!streamGridSelection.current&&
+      !streamSelection.current&&!document.querySelector('dialog[open],#find-panel,#page-search');
+  }
   function snippet(input,row,from,to,insert,value){
-    if(!macGridHistory.owns(input)||input!==document.activeElement||row.raw!==macGridLines.raw(input)||
-       !macGridLines.fresh(input,row.raw)||from<row.start||to>row.end||from>to||state.raw||
-       state.readOnly||pageBusy||switching||composing||streamGridSelection.current||
-       streamSelection.current||document.querySelector('dialog[open],#find-panel,#page-search'))return false;
+    if(!acceptsSnippet(input,row)||from<row.start||to>row.end||from>to)return false;
     const a=macGridLines.source(input,from),b=macGridLines.source(input,to);
     const raw=row.raw.slice(0,a)+insert.text+row.raw.slice(b);
     const first=insert.slots[0],offset=a-from;
@@ -177,5 +179,5 @@ const macGridFormat=(()=>{
     }catch(error){notify(error.message)}
     return true;
   }
-  return {accepts,handle,runs,draft,complete,snippet};
+  return {accepts,handle,runs,draft,complete,acceptsSnippet,snippet};
 })();

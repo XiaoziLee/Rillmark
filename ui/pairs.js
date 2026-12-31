@@ -32,18 +32,14 @@ function pairPanel(panel){
 }
 (()=>{
   const sessions=new WeakMap();
-  function blockBounds(field,at,keyAt=at){
+  function blockBounds(field,at){
     if(state.raw||streamSelection.current)return;
     const row=active.inlineEquation;
     if(row){
       // Only the confirmed TeX body owns its brackets. A stale preview
       // must never consume prose or the ')' of the closing delimiter.
       const value=field.value,cache=active.inlineCache;
-      if(cache?.value!==value||!cache.rows.includes(row)||keyAt<row.start||at>row.end)return;
-      // A TeX escape such as \{ is literal, even next to an empty group.
-      let i=keyAt;
-      while(i>row.start&&value[i-1]==='\\')i--;
-      if((keyAt-i)%2===0)return row;
+      if(cache?.value===value&&cache.rows.includes(row)&&row.start<=at&&at<=row.end)return row;
       return;
     }
     const block=active.block;
@@ -55,58 +51,81 @@ function pairPanel(panel){
     }
     if(bounds&&bounds.start<=at&&at<=bounds.end)return bounds;
   }
-  // In a program or equation, an existing closing bracket also
-  // completes the argument after a reload, without creating a history entry.
+  // Plan in UTF-16 control coordinates. A cell and the document have
+  // different storage and undo paths, but share the same TeX boundaries.
+  function bracketStep(text,bounds,at,key,inline){
+    const back=key==='Backspace',from=back?at-1:at;
+    if(from<bounds.start||at>bounds.end)return;
+    if(inline){
+      let i=from;
+      while(i>bounds.start&&text[i-1]==='\\')i--;
+      if((from-i)%2)return;
+    }
+    if(back){
+      if(at<bounds.end&&['()','[]','{}'].includes(text.slice(from,at+1)))
+        return {from,to:at+1,text:'',end:from};
+      return;
+    }
+    if(')]}'.includes(key)){
+      if(at<bounds.end&&text[at]===key)return {skip:at+1};
+      return;
+    }
+    // Send only the next scalar. Never let an outer delimiter or an
+    // adjacent cell decide whether a new group should close.
+    const next=at===bounds.end?'':String.fromCodePoint(text.codePointAt(at));
+    try{
+      const plan=call({op:'edit',action:'block-pair',text:next,start:0,end:0,value:key});
+      return {from,to:at,text:plan.text.slice(0,plan.text.length-next.length),end:at+1};
+    }catch{/* Before an operand keep native input. */}
+  }
   function blockBracket(e,field,at,key){
-    if(!'()[]{}'.includes(key))return false;
     const bounds=blockBounds(field,at);
     if(!bounds)return false;
-    const text=field.value;
-    if(')]}'.includes(key)){
-      if(at<bounds.end&&text[at]===key){
-        e.preventDefault();
-        field.setSelectionRange(at+1,at+1);
-        markCaret();styleField();showCaret();
-      }
+    const edit=bracketStep(field.value,bounds,at,key,!!active.inlineEquation);
+    if(!edit)return key!=='Backspace';
+    e.preventDefault();
+    if(edit.skip){
+      field.setSelectionRange(edit.skip,edit.skip);markCaret();styleField();showCaret();
       return true;
     }
-    // Supply only the next scalar. A compact formula's closing marker
-    // and the rest of a long program are outside this decision.
-    const next=at===bounds.end?'':String.fromCodePoint(text.codePointAt(at));
-    let plan;
-    try{plan=call({op:'edit',action:'block-pair',text:next,start:0,end:0,value:key})}
-    catch{return true} // Preserve native input before an operand.
-    e.preventDefault();
-    const pos=active.start+at;
-    editCommands.record([pos,pos,'none'],[pos+1,pos+1,'none'],()=>{
-      field.setRangeText(plan.text.slice(0,plan.text.length-next.length),at,at);
-      field.setSelectionRange(at+1,at+1);
+    const pos=active.start+at,after=active.start+edit.end;
+    editCommands.record([pos,pos,'none'],[after,after,'none'],()=>{
+      if(key==='Backspace')return updateSelection({op:'edit',action:'unpair',value:field.value[at-1]});
+      field.setRangeText(edit.text,at,at);
+      field.setSelectionRange(edit.end,edit.end);
       syncField(false);
     });
-    showCaret();
+    if(key!=='Backspace')showCaret();
     return true;
   }
-  function blockBackspace(e,field,at){
-    if(!at||!['()','[]','{}'].includes(field.value.slice(at-1,at+1)))return false;
-    const bounds=blockBounds(field,at,at-1);
-    if(!bounds||at===bounds.start||at===bounds.end)return false;
-    const pos=active.start+at;
-    editCommands.record([pos,pos,'none'],[pos-1,pos-1,'none'],()=>
-      updateSelection({op:'edit',action:'unpair',value:field.value[at-1]}));
-    e.preventDefault();
-    return true;
+  function cellBracket(e,field,key){
+    const ui=active?.mathUI,at=field.selectionStart;
+    if(!ui?.cell||ui.field!==field||ui.last!==field.value||!state.inline||at!==field.selectionEnd||
+       !macGridFormat.acceptsSnippet(field,ui.cell))return;
+    const edit=bracketStep(field.value,ui.cell,at,key,true);
+    if(!edit)return;
+    if(edit.skip)field.setSelectionRange(edit.skip,edit.skip);
+    else{
+      const value=field.value.slice(0,edit.from)+edit.text+field.value.slice(edit.to);
+      if(!macGridFormat.snippet(field,ui.cell,edit.from,edit.to,{...edit,slots:[]},value))return;
+    }
+    e.preventDefault();macGridLive.refresh();
   }
   paper.addEventListener('beforeinput',e=>{
     const field=e.target;
-    if(e.defaultPrevented||field!==active?.field||state.readOnly||composing||e.isComposing||!e.cancelable||pageBusy||switching)return;
+    if(e.defaultPrevented||state.readOnly||composing||e.isComposing||!e.cancelable||pageBusy||switching)return;
     if(!pairSettings.bracket&&!pairSettings.quote&&!pairSettings.markup&&!syntaxFeatures.smartTyping)return;
-    const [start,end]=selection();
     let key=e.data;
     const back=e.inputType==='deleteContentBackward';
     const typing=e.inputType==='insertText'&&key?.length===1;
     if(!back&&!typing)return;
-    if(start===end&&pairSettings.bracket&&desktop&&window.__rillMac===true&&
-       (back?blockBackspace(e,field,start):blockBracket(e,field,start,key)))return;
+    const bracket=pairSettings.bracket&&desktop&&window.__rillMac===true&&(back||'()[]{}'.includes(key));
+    if(field!==active?.field){
+      if(bracket&&active?.mathUI?.cell)cellBracket(e,field,back?'Backspace':key);
+      return;
+    }
+    const [start,end]=selection();
+    if(bracket&&start===end&&blockBracket(e,field,start,back?'Backspace':key))return;
     const pairs=sessions.get(field)||[];
     if(!pairs.length&&(back||!syntaxFeatures.smartTyping&&!enabledPair(key,start!==end)))return;
     const marker=pairs.findLastIndex(p=>p.remaining===field.value.length-start&&p.at<start&&

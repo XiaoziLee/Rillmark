@@ -4,7 +4,8 @@ import {macCells} from './helpers/mac-cells.mjs';
 
 await test(async(p,k,f,q)=>{
   const {open,expect,select}=await macCells(p,k,q);
-  await p.evaluate(()=>state.inline=true);
+  // Check the explicitly unfinished group with auto-pairing disabled.
+  await p.evaluate(()=>{state.inline=true;pairSettings.bracket=false});
   const preview=q('.inline-preview');
   for(const mode of ['short','fragment','paged'])for(const [a,b] of [['$','$'],['\\(','\\)']]){
     const left='🌙\\|光<Br />**N** $y$ / '+a,right=b+' / $z$.';
