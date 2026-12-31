@@ -62,10 +62,15 @@ function pasteMacBlocks(e,clip,start,end){
     if(text==null)return;
   }else if(block.kind==='quote'||block.kind==='list')return;
   if(field.maxLength>=0&&field.value.length-end+start+text.length>field.maxLength)return;
-  const from=active.start+start,to=active.start+end,at=from+text.length;
+  const from=active.start+start,to=active.start+end;
+  const macEdge=end===field.value.length&&(to===state.text.length||state.text[to]==='\n')?'paste':undefined;
+  // A single final LF terminates the last line. Keep it in the document
+  // while locating the final editable content, including on redo.
+  const terminal=macEdge&&text.length>1&&text.endsWith('\n')&&!text.endsWith('\n\n');
+  const at=from+text.length-(terminal?1:0);
   e.preventDefault();
-  editCommands.record([from,to,field.selectionDirection],[at,at,'none'],()=>replaceRange(from,to,text));
-  draw(at);
+  editCommands.record([from,to,field.selectionDirection],[at,at,'none',null,macEdge],()=>replaceRange(from,to,text));
+  draw(at,at,{macEdge});
 }
 // A remote selection handles paste at its own input and stops propagation.
 // Consume a plain-paste gesture during capture, once for this exact event.

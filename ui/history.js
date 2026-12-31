@@ -107,7 +107,7 @@ const ordinaryHistory=(()=>{
     status();
     if(restored)return;
     if(span){
-      draw(span.start,span.end,{keepRange:span.end>span.start,historyCell:span.cell});
+      draw(span.start,span.end,{keepRange:span.end>span.start,historyCell:span.cell,macEdge:span.macEdge});
       editCommands.orient(span.direction);
     }else draw(at+after.length);
   }

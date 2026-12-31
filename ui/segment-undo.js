@@ -418,7 +418,7 @@ const pageHistory=(()=>{
     if(span?.remote){
       await streamSelection.restore(span);
     }else if(span){
-      if(await flow.jump(span.start,span.end,true,undefined,{replay:true,reader,historyCell:span.cell}))
+      if(await flow.jump(span.start,span.end,true,undefined,{replay:true,reader,historyCell:span.cell,macEdge:span.macEdge}))
         editCommands.orient(span.direction);
     }else await flow.jump(backwards?target.from:target.to,undefined,true,undefined,{replay:true,reader});
   }

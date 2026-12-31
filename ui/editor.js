@@ -281,8 +281,17 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
   if(b.quotePart)macQuotes.decorate(node,b);
   active={node,block:b,start:b.start,end:b.end};
   if(opt.gridGap&&b.kind==='paragraph'&&b.start===b.end)active.gridGap=opt.gridGap;
-  // Only an explicit document jump enters the visible writing range.
-  // History, pointer hits and source selections already own exact offsets.
+  // A paste can finish at a delimiter. Only enter its visible body if
+  // this exact block ends there. Never skip an existing suffix or let a
+  // source-mode redo jump to the end of the document.
+  if(opt.macEdge==='paste'){
+    const endsHere=b.end===pos||b.end===pos+1&&state.text[pos]==='\n';
+    const enter=endsHere&&!state.raw&&!b.literal&&
+      (b.gridPart||['table','code','math','heading'].includes(b.kind));
+    opt={...opt,macEdge:enter?'last':undefined};
+  }
+  // Document jumps enter the visible writing range. Pointer hits and
+  // ordinary history selections already own exact source offsets.
   if(opt.macEdge&&pos===end&&!sourceFragment(b))
     pos=end=opt.macEdge==='last'?macBlocks.last(b):macBlocks.first(b);
   state.caret=pos;

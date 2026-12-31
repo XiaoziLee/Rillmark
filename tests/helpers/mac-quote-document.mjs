@@ -34,17 +34,20 @@ export async function quoteDocument(p,q){
         await flow.jump({page:0,offset:at});
       }else{loadFile({name,text});draw(at)}
     },{text:text+tail,at,mode,id:id++});
-    const ready=()=>p.waitForFunction(()=>active?.field===document.activeElement&&!flow.reading&&!pageBusy);
     const check=async(expected,start,end=start,direction)=>{
-      await ready();
-      const result=await p.evaluate(()=>{
-        const {field,start}=active;
+      const cell=typeof start==='object';
+      await p.waitForFunction(cell=>!flow.reading&&!pageBusy&&(cell?
+        macGridHistory.owns(document.activeElement):active?.field===document.activeElement),cell);
+      const result=await p.evaluate(cell=>{
+        const field=document.activeElement,{start}=active;
+        const pos=cell?{row:+field.dataset.row,col:+field.dataset.col,value:field.value,
+          selection:[field.selectionStart,field.selectionEnd]}:[start+field.selectionStart,start+field.selectionEnd];
         return {dirty,mode:state.large?'disk':state.dense?'dense':'ordinary',
-          pos:[start+field.selectionStart,start+field.selectionEnd],direction:field.selectionDirection,
+          pos,direction:field.selectionDirection,
           ...(state.large?{changes:sortedPatches()}:{source:serialized()})};
-      });
+      },cell);
       assert.equal(result.mode,mode);
-      assert.deepEqual(result.pos,[start,end]);
+      assert.deepEqual(result.pos,cell?start:[start,end]);
       if(direction)assert.equal(result.direction,direction);
       const parts=[];
       if(mode==='disk'){

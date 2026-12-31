@@ -6,9 +6,9 @@ const editCommands=(()=>{
   const actions=[['select','选中'],['delete','删除'],['previous','前移'],['next','后移']];
   const allowed=()=>!state.readOnly&&!composing&&!pageBusy&&!switching&&active?.field?.isConnected&&
     !document.querySelector('dialog[open],#find-panel,#page-search');
-  function capture(start,end,direction,cell){
+  function capture(start,end,direction,cell,macEdge){
     const point=i=>state.large?flow.store.point(i):i;
-    return {start:point(start),end:point(end),direction,...(cell&&{cell})};
+    return {start:point(start),end:point(end),direction,...(cell&&{cell}),...(macEdge&&{macEdge})};
   }
   function history(){
     if(!recording)return;
