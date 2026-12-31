@@ -9,6 +9,21 @@ const launch=read('docs/Launch.md');
 const project='https://github.com/XiaoziLee/Rillmark';
 const version=launch.match(/\*\*(\d+\.\d+\.\d+)\*\*/)[1];
 
+test('both README headers show the same high-resolution Mac app icon in light and dark mode',()=>{
+  const file='docs/images/rillmark-icon.png';
+  for(const [i,page] of pages.entries()){
+    const header=page.slice(0,page.indexOf('<h1'));
+    assert.deepEqual([...header.matchAll(/(?:src|srcset)="([^"]+)"/g)].map(m=>m[1]),[file]);
+    assert.ok(header.includes(i?'alt="溪墨应用图标"':'alt="Rillmark app icon"'));
+  }
+  const png=readFileSync(file);
+  assert.equal(png.subarray(1,4).toString(),'PNG');
+  assert.deepEqual([png.readUInt32BE(16),png.readUInt32BE(20)],[512,512]);
+  for(let p=8;p<png.length;p+=png.readUInt32BE(p)+12){
+    assert.ok(['IHDR','sRGB','IDAT','IEND'].includes(png.toString('ascii',p+4,p+8)));
+  }
+});
+
 test('both readmes lead to two separate published ZIPs and local language-specific artwork',()=>{
   for(const [index,page] of pages.entries()){
     const urls=Array.from(page.matchAll(/href="([^"]+\.zip)"/g),match=>match[1]);
@@ -17,7 +32,7 @@ test('both readmes lead to two separate published ZIPs and local language-specif
     assert.ok(page.indexOf(urls[1])<page.indexOf('## '));
     assert.ok(page.includes(index?'href="README.md"':'href="README.zh-CN.md"'));
     const assets=Array.from(page.matchAll(/(?:src|srcset)="([^"]+)"/g),match=>match[1]);
-    assert.equal(new Set(assets).size,47);
+    assert.equal(new Set(assets).size,46);
     for(const file of assets){
       if(file.startsWith('docs/mac-0.33.37/')){
         assert.match(file,/\/night-watch-(light|dark)(-narrow)?\.png$/);

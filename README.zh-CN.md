@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stream-dark.png">
-    <img src="docs/images/stream-light.png" width="92" alt="溪墨的溪流和朝阳">
-  </picture>
+  <img src="docs/images/rillmark-icon.png" width="112" height="112" alt="溪墨应用图标">
 </p>
 <h1 align="center">Rillmark · 溪墨</h1>
 <p align="center"><strong>在 Mac 上写 Markdown，边写边排版。</strong></p>

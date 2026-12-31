@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stream-dark.png">
-    <img src="docs/images/stream-light.png" width="92" alt="Rillmark stream and sunrise">
-  </picture>
+  <img src="docs/images/rillmark-icon.png" width="112" height="112" alt="Rillmark app icon">
 </p>
 <h1 align="center">Rillmark</h1>
 <p align="center"><strong>A live Markdown editor for macOS</strong></p>
