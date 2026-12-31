@@ -6,16 +6,17 @@ import {startPreedit} from './helpers/preedit.mjs';
 await test(async(p,k,f,q)=>{
   const open=await coldEdge(p,q);
   let id=0;
-  for(const kind of ['list','quote']){
+  for(const format of ['list','quote','paragraph','line']){
+    const kind=format==='line'?'paragraph':format;
     const tail=Array.from({length:960},(_,i)=>
-      (kind==='list'?(i?1:37)+'. ':'> ')+`River ${i} **light** 🌿`).join('\n')+'\n\nEnd';
+      (kind==='list'?(i?1:37)+'. ':kind==='quote'?'> ':'')+`River ${i} **light** 🌿`).join(format==='line'?' ':'\n')+'\n\nEnd';
     const cut=await p.evaluate(text=>call({op:'streamRanges',text,first:true,last:true,
-      action:'viewport',limit:4096}).ranges[1].end,tail);
+      action:'viewport',inline:state.inline,limit:4096}).ranges[1].end,tail);
     for(const mode of ['range','early','preedit','boundary']){
       const at=mode==='boundary'?tail.lastIndexOf('River',cut-6):tail.indexOf('River 345 ');
       const end=mode==='boundary'?tail.indexOf('River',cut)+5:at+5;
       const selected=tail.slice(at,end);
-      if(mode==='boundary')assert.ok(selected.includes('\n'));
+      if(mode==='boundary')assert.ok(at<cut&&end>cut);
       const range=mode==='range'||mode==='boundary';
       await open(tail,id++);
       await p.evaluate(async({at,end})=>{
@@ -29,6 +30,7 @@ await test(async(p,k,f,q)=>{
       const ime=mode==='preedit'&&await startPreedit(p);
       if(mode==='early')await k.insertText('映🌊');
       if(ime)await ime.compose('ying');
+      const y=await p.evaluate(()=>caretY(active.field));
       const before=await p.evaluate(()=>{
         const snapshot=[flow.cursor(),flow.cursor(true),state.text,[...pageEdits]];
         indexReply();return snapshot;
@@ -42,9 +44,10 @@ await test(async(p,k,f,q)=>{
       await p.waitForFunction(()=>!paper.hasAttribute('data-context-pending')||active?.contextChecked);
       assert.deepEqual(await p.evaluate(()=>[paper.hasAttribute('data-context-pending'),
         active.field===original,document.activeElement===original,active.block.kind,
-        !!active.node.querySelector('.mac-structured strong'),
+        !!active.node.querySelector('.inline-sheet strong'),
         active.field.value===state.text.slice(active.start,active.end)]),
         [false,true,true,kind,true,true],kind+' '+mode);
+      if(!ime)assert.ok(Math.abs(await p.evaluate(()=>caretY(active.field))-y)<3,format+' '+mode+' caret');
       if(!ime)assert.deepEqual(await p.evaluate(()=>[flow.cursor(),flow.cursor(true),state.text,[...pageEdits]]),before);
       if(range)assert.deepEqual(await value(),[selected,'backward']);
       const check=async word=>assert.ok(await p.evaluate(t=>state.text.endsWith(t),
@@ -59,4 +62,4 @@ await test(async(p,k,f,q)=>{
     }
   }
 });
-console.log('Long lists and quotes recover after a cold seek with the same reverse selection, early input or IME field');
+console.log('Long lists, quotes and paragraphs recover after a cold seek with the same reverse selection, early input or IME field');

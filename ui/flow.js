@@ -675,11 +675,13 @@ const flow=(()=>{
       next.find(r=>r.partial&&r.start<=from&&(from<r.end||atEnd)&&to<=r.end);
     if(!r)return false;
     const fragment=r.partial&&['code','table','math'].includes(r.kind);
-    // The provisional source field can cover several future list/quote
-    // sections. Rebuild around the selection, and accept only sections
-    // verified by the Markdown parser and the live row projection.
-    const rows=r.partial&&desktop&&window.__rillMac===true&&['list','quote'].includes(r.kind);
-    if(r.partial&&!fragment&&!rows)return false;
+    // One provisional field can cover several future sections. Recover
+    // real prose only within the live inline limit. Lists and quotes
+    // additionally need a verified row map around both selection ends.
+    const macPart=r.partial&&desktop&&window.__rillMac===true;
+    const rows=macPart&&(r.kind==='list'||r.kind==='quote');
+    const prose=macPart&&r.kind==='paragraph'&&r.end-r.start<=8192;
+    if(r.partial&&!fragment&&!rows&&!prose)return false;
     const items=parse(r,true,next,rows?{pos:from,end:to}:null);
     if(rows&&from<to)macQuotes.combine(items,from,to);
     if(block.pendingRange&&!fragment&&from<to)macRanges.combine(items,from,to);
@@ -709,12 +711,13 @@ const flow=(()=>{
       // place. Carried fragments keep their independent literal handling.
       if(!fragment&&field.value.length<=65536&&completeFence(field.value))kinds.push('code');
     }
-    let i=items.findIndex(b=>rows?
-      b.kind===r.kind&&(b.listPart||b.quotePart)&&b.start<=from&&to<=b.end:
-      fragment?
-      (b.literal||b.gridPart)&&from>=b.start&&to<=b.end:
-      b.start===start&&b.end===end&&kinds.includes(b.kind));
-    if(i<0&&!fragment&&!rows&&block.pendingRange){
+    let i=items.findIndex(b=>{
+      if(!r.partial)return b.start===start&&b.end===end&&kinds.includes(b.kind);
+      if(from<b.start||to>b.end)return false;
+      if(fragment)return b.literal||b.gridPart;
+      return b.kind===r.kind&&(prose?!sourceFragment(b):b.listPart||b.quotePart);
+    });
+    if(i<0&&!r.partial&&block.pendingRange){
       // A replacement made before the index arrived can already have
       // joined the two paragraphs. Keep the new caret in the joined text.
       i=items.findIndex(b=>b.start<=from&&to<=b.end&&b.end-b.start<=8192&&
@@ -738,7 +741,7 @@ const flow=(()=>{
       plan(to,to,cell?{historyCell:replay.historyCell}:{macEdge:'last'});
       return true;
     }
-    const top=()=>fragment||reslice?caretY(field):node.getBoundingClientRect().top;
+    const top=()=>r.partial||reslice?caretY(field):node.getBoundingClientRect().top;
     const mark=shown?top():null;
     const parent=node.parentElement;
     observer.disconnect();
@@ -833,7 +836,7 @@ const flow=(()=>{
         // Keep its ordinal and continuation context. During a late index
         // handoff never reinterpret unrelated partial blocks as Markdown.
         const shared=!state.raw&&desktop&&window.__rillMac===true&&a.partial&&b.partial&&
-          (a.kind==='list'||a.kind==='quote')&&a.kind===b.kind&&
+          ['list','quote','paragraph'].includes(a.kind)&&a.kind===b.kind&&
           a.blockStart===b.blockStart&&a.blockEnd===b.blockEnd;
         if(shared&&(!resolving||b.end-a.start<=streamBlockLimit))
           groups.splice(first,last-first+1,{...a,end:b.end});
