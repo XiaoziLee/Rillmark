@@ -69,7 +69,8 @@
       if(!plan||!(quote?plan.tag==='blockquote':['ul','ol'].includes(plan.tag)))return skip();
       if(left.start===left.end)to+=plan.rows[0].body;
       else{
-        replacement=call({op:quote?'macQuoteTakeFirst':'macListTakeFirst',text});
+        const end=quote?macQuotes.firstEnd(right):right.end;
+        replacement=end==null?null:call({op:quote?'macQuoteTakeFirst':'macListTakeFirst',text:state.text.slice(b,end)});
         if(replacement==null){
           // Do not join an ambiguous subtree to the preceding text.
           event.preventDefault();return true;
@@ -79,7 +80,7 @@
           replacement=replacement.slice(0,end)+suffix+replacement.slice(end);
           a=visible;
         }
-        b=right.end;
+        b=end;
       }
     }else if(title){
       // Delete at the end of text adopts the left style. An empty left

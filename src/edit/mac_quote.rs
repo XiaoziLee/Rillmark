@@ -170,6 +170,15 @@ pub(crate) fn backspace(s: &str, at: usize) -> Option<Edit> {
     if prefix.is_empty() || !matches!(rest, "" | ">") {
         return None;
     }
+    // The marker on a soft continuation belongs to this paragraph.
+    // Leave the next quoted paragraph and its contents intact.
+    if start == 0
+        && prefix == "> "
+        && heading(row).is_none()
+        && let Some(plain) = take_first(s)
+    {
+        return Some(super::caret(plain, 0));
+    }
     let previous = without_gap(&s[..start], prefix);
     if let Some(prev) = previous.strip_suffix('\n')
         && prev.rsplit('\n').next()?.starts_with(prefix)
@@ -269,6 +278,30 @@ mod tests {
         ] {
             assert!(take_first(input).is_none());
         }
+    }
+
+    #[test]
+    fn first_backspace_unquotes_soft_lines_through_one_paragraph() {
+        for (src, expected) in [
+            (
+                "> North **bank**\n> moss\n>\n> South bank",
+                "North **bank**\nmoss\n\n> South bank",
+            ),
+            ("> 🌙\n> 中文\n> 晨光", "🌙\n中文\n晨光"),
+            ("> 🌙\n> \n> $x$\n> 第二行", "🌙\n\n> $x$\n> 第二行"),
+            (
+                "> <https://example.org>\n> 2 >\n>\n> 夜",
+                "<https://example.org>\n2 >\n\n> 夜",
+            ),
+        ] {
+            let edit = backspace(src, 2).unwrap();
+            assert_eq!(edit, super::super::caret(expected.into(), 0), "{src}");
+        }
+        assert_eq!(
+            backspace("> > 🌙\n> > 中文", 4).unwrap().text,
+            "> 🌙\n> > 中文"
+        );
+        assert_eq!(backspace("> \n> 晨", 2).unwrap().text, "\n> 晨");
     }
 
     #[test]

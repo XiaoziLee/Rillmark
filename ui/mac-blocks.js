@@ -609,7 +609,7 @@ const macBlocks=(()=>{
       return true;
     }
     if(row.body===row.start)return false;
-    if(!row.start&&row.depth===1&&at===2&&macQuotes.join(event,true))return true;
+    if(!row.start&&row.depth===1&&at===2&&(macQuotes.join(event,true)||macQuotes.unquote(event)))return true;
     if(active.block.listPart&&(!row.start&&active.block.listPart.previous||
        row.end===f.value.length&&active.block.listPart.after)&&macLists.change(event,'macListBackspace'))return true;
     event.preventDefault();

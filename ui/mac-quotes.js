@@ -81,6 +81,33 @@ const macQuotes=(()=>{
     node.classList.toggle('mac-quote-more',block.quotePart.after);
     node.classList.toggle('mac-quote-separated',block.quotePart.gap);
   }
+  // The first paragraph can span many display sections. Stop at a
+  // marker-only line, a real block boundary or the known end of file.
+  // Include the next marker so Rust can distinguish a paragraph gap
+  // from a trailing literal angle bracket.
+  function firstEnd(block){
+    const {start,end,quotePart}=block;
+    if(quotePart?.before)return;
+    if(!quotePart?.after)return end;
+    const text=state.text.slice(start,start+65536);
+    const edge=/\n(?:> ?\n> |(?=\n))/.exec(text);
+    if(edge)return start+edge.index+(edge[0].length===1?0:edge[0].length);
+    if(start+text.length!==state.text.length||
+       state.large&&flow.store.pieces.at(-1).page+1!==flow.store.total)return;
+    return state.text.endsWith('\n')?state.text.length-1:state.text.length;
+  }
+  function unquote(event){
+    const {start,block,field}=active;
+    if(!block.quotePart?.after||block.quotePart.before)return false;
+    event.preventDefault();
+    const end=firstEnd(block);
+    if(end==null||field.value!==state.text.slice(start,active.end))return true;
+    const plain=call({op:'macQuoteTakeFirst',text:state.text.slice(start,end)});
+    if(plain==null)return true;
+    editCommands.record([start+2,start+2,'none'],[start,start,'none'],()=>replaceRange(start,end,plain));
+    draw(start);
+    return true;
+  }
   // A fresh Return can put the caret inside a separator that the reader
   // deliberately omitted. Bind the new blank row to its left paragraph
   // until the next render, without inserting or normalizing any markers.
@@ -132,5 +159,5 @@ const macQuotes=(()=>{
     if(!macBlocks.describe(state.text.slice(block.start,block.end),block))return;
     items.splice(a,b-a+1,block);
   }
-  return {sections,decorate,join,openGap,combine};
+  return {sections,decorate,join,openGap,combine,firstEnd,unquote};
 })();
