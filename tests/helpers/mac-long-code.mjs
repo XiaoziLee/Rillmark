@@ -4,12 +4,12 @@ export const line=n=>'const item'+String(n).padStart(4,'0')+' = "river '+String(
 export const program=Array.from({length:2900},(_,i)=>line(i)).join('\n');
 export const source='First\n\n~~~javascript\n'+program+'\n~~~\n\nEnd';
 
-export async function macCode(p,q,wrap='wrap'){
-  await p.addInitScript(wrap=>{
+export async function macCode(p,q,wrap='wrap',width){
+  await p.addInitScript(({wrap,width})=>{
     window.__rillMac=true;
     window.ipc={postMessage(){}};
-    localStorage.setItem('rillmark.fence',JSON.stringify({wrap}));
-  },wrap);
+    localStorage.setItem('rillmark.fence',JSON.stringify({wrap,width}));
+  },{wrap,width});
   await p.reload();await q('body[data-ready]').waitFor();
   await p.evaluate(async text=>{
     loadFile({name:'River.md',text});

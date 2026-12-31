@@ -34,11 +34,6 @@ await test(async(p,k,f,q)=>{
   await move('Meta+ArrowRight',last);
   await move('ArrowRight',source.indexOf('End'),false);
 
-  // A tab and a four-space indent have the same visual width.
-  const indented=source.replace(line(52),'\t'+line(52).slice(1)).replace(line(53),'    '+line(53));
-  await open(indented,before+9);
-  await move('ArrowDown',edge+12);
-  await move('ArrowUp',before+9);
   // Reversing at a very short destination must recover the old column.
   await open(source.replace(line(53),'🌊'),before+24);
   await move('ArrowDown',edge+2);
@@ -66,5 +61,23 @@ await test(async(p,k,f,q)=>{
   await p.evaluate(at=>draw(at,at,{left:true}),split);
   await move('ArrowRight',split+2);
   assert.equal(await p.evaluate(()=>serialized()),single);
+},{width:1040,height:700});
+// The first visible code fragment ends with a tab followed by eight
+// letters to the caret. The next starts with four literal spaces. The
+// same screen column has a different UTF-16 offset at each tab width.
+for(const [setting,width] of [[undefined,2],[2,2],[4,4],[8,8]])await test(async(p,k,f,q)=>{
+  await macCode(p,q,'wrap',setting);
+  const text=source.replace(line(52),'\t'+line(52).slice(1)).replace(line(53),'    '+line(53));
+  const before=source.indexOf(line(52)),edge=source.indexOf(line(53));
+  await p.evaluate(async({text,pos})=>{
+    loadFile({name:'Columns.md',text});draw(pos);await settleCode();
+  },{text,pos:before+9});
+  const check=async pos=>assert.deepEqual(await f.evaluate(el=>[getComputedStyle(el).tabSize,
+    active.start+el.selectionStart,active.start+el.selectionEnd,el===document.activeElement,
+    active.node.classList.contains('mac-code-body'),dirty]),[String(width),pos,pos,true,true,false]);
+  await check(before+9);
+  await k.press('ArrowDown');await check(edge+8+width);
+  await k.press('ArrowUp');await check(before+9);
+  assert.equal(await p.evaluate(()=>serialized()),text);
 },{width:1040,height:700});
 console.log('Arrow keys cross long Mac code seams once, preserving the visual column, wraps, tabs and prose boundaries');
