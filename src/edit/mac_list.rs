@@ -339,6 +339,57 @@ pub(crate) fn line_break(s: &str, start: usize, end: usize, soft: bool) -> Optio
     ))
 }
 
+/// Return commits a list's displayed origin after its first item was
+/// absorbed by the preceding block. Ordinary typing keeps the literal
+/// digits. Move continuation columns along with their owning marker.
+pub(crate) fn break_at_origin(s: &str, start: usize, end: usize, origin: usize) -> Option<Edit> {
+    let (a, b) = (byte(s, start)?, byte(s, end)?);
+    let (0, _, delimiter) = ordinal(s)? else {
+        return None;
+    };
+    if a > b || origin > 999_999_999 {
+        return None;
+    }
+    let mut text = String::with_capacity(s.len());
+    let (mut at, mut number, mut widths, mut caret) = (0, origin, None, None);
+    for line in s.split('\n') {
+        if at > 0 {
+            text.push('\n');
+        }
+        if line.is_empty() {
+            // Keep a loose separator exactly as it was.
+        } else if line.starts_with(' ') {
+            let (old, new) = widths?;
+            let rest = line.strip_prefix(&" ".repeat(old))?;
+            text.push_str(&" ".repeat(new));
+            text.push_str(rest);
+        } else {
+            let (0, old, mark) = ordinal(line)? else {
+                return None;
+            };
+            // Leave one number available for the new sibling.
+            if mark != delimiter || number >= 999_999_999 {
+                return None;
+            }
+            let digits = number.to_string();
+            let n = old.to_string().len();
+            if at <= a && b <= at + line.len() {
+                if a < at + list_prefix(line)?.0 {
+                    return None;
+                }
+                caret = Some(units(&text) + digits.len() + units(&line[n..a - at]));
+            }
+            widths = Some((n + 2, digits.len() + 2));
+            text.push_str(&digits);
+            text.push_str(&line[n..]);
+            number += 1;
+        }
+        at += line.len() + 1;
+    }
+    let pos = caret?;
+    line_break(&text, pos, pos + (end - start), false)
+}
+
 // A subtree or continuation needs a separate decision about its owner.
 fn flat_first(s: &str) -> Option<(&str, &str, &str)> {
     let first = s.split('\n').next()?;
@@ -814,6 +865,31 @@ mod tests {
         );
         assert_eq!(shift_siblings("\n01. 乙", "0. 甲", 1), "\n01. 乙");
         assert!(line_break("1. \n2. 甲", 3, 3, false).is_none());
+    }
+
+    #[test]
+    fn return_commits_the_visible_start_in_one_edit() {
+        let s = "9. Oak🌿\n10. Fir";
+        let edit = break_at_origin(s, 8, 8, 8).unwrap();
+        assert_eq!(edit.text, "8. Oak🌿\n9. \n10. Fir");
+        assert_eq!((edit.start, edit.end), (12, 12));
+        let s = "1) 甲\n1) 乙🌊丙\n1) 丁";
+        let edit = break_at_origin(s, 9, 11, 98).unwrap();
+        assert_eq!(edit.text, "98) 甲\n99) 乙\n100) 丙\n101) 丁");
+        assert_eq!(edit.start, units("98) 甲\n99) 乙\n100) "));
+        let s = "10. 甲\n    - 子\n11. 乙";
+        let edit = break_at_origin(s, units(s), units(s), 9).unwrap();
+        assert_eq!(edit.text, "9. 甲\n   - 子\n10. 乙\n11. ");
+        for (s, at) in [
+            ("1. 🌿", 4),
+            ("1. 甲\n2) 乙", 4),
+            ("1. 甲\n  注", 4),
+            ("1. 甲\n- 乙", 4),
+            ("1. 甲", 1),
+        ] {
+            assert!(break_at_origin(s, at, at, 8).is_none(), "{s}");
+        }
+        assert!(break_at_origin("9. 尾", 4, 4, 999_999_999).is_none());
     }
 
     #[test]

@@ -648,7 +648,8 @@ const macBlocks=(()=>{
         if(info?.row.level!=null){
           const {row,at}=info;
           if(!event.shiftKey&&row.number!=null&&!row.level&&row.end>row.body)
-            return lineEndings.insert(active.start+at,()=>listBreak(event,info));
+            return lineEndings.insert(active.start+at,()=>
+              event.cancelable&&macListStarts.split(event)||listBreak(event,info));
           return listBreak(event,info);
         }
         if(info&&/^h[1-6]$/.test(info.plan.tag))return headingEnter(event,info);

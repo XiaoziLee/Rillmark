@@ -307,6 +307,9 @@ fn run(q: Request) -> Result<Value, String> {
             q.end,
             q.action == "soft"
         ))),
+        "macListBreakAtOrigin" => Ok(json!(edit::mac_list::break_at_origin(
+            &q.text, q.start, q.end, q.base
+        ))),
         "macListTakeFirst" => Ok(json!(edit::mac_list::take_first(&q.text))),
         "macListDelete" => Ok(json!(edit::mac_list::delete_next(&q.text, q.start))),
         "macListBackspace" => Ok(json!(edit::mac_list::backspace(&q.text, q.start))),

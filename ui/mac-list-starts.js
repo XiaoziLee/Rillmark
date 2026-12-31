@@ -27,6 +27,25 @@ const macListStarts=(()=>{
     try{return lineEndings.join(()=>replaceRange(start,end,value))}
     finally{pending=previous}
   }
+  // A rendered section can start well after the first sibling. Only
+  // commit the new sequence if the full source is in this editing window.
+  function split(event){
+    if(!starts.length)return false;
+    const {block,start,end,field}=active,part=block.listPart;
+    const from=start-(part?.fromRoot??0);
+    const base=number(from);
+    if(base==null||part?.open||field.value!==state.text.slice(start,end))return false;
+    const stop=end+(part?.remaining??0)+(part?.following??0);
+    if(stop-from>65536)return false;
+    const a=start+field.selectionStart,b=start+field.selectionEnd;
+    const edit=call({op:'macListBreakAtOrigin',text:state.text.slice(from,stop),base,start:a-from,end:b-from});
+    if(!edit)return false;
+    event.preventDefault();
+    const pos=from+edit.start;
+    editCommands.record([a,b,field.selectionDirection],[pos,pos,'none'],()=>replaceRange(from,stop,edit.text));
+    draw(pos);
+    return true;
+  }
   function shift(s,at,cut,add){
     if(s.offset+s.token.length<=at)return s;
     if(s.offset<at+cut||s.offset<at)return null;
@@ -74,5 +93,5 @@ const macListStarts=(()=>{
       if(list)list.start=b.listStart;
     }
   });
-  return {number,pull,replace,splice,pages,replay};
+  return {number,pull,replace,split,splice,pages,replay};
 })();

@@ -125,7 +125,8 @@ const macLists=(()=>{
       const opening=number==null?'<ul>\n':'<ol start="'+number+'">\n';
       const after=limit<rows.length||context?.after;
       const task=i=>/^<li>(?:\n<p>)?<input /.test(items[i]);
-      const part={number,after,taskGap:after&&task(limit-1)&&(limit<rows.length?task(limit):context.task),
+      const fromRoot=from+(context?run.start-run.blockStart:0);
+      const part={number,fromRoot,after,taskGap:after&&task(limit-1)&&(limit<rows.length?task(limit):context.task),
         loose:next-stop>1,previous:begin?from-rows[begin-1].index:context?.previous??0,
         remaining:text.length-stop,following:context?.following??0,open:context?.open};
       result.push({...block,start:block.start+from,end:block.start+stop,listPart:part,listStart:number,
