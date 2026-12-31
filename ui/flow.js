@@ -674,8 +674,13 @@ const flow=(()=>{
       next.find(r=>r.partial&&r.start<=from&&(from<r.end||atEnd)&&to<=r.end);
     if(!r)return false;
     const fragment=r.partial&&['code','table','math'].includes(r.kind);
-    if(r.partial&&!fragment)return false;
-    const items=parse(r,true,next);
+    // The provisional source field can cover several future list/quote
+    // sections. Rebuild around the selection, and accept only sections
+    // verified by the Markdown parser and the live row projection.
+    const rows=r.partial&&desktop&&window.__rillMac===true&&['list','quote'].includes(r.kind);
+    if(r.partial&&!fragment&&!rows)return false;
+    const items=parse(r,true,next,rows?{pos:from,end:to}:null);
+    if(rows&&from<to)macQuotes.combine(items,from,to);
     if(block.pendingRange&&!fragment&&from<to)macRanges.combine(items,from,to);
     // A split table can own the first of two final newlines. The
     // remaining run is only a separator, not editable source text.
@@ -703,10 +708,12 @@ const flow=(()=>{
       // place. Carried fragments keep their independent literal handling.
       if(!fragment&&field.value.length<=65536&&completeFence(field.value))kinds.push('code');
     }
-    let i=items.findIndex(b=>fragment?
+    let i=items.findIndex(b=>rows?
+      b.kind===r.kind&&(b.listPart||b.quotePart)&&b.start<=from&&to<=b.end:
+      fragment?
       (b.literal||b.gridPart)&&from>=b.start&&to<=b.end:
       b.start===start&&b.end===end&&kinds.includes(b.kind));
-    if(i<0&&!fragment&&block.pendingRange){
+    if(i<0&&!fragment&&!rows&&block.pendingRange){
       // A replacement made before the index arrived can already have
       // joined the two paragraphs. Keep the new caret in the joined text.
       i=items.findIndex(b=>b.start<=from&&to<=b.end&&b.end-b.start<=8192&&
@@ -741,6 +748,8 @@ const flow=(()=>{
     Object.assign(block,items[i]);
     node.classList.replace('context-pending',block.kind);
     if(fragment&&block.kind==='code')node.classList.add('code-fragment');
+    if(block.listPart)macLists.decorate(node,block);
+    if(block.quotePart)macQuotes.decorate(node,block);
     if(reslice){
       active.start=block.start;active.end=block.end;
       field.value=state.text.slice(block.start,block.end);

@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import {test} from './browser.mjs';
+import {coldEdge} from './helpers/mac-cold-edge.mjs';
+import {startPreedit} from './helpers/preedit.mjs';
+
+await test(async(p,k,f,q)=>{
+  const open=await coldEdge(p,q);
+  let id=0;
+  for(const kind of ['list','quote']){
+    const tail=Array.from({length:960},(_,i)=>
+      (kind==='list'?(i?1:37)+'. ':'> ')+`River ${i} **light** 🌿`).join('\n')+'\n\nEnd';
+    const at=tail.indexOf('River 345 ');
+    for(const mode of ['range','early','preedit']){
+      await open(tail,id++);
+      await p.evaluate(async at=>{
+        await flow.jump({page:39,offset:at},{page:39,offset:at+5},true,()=>true,
+          {keepRange:true,direction:'backward'});
+        window.original=active.field;
+      },at);
+      await p.waitForFunction(()=>indexReply&&!flow.reading&&paper.hasAttribute('data-context-pending'));
+      const value=()=>f.evaluate(el=>[el.value.slice(...selection()),el.selectionDirection]);
+      assert.deepEqual(await value(),['River','backward']);
+      const ime=mode==='preedit'&&await startPreedit(p);
+      if(mode==='early')await k.insertText('映🌊');
+      if(ime)await ime.compose('ying');
+      const before=await p.evaluate(()=>{
+        const snapshot=[flow.cursor(),flow.cursor(true),state.text,[...pageEdits]];
+        indexReply();return snapshot;
+      });
+      if(ime){
+        await p.waitForFunction(()=>flow.cachedContext(flow.store.pieces[0].page));
+        assert.ok(await p.evaluate(()=>composing&&active.field===original&&
+          document.activeElement===original&&active.block.kind==='context-pending'));
+        await ime.commit('映🌊');
+      }
+      await p.waitForFunction(()=>!paper.hasAttribute('data-context-pending')||active?.contextChecked);
+      assert.deepEqual(await p.evaluate(()=>[paper.hasAttribute('data-context-pending'),
+        active.field===original,document.activeElement===original,active.block.kind,
+        !!active.node.querySelector('.mac-structured strong'),
+        active.field.value===state.text.slice(active.start,active.end)]),
+        [false,true,true,kind,true,true],kind+' '+mode);
+      if(!ime)assert.deepEqual(await p.evaluate(()=>[flow.cursor(),flow.cursor(true),state.text,[...pageEdits]]),before);
+      if(mode==='range')assert.deepEqual(await value(),['River','backward']);
+      const check=async word=>assert.ok(await p.evaluate(t=>state.text.endsWith(t),
+        tail.slice(0,at)+word+tail.slice(at+5)),kind+' '+mode+' '+word);
+      await check(mode==='range'?'River':'映🌊');
+      await k.insertText('柳');
+      await check(mode==='range'?'柳':'映🌊柳');
+      if(mode==='range'){
+        await k.press('Meta+z');
+        await p.waitForFunction(t=>!dirty&&state.text.endsWith(t),tail);
+      }
+    }
+  }
+});
+console.log('Long lists and quotes recover after a cold seek with the same reverse selection, early input or IME field');

@@ -12,12 +12,14 @@ await test(async(p,k,f,q)=>{
   const raw='\ufeff'+first+'\r\n\r\n'+body+rest,merged='\ufeff'+first+'Pine\r\n\n'+rest;
   const check=await open(raw,first.length,'disk');
   await k.press('Delete');await check(merged,first.length);
-  const visit=async(page,origin)=>{
-    await p.evaluate(async page=>{
-      await flow.jump({page,offset:128},undefined,false);
-    },page);
+  const visit=async(page,origin,edit=false)=>{
+    await p.evaluate(async({page,edit})=>{
+      await flow.jump({page,offset:128},undefined,edit);
+      if(edit)window.original=active.field;
+    },{page,edit});
     await p.waitForFunction(()=>!pageBusy&&!flow.reading&&
       !paper.hasAttribute('data-context-pending')&&!!paper.querySelector('ol li strong'));
+    if(edit)assert.ok(await p.evaluate(()=>active?.field===original&&document.activeElement===original&&active.block.kind==='list'));
     const result=await p.evaluate(()=>{
       const start=flow.store.pieces[0].page;
       const rows=[...paper.querySelectorAll('ol')].flatMap(ol=>{
@@ -29,7 +31,7 @@ await test(async(p,k,f,q)=>{
     assert.ok(result.start>0&&result.rows.length>1);
     for(const [actual,i] of result.rows)assert.equal(actual,i+origin,JSON.stringify({page,i,actual,origin}));
   };
-  for(const [page,origin] of [[10,8],[29,28],[8,8]])await visit(page,origin);
+  for(const [page,origin] of [[10,8],[29,28],[8,8]])await visit(page,origin,page===10);
   await k.press('Meta+z');await check(raw,first.length);
   await visit(8,9);
   await k.press('Meta+Shift+z');await check(merged,first.length);
