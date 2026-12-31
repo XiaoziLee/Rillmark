@@ -77,7 +77,7 @@ impl Nucleus {
                 write!(out,r#"<mpadded width="{w:.5}em" height="{h:.5}em" depth="{d:.5}em">{glyph}</mpadded>"#).unwrap();
             }
             Some(Script::Power(label)) => {
-                let rise = if denom { "-.0046" } else { ".09536" };
+                let (_, rise) = label.raising(denom);
                 let h = height.max(power_extent(label, denom));
                 write_script((base, h, depth), glyph, label, true, rise, out);
             }

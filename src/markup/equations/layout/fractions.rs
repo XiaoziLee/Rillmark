@@ -109,7 +109,7 @@ struct Term<'a> {
 // A superscript on a 7pt base is set in 5pt type. Use the same
 // rise both to size the term and to choose any surrounding signs.
 fn power_extent(label: Label, denom: bool) -> f32 {
-    label.height() + if denom { 1.99998 } else { 3.01779 }
+    label.height() + label.raising(denom).0
 }
 
 impl<'a> Script<'a> {

@@ -136,7 +136,7 @@ impl<'a> Function<'a> {
         match self.script {
             None => write_atom(self.size, self.glyph, None, denom, out),
             Some((label, true)) => {
-                let shift = (h - 2.47223).max(if denom { 1.99998 } else { 3.01779 });
+                let shift = (h - 2.47223).max(label.raising(denom).0);
                 let offset = (shift - if denom { 2.023 } else { 2.541 }) / 5.;
                 write_script(
                     (w, h.max(label.height() + shift), d),

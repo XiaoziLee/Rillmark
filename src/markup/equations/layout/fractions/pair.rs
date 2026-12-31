@@ -8,7 +8,7 @@ use std::fmt::{Display, Write};
 // would sit below .8 times the x-height, raise the whole pair. In the
 // 7pt face the rule is .33998pt and x-height is 3.01389pt.
 fn shifts(low: Label, high: Label, denom: bool) -> (f32, f32) {
-    let mut rise = if denom { 1.99998 } else { 3.01779 };
+    let mut rise = high.raising(denom).0;
     let mut drop = 1.99998;
     let bottom = rise - high.depth();
     let gap = bottom + drop - low.height();

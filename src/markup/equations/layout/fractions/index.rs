@@ -10,6 +10,7 @@ enum Item<'a> {
     Number(&'a str, f32),
     Sign(char),
     Comma,
+    Fence(char),
     Prime(char, u8),
 }
 
@@ -17,6 +18,10 @@ const COMMA: &str = r#"<mo rspace="0">,</mo>"#;
 
 impl<'a> Item<'a> {
     fn read(src: &'a str) -> Option<(Self, &'a str)> {
+        if let Some(rest) = src.strip_prefix(r#"<mo stretchy="false">"#) {
+            let c = rest.chars().next().filter(|c| "()[]".contains(*c))?;
+            return Some((Self::Fence(c), rest[1..].strip_prefix("</mo>")?));
+        }
         if let Some(rest) = src.strip_prefix("<mo>") {
             let (op, tail) = rest.split_once("</mo>")?;
             let n = match op {
@@ -59,6 +64,16 @@ impl<'a> Item<'a> {
     fn size(self) -> (f32, f32, f32) {
         match self {
             Self::Single(g) => (g.width, g.height, g.depth),
+            // cmr5, fixed fences in derivative orders and indexed families.
+            Self::Fence(c) => (
+                if matches!(c, '(' | ')') {
+                    2.70836
+                } else {
+                    2.01392
+                },
+                3.75,
+                1.25,
+            ),
             Self::Comma => (2.29169, 0.61111, 0.97221),
             // One cmsy5 mark per derivative, even when math-core
             // combines the source apostrophes into a single operator.
@@ -78,6 +93,11 @@ impl<'a> Item<'a> {
         }
         match self {
             Self::Single(g) => g.write(out),
+            Self::Fence(c) => write!(
+                out,
+                r#"<mo stretchy="false" lspace="0" rspace="0">{c}</mo>"#
+            )
+            .unwrap(),
             Self::Comma => out.push_str(r#"<mo lspace="0" rspace="0">,</mo>"#),
             // The combined Latin Modern glyph is too tightly spaced at
             // 5pt. Preserve its accessible name and place each stroke at
@@ -117,7 +137,7 @@ impl<'a> Label<'a> {
             .filter(|_| !input.starts_with(UPRIGHT))
         else {
             let (item, rest) = Item::read(input)?;
-            if matches!(item, Item::Sign(_) | Item::Comma) {
+            if matches!(item, Item::Sign(_) | Item::Comma | Item::Fence(_)) {
                 return None;
             }
             return Some((
@@ -132,12 +152,23 @@ impl<'a> Label<'a> {
         // sign. Keep the total factor limit across the entire index.
         let mut rest = row;
         let mut factors = 0;
+        let mut closer = None;
+        let mut closed = false;
         let mut signed = false;
         let mut complete = false;
         let (mut width, mut height, mut depth) = (0., 0_f32, 0_f32);
         while !rest.starts_with("</mrow>") {
             let (item, next) = Item::read(rest)?;
             match item {
+                // Only one matching pair around the entire label. Leave
+                // nested, stretchy or incomplete groups to native MathML.
+                Item::Fence(c @ ('(' | '[')) if rest.len() == row.len() => {
+                    closer = Some(if c == '(' { ')' } else { ']' });
+                }
+                Item::Fence(c) if closer == Some(c) && complete && next.starts_with("</mrow>") => {
+                    closed = true;
+                }
+                Item::Fence(_) => return None,
                 Item::Comma if complete => {
                     signed = false;
                     complete = false;
@@ -161,7 +192,7 @@ impl<'a> Label<'a> {
             depth = depth.max(d);
             rest = next;
         }
-        if !complete || factors == 1 && !signed {
+        if !complete || closer.is_some() != closed || factors == 1 && !signed && !closed {
             return None;
         }
         let content = Content::Row(&row[..row.len() - rest.len()]);
@@ -186,13 +217,27 @@ impl<'a> Label<'a> {
         self.size.2
     }
 
+    // The bottom of a raised label clears a quarter x-height.
+    // Fixed parentheses are deep enough to change a cramped exponent.
+    pub(super) fn raising(self, cramped: bool) -> (f32, &'static str) {
+        if !cramped {
+            (3.01779, ".09536")
+        } else if self.depth() >= 1.25 {
+            (2.00346, "-.003908")
+        } else {
+            (1.99998, "-.0046")
+        }
+    }
+
     // TeX takes max(sub1, ht(script)-0.8*xheight) with sub1=1pt and
     // xheight=3.01389pt. A tall k therefore drops 1.06111pt. Latin
     // Modern's .247em at 7pt already drops 1.729pt, so move the 5pt
     // script upward by (1.729 - desired_drop)/5 em.
     pub(super) fn lowering(self) -> (f32, &'static str) {
         let height = self.height();
-        if height > 3.45 {
+        if height == 3.75 {
+            (1.33890, ".07802")
+        } else if height > 3.45 {
             (1.06111, ".133578")
         } else if height > 3.41 {
             (1.00557, ".144686")
@@ -361,6 +406,62 @@ mod tests {
             for token in order {
                 rest = rest.split_once(token).unwrap_or_else(|| panic!("{html}")).1;
             }
+        }
+    }
+
+    #[test]
+    fn ordered_derivatives_use_the_five_point_fence_box_and_two_script_baselines() {
+        // TeX Live 2026, 10pt article, \showbox0 of the measured fractions.
+        for (left, right, width) in [('(', ')', 9.82071), ('[', ']', 8.43182)] {
+            let input = format!(
+                r#"<mrow><mo stretchy="false">{left}</mo><mi>n</mi><mo stretchy="false">{right}</mo></mrow></msup>"#
+            );
+            let (label, tail) = super::Label::read(&input).unwrap();
+            assert_eq!(tail, "</msup>");
+            assert!((label.width() - width).abs() < 0.0001);
+            assert_eq!((label.height(), label.depth()), (3.75, 1.25));
+            assert_eq!(label.lowering().0, 1.33890);
+            assert_eq!(label.raising(false).0, 3.01779);
+            assert_eq!(label.raising(true).0, 2.00346);
+        }
+        let html = &render(r"$\frac{f^{(n)}(x)}{a_{[i,j]}^{(k-1)}}$", true)[0].html;
+        assert!(
+            html.contains("rm-frac-power") && html.contains("rm-frac-pair"),
+            "{html}"
+        );
+        assert_eq!(html.matches(r#"width="0.54167em""#).count(), 4, "{html}");
+        assert_eq!(html.matches(r#"width="0.40278em""#).count(), 2, "{html}");
+        let den = &render(r"$\frac{x_{(i)}}{x^{(n)}}$", true)[0].html;
+        assert!(
+            den.contains(".07802em") && den.contains("-.003908em"),
+            "{den}"
+        );
+    }
+
+    #[test]
+    fn only_complete_fixed_fences_surrounding_one_index_are_measured() {
+        for order in [
+            "(",
+            ")",
+            "()",
+            "(i",
+            "i)",
+            "(i]",
+            "([i])",
+            "(i)j",
+            "i(j)",
+            "(i,)",
+            "[x+]",
+            r"\left(x\right)",
+            r"(n\,k)",
+            "(abcdefghi)",
+        ] {
+            let src = format!(r"$\frac{{f^{{{order}}}}}{{1}}$");
+            let html = &render(&src, true)[0].html;
+            assert!(
+                html.contains("<msup>") && !html.contains("rm-frac-power"),
+                "{order} {html}"
+            );
         }
     }
 
