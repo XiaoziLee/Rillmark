@@ -64,7 +64,11 @@ const plainPasteEvents=new WeakSet();
     if(!edit)return;
     const at=active.start+edit.end;
     e.preventDefault();
-    replaceActive(edit.text);
+    const merged=macRanges.joinedQuote(active.block?.macRange,start,end,edit.text,edit.end);
+    if(merged!=null){
+      const before=[active.start+start,active.start+end,field.selectionDirection];
+      editCommands.record(before,[at,at,'none'],()=>lineEndings.join(()=>replaceActive(merged)));
+    }else replaceActive(edit.text);
     draw(at);
   });
 })();

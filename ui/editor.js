@@ -337,7 +337,7 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
     composing=false;
     if(active.draftStyle&&macStyle.commit(field)){initial=null;return}
     if(initial&&event.data?.endsWith(']')&&macAlerts.complete(field,initial)){initial=null;return}
-    if(initial)editCommands.record(initial,span(),()=>syncField(false));
+    if(initial)editCommands.record(initial,span(),()=>syncField(false,initial));
     else syncField(false);
     initial=null;
   });
@@ -357,7 +357,7 @@ function activate(node,b,pos=b.end,end=pos,opt={}){
       // A diff cannot tell which identical character was deleted or whether
       // Backspace or Delete put the caret there. Preserve both positions.
       const typing=!bulkTextEvents.has(event)&&(prior.extend?.()||prior.before[0]===prior.before[1]);
-      editCommands.record(prior.before,span(),()=>syncField(typing));
+      editCommands.record(prior.before,span(),()=>syncField(typing,prior.before));
     }else syncField(!bulkTextEvents.has(event));
   };
   field.onselect=field.onkeyup=field.onclick=markCaret;
@@ -380,12 +380,22 @@ function styleField(){
   if(!composing&&!state.raw)hooks.update.forEach(fn=>fn(field));
   resize(field);
 }
-function syncField(typing){
+function syncField(typing,before){
   if(state.readOnly)return;
-  const field=active.field,value=field.value;
+  const field=active.field,range=active.block.macRange;
+  let value=field.value,joined=false;
+  if(range&&before&&!composing&&field.selectionStart===field.selectionEnd){
+    const pos=field.selectionStart;
+    const corrected=macRanges.joinedQuote(range,before[0]-active.start,before[1]-active.start,value,pos);
+    if(corrected!=null){
+      field.setRangeText(corrected.slice(pos),pos,value.length,'start');
+      value=corrected;joined=true;
+    }
+  }
   macBlocks.typedMarkers(value,typing);
   const shrinking=state.dense&&value.length<active.end-active.start;
-  replaceActive(value,typing);
+  if(joined)lineEndings.join(()=>replaceActive(value,false));
+  else replaceActive(value,typing);
   markCaret();
   if(macRanges.restore(field))return;
   styleField();

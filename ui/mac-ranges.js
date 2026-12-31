@@ -359,6 +359,21 @@ const macRanges=(()=>{
     if(a===b||!b?.node.contains(event.target)||!section(a)||!section(b))return;
     take(event,sourceOffset(a,from,s.anchorOffset),sourceOffset(b,to,s.focusOffset));
   },true);
+  // A replacement across the boundary into a quote adopts its first
+  // surviving paragraph, just like Delete from the preceding line. Never
+  // infer the selected endpoint from repeated characters in a text diff.
+  function joinedQuote(range,start,end,value,caret){
+    if(!range||start>=end||start<0||end>range.source.length||caret<start)return;
+    const {parts,source}=range,first=parts[0],last=parts.at(-1);
+    if(!/^(p|h[1-6])$/.test(first.tag)||last.tag!=='blockquote'||!first.rows.some(r=>r.body<=start&&start<=r.end)||
+       value===source||!value.startsWith(source.slice(0,start))||value.slice(caret)!==source.slice(end))return;
+    const row=last.rows.find(r=>r.body<=end&&end<=r.end);
+    if(!row||row.depth!==1||row.list||row.heading||row.end===source.length)return;
+    const plain=call({op:'macQuoteTakeFirst',text:source.slice(row.start)});
+    if(plain==null||!plain.startsWith(source.slice(row.body,end)))return;
+    const tail=plain.slice(end-row.body);
+    if(tail!==source.slice(end))return value.slice(0,caret)+tail;
+  }
   // Return a collapsed range to its original block. An edit that retains
   // a selection (such as clicking a task) needs new descriptors instead.
   function restore(field){
@@ -669,5 +684,5 @@ const macRanges=(()=>{
       }
     }
   }
-  return {layout,combine,markedList,restore,formulaHit,pictureHit,linkHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
+  return {layout,combine,markedList,joinedQuote,restore,formulaHit,pictureHit,linkHit,readerHit,editingHit,take,extend,streamBreak,readerRow,streamMove,select,vertical,supports,continues,line};
 })();
