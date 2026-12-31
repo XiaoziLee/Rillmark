@@ -178,6 +178,34 @@ export async function macGiBGrid(exercise){
     await clickPhoto();assert.equal(await picked(),tag('Bay'));
     await check(renamed,renamed);await disk(renamed);
     console.log('Verified whole tag deletion, undo, late caption edit and reopen in row '+label);
+    // Wrap a reverse selection spanning an escaped pipe just beyond the
+    // seam. Commit its new formula while an earlier snapshot is saving.
+    const target=j+2,tagged='C'+target;
+    const text=body=>'月(🌙|)光'+body;
+    const paired=body=>change(renamed,2,target,text(body).replace('|','\\|'));
+    await key.press('ArrowDown');await expect(tagged,'月🌙|光');
+    await cell.evaluate(el=>el.setSelectionRange(1,4,'backward'));
+    await key.type('(');await expect(tagged,text(''));await check(renamed,paired(''));
+    const selection=()=>cell.evaluate(el=>[el.selectionStart,el.selectionEnd,el.selectionDirection]);
+    assert.deepEqual(await selection(),[2,5,'backward']);
+    await key.press('Meta+z');await expect(tagged,'月🌙|光');await check(renamed,renamed);
+    assert.deepEqual(await selection(),[1,4,'backward']);
+    await key.press('Meta+Shift+z');await expect(tagged,text(''));
+    await cell.evaluate(el=>el.setSelectionRange(el.value.length,el.value.length));
+    await key.insertText(' $x^2$');await key.press('ArrowLeft');
+    await p.locator('.inline-preview').waitFor();
+    await key.type('_{');await expect(tagged,text(' $x^2_{}$'));
+    const pending=paired(' $x^2_{}$'),filled=paired(' $x^2_{i}$');
+    await key.press('Backspace');await check(renamed,paired(' $x^2_$'));
+    await key.press('Meta+z');await check(renamed,pending);
+    await save('liveSavePages',async()=>key.type('i}'));
+    await disk(pending);await check(pending,filled);
+    await key.press('Meta+z');await check(pending,pending);
+    await key.press('Meta+Shift+z');await check(pending,filled);
+    await save('liveSavePages');await disk(filled);
+    await open();await jump(size-4*page);await reach(-1,'C',target,text(' $x^2_{i}$'));
+    await check(filled,filled);await disk(filled);
+    console.log('Verified wrapping, empty groups, late TeX input, two saves and reopen in row '+tagged);
     assert.ok(windows.size>=6);
     console.log(JSON.stringify({...report(),seam,bytes:size,comparisons:bands.comparisons}));
   },bands);

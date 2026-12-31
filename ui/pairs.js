@@ -101,7 +101,7 @@ function pairPanel(panel){
   function cellBracket(e,field,key){
     const ui=active?.mathUI,at=field.selectionStart;
     if(!ui?.cell||ui.field!==field||ui.last!==field.value||!state.inline||at!==field.selectionEnd||
-       !macGridFormat.acceptsSnippet(field,ui.cell))return;
+       !macGridFormat.canEdit(field,ui.cell.raw))return;
     const edit=bracketStep(field.value,ui.cell,at,key,true);
     if(!edit)return;
     if(edit.skip)field.setSelectionRange(edit.skip,edit.skip);
@@ -120,14 +120,17 @@ function pairPanel(panel){
     const typing=e.inputType==='insertText'&&key?.length===1;
     if(!back&&!typing)return;
     const bracket=pairSettings.bracket&&desktop&&window.__rillMac===true&&(back||'()[]{}'.includes(key));
-    if(field!==active?.field){
-      if(bracket&&active?.mathUI?.cell)cellBracket(e,field,back?'Backspace':key);
+    const cell=field!==active?.field;
+    if(cell&&(!desktop||window.__rillMac!==true||!active?.cellEdit||!macGridHistory.owns(field)))return;
+    const [start,end]=cell?[field.selectionStart,field.selectionEnd]:selection();
+    if(cell&&active.mathUI?.cell&&start===end){
+      if(bracket)cellBracket(e,field,back?'Backspace':key);
       return;
     }
-    const [start,end]=selection();
-    if(bracket&&start===end&&blockBracket(e,field,start,back?'Backspace':key))return;
+    if(!cell&&bracket&&start===end&&blockBracket(e,field,start,back?'Backspace':key))return;
     const pairs=sessions.get(field)||[];
     if(!pairs.length&&(back||!syntaxFeatures.smartTyping&&!enabledPair(key,start!==end)))return;
+    if(cell&&!macGridFormat.canEdit(field))return;
     const marker=pairs.findLastIndex(p=>p.remaining===field.value.length-start&&p.at<start&&
       field.value[p.at]===p.open&&field.value.startsWith(p.after,start));
     const expected=pairs[marker];
@@ -146,7 +149,7 @@ function pairPanel(panel){
       if((prefix.includes('$')||prefix.includes('\\(')||prefix.includes('\\['))&&
          !call({op:'smartKey',text:prefix,value:key}))return;
     }
-    if(typing&&syntaxFeatures.smartTyping&&!state.raw&&start===end&&start<32768&&
+    if(!cell&&typing&&syntaxFeatures.smartTyping&&!state.raw&&start===end&&start<32768&&
         ['"',"'","-","."].includes(key)&&!active.inlineEquation&&
         !['math','code','metadata','html','table'].includes(active.block.kind)){
       const change=call({op:'smartKey',text:field.value.slice(0,start),value:key});
@@ -162,6 +165,9 @@ function pairPanel(panel){
     }
     if(!back&&start===end&&expected?.after[0]===key&&pairSettings[expected.kind]){
       e.preventDefault();pairs.splice(marker,1);
+      if(cell){
+        field.setSelectionRange(start+1,start+1);macGridLive.refresh();return;
+      }
       if(key===']'&&macAlerts.complete(field,null,true))return;
       field.setSelectionRange(start+1,start+1);markCaret();
       // Skipping the generated closer fires no input event. Collapse the
@@ -174,6 +180,26 @@ function pairPanel(panel){
     const kind=enabledPair(input,start!==end);
     if(!kind)return;
     if(back&&(start!==end||expected.at!==start-1))return;
+    if(cell){
+      try{
+        const change=macGridFormat.pair(field,input,back);
+        if(change===undefined)return;
+        e.preventDefault();
+        if(!change)return;
+        if(back)pairs.splice(marker,1);
+        else{
+          const [a,b]=change.selection;
+          pairs.push({kind,open:input,at:a-1,remaining:change.value.length-b,
+            after:change.value.slice(b,b+41)});
+        }
+        sessions.set(field,pairs.slice(-32));
+      }catch(error){
+        // A valid wrap rejected by the row limit must not degrade into
+        // replacing the selected text with a single punctuation mark.
+        e.preventDefault();notify(error.message);
+      }
+      return;
+    }
     try{
       // The matching closer is inserted by this handler, so there will be
       // no native input event. Commit the pair and the pending style as one

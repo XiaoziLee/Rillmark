@@ -32,10 +32,10 @@ function cellStep(value,at,key,options={}){
     setSelectionRange(a,b){selection=[a,b]}};
   const ui={field:input,last:options.stale?'old':value,cell:{start:1,end:value.length-1,raw:value}};
   runInNewContext(readFileSync('ui/pairs.js','utf8')+'\npairSettings.bracket=true',{
-    active:{mathUI:ui},state:{inline:!options.off},syntaxFeatures:{},desktop:true,window:{__rillMac:true},
+    active:{mathUI:ui,cellEdit(){}},macGridHistory:{owns:()=>true},state:{inline:!options.off},syntaxFeatures:{},desktop:true,window:{__rillMac:true},
     composing:false,switching:false,pageBusy:false,
     macGridFormat:{
-      acceptsSnippet(field,row){return field===input&&row===ui.cell&&!options.busy},
+      canEdit(field,raw){return field===input&&raw===value&&!options.busy},
       snippet(field,row,a,b,plan,next){edit=[a,b,plan.end,next];return !options.refused}
     },
     macGridLive:{refresh(){}},

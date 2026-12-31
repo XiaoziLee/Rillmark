@@ -130,15 +130,34 @@ const macGridFormat=(()=>{
     const value=action==='clear-format'?clearFormatOptions():'mac';
     return call({op:'edit',action,text,start,end,value});
   }
-  // Snippet slots are in the native control's coordinates. Replace just
-  // the requested TeX, preserving exact break spellings on both sides.
-  function acceptsSnippet(input,row){
-    return macGridHistory.owns(input)&&input===document.activeElement&&macGridLines.fresh(input,row.raw)&&
+  function canEdit(input,raw=macGridLines.raw(input)){
+    return macGridHistory.owns(input)&&input===document.activeElement&&macGridLines.fresh(input,raw)&&
       !state.raw&&!state.readOnly&&!pageBusy&&!switching&&!composing&&!streamGridSelection.current&&
       !streamSelection.current&&!document.querySelector('dialog[open],#find-panel,#page-search');
   }
+  // Wrap in source coordinates: a selected newline may stand for <BR/>
+  // or another spelling. Preserve that exact tag through history.
+  function pair(input,value,back){
+    const text=macGridLines.raw(input);
+    const start=macGridLines.source(input,input.selectionStart),end=macGridLines.source(input,input.selectionEnd);
+    let edit;
+    try{edit=call({op:'edit',action:back?'unpair':'pair',text,start,end,value})}
+    catch{return} // Word-internal quotes and escapes use native input.
+    const pending=draft(input);
+    if(pending){
+      edit=macStyle.fill({...pending,source:text,at:start},edit.text,edit.start,edit.end);
+      if(!edit)return;
+    }
+    const change=macGridLines.project(edit.text,edit.start,edit.end,input.selectionDirection);
+    if(!active.cellEdit(input,change))return false;
+    if(pending)drafts.delete(input);
+    macGridLive.refresh();
+    return change;
+  }
+  // Snippet slots are in the native control's coordinates. Replace just
+  // the requested TeX, preserving exact break spellings on both sides.
   function snippet(input,row,from,to,insert,value){
-    if(!acceptsSnippet(input,row)||from<row.start||to>row.end||from>to)return false;
+    if(!canEdit(input,row.raw)||from<row.start||to>row.end||from>to)return false;
     const a=macGridLines.source(input,from),b=macGridLines.source(input,to);
     const raw=row.raw.slice(0,a)+insert.text+row.raw.slice(b);
     const first=insert.slots[0],offset=a-from;
@@ -179,5 +198,5 @@ const macGridFormat=(()=>{
     }catch(error){notify(error.message)}
     return true;
   }
-  return {accepts,handle,runs,draft,complete,acceptsSnippet,snippet};
+  return {accepts,handle,runs,draft,complete,canEdit,pair,snippet};
 })();
