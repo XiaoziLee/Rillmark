@@ -140,6 +140,31 @@ const macQuotes=(()=>{
     draw(left);
     return true;
   }
+  // Delete from the last visible line of a quote into the next block.
+  // A split inside this quote is handled by join() instead.
+  function append(event,left,right){
+    const {field}=active,at=left.end;
+    if(left.quotePart?.after||active.end!==at||sourceFragment(left)||sourceFragment(right)||
+       field.value!==state.text.slice(left.start,at)||right.end-right.start>8192||
+       !/^\n(?:[ \t]*\n)?$/.test(state.text.slice(at,right.start)))return false;
+    const plan=macBlocks.describe(field.value,left);
+    const row=plan?.rows.at(-1);
+    if(plan?.tag!=='blockquote'||plan.alert||row.depth!==1||row.list||row.heading||
+       row.body>=row.end||row.end!==field.value.length)return false;
+    const text=state.text.slice(right.start,right.end);
+    if(right.kind!=='list'||right.listPart?.previous)return false;
+    const list=macBlocks.describe(text,right);
+    if(!list||!['ol','ul'].includes(list.tag)||list.rows[0].level||
+       list.rows.length===1&&right.listPart?.after)return false;
+    const value=call({op:'macListIntoQuote',text});
+    if(value==null)return false;
+    const end=right.start+list.rows[0].end;
+    event.preventDefault();
+    const caret=[at,at,'none'];
+    editCommands.record(caret,caret,()=>lineEndings.join(()=>replaceRange(at,end,value)));
+    draw(at);
+    return true;
+  }
   // A selection starting at the exact end of one section owns its last
   // line as well. Otherwise the generic text-range fallback starts with
   // a bare newline and shows all the hidden markers as source.
@@ -159,5 +184,5 @@ const macQuotes=(()=>{
     if(!macBlocks.describe(state.text.slice(block.start,block.end),block))return;
     items.splice(a,b-a+1,block);
   }
-  return {sections,decorate,join,openGap,combine,firstEnd,unquote};
+  return {sections,decorate,join,openGap,combine,firstEnd,unquote,append};
 })();

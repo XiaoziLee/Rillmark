@@ -339,9 +339,8 @@ pub(crate) fn line_break(s: &str, start: usize, end: usize, soft: bool) -> Optio
     ))
 }
 
-/// Pull just the first flat item into a preceding paragraph or heading.
-/// A subtree or continuation needs a separate decision about its owner.
-pub(crate) fn take_first(s: &str) -> Option<String> {
+// A subtree or continuation needs a separate decision about its owner.
+fn flat_first(s: &str) -> Option<(&str, &str, &str)> {
     let first = s.split('\n').next()?;
     let (n, _) = list_prefix(first)?;
     if first.starts_with([' ', '\t']) || n == first.len() {
@@ -350,13 +349,37 @@ pub(crate) fn take_first(s: &str) -> Option<String> {
     let body = &first[n..];
     let tail = &s[first.len()..];
     if tail.is_empty() {
-        return Some(body.to_owned());
+        return Some((first, body, tail));
     }
     let next = tail
         .strip_prefix("\n\n")
         .or_else(|| tail.strip_prefix('\n'))?;
     if next.starts_with([' ', '\t', '\n']) || list_prefix(next.lines().next()?).is_none() {
         return None;
+    }
+    Some((first, body, tail))
+}
+
+/// Replace only through the first item's text. Keep the original source
+/// numbers and line endings of all siblings, including those off screen.
+pub(crate) fn into_quote(s: &str) -> Option<String> {
+    let (first, body, tail) = flat_first(s)?;
+    if compact_child(first).is_some() || body.trim().is_empty() {
+        return None;
+    }
+    let tight = !tail.is_empty() && !tail.starts_with("\n\n");
+    Some(if tight {
+        format!("{body}\n")
+    } else {
+        body.to_owned()
+    })
+}
+
+/// Pull just the first flat item into a preceding paragraph or heading.
+pub(crate) fn take_first(s: &str) -> Option<String> {
+    let (first, body, tail) = flat_first(s)?;
+    if tail.is_empty() {
+        return Some(body.to_owned());
     }
     let rest = shift_siblings(tail, first, -1);
     Some(format!("{body}\n\n{}", rest.trim_start_matches('\n')))
@@ -801,6 +824,21 @@ mod tests {
         );
         assert_eq!(shift_siblings("\n01. 乙", "0. 甲", 1), "\n01. 乙");
         assert!(line_break("1. \n2. 甲", 3, 3, false).is_none());
+    }
+
+    #[test]
+    fn quote_pull_stops_before_the_original_list_tail() {
+        for (source, expected) in [
+            ("8. 北\n9. 南\n10. 东", "北\n\n9. 南\n10. 东"),
+            ("- [x] **甲**\n\n- [ ] 乙", "**甲**\n\n- [ ] 乙"),
+            ("* 岸🌿", "岸🌿"),
+        ] {
+            let end = source.find('\n').unwrap_or(source.len());
+            assert_eq!(into_quote(source).unwrap() + &source[end..], expected);
+        }
+        for s in ["- 甲\n  - 乙", "- - 子", "- a\n  b", "- [ ] ", "8.   "] {
+            assert!(into_quote(s).is_none(), "{s:?}");
+        }
     }
 
     #[test]

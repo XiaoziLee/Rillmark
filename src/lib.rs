@@ -295,6 +295,7 @@ fn run(q: Request) -> Result<Value, String> {
             q.end,
             q.action == "soft"
         ))),
+        "macListIntoQuote" => Ok(json!(edit::mac_list::into_quote(&q.text))),
         "macListTakeFirst" => Ok(json!(edit::mac_list::take_first(&q.text))),
         "macListDelete" => Ok(json!(edit::mac_list::delete_next(&q.text, q.start))),
         "macListBackspace" => Ok(json!(edit::mac_list::backspace(&q.text, q.start))),
