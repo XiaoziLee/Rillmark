@@ -993,6 +993,7 @@ const flow=(()=>{
       a!==owner?.field?.selectionStart||b!==owner?.field?.selectionEnd);
     loading={first,count,id};
     try{
+      if(mode==='adjacent')loading.motion={...scrollTrack(),...readingPosition(),source,wheel:0,held:0};
       // Queue the visible bytes first, even on a host that dispatches IPC
       // in order. Start context in the same turn to keep both reads in flight.
       const incoming=streamWindow.fetch(store,first,count);
@@ -1281,6 +1282,27 @@ const flow=(()=>{
     const box=active.node.getBoundingClientRect(),view=scrollPane.getBoundingClientRect();
     return box.bottom>view.top&&box.top<view.bottom;
   }
+  // Do not show an empty strip beyond the last measured row while the
+  // next page is in flight. The held pixels are applied once on rebind.
+  function pendingWheel(hold){
+    const mark=loading?.motion;
+    if(!mark?.wheel||active||mark.source!==state.text||
+       streamSelection.current||streamGridSelection.current)return;
+    const view=scrollTrack();
+    const min=head()?Math.ceil(layout.base):0;
+    const max=tail()<store.total-1?Math.floor(layout.end-view.height):view.span;
+    if(max<=min||!mark.held&&view.top>=min&&view.top<=max)return;
+    const travel=streamReading.continuedWheel(mark,view,mark.wheel);
+    if(!travel)return;
+    if(hold){
+      const top=clamp(view.top,min,max);
+      if(top!==view.top){
+        scrollPane.scrollTop=top;
+        mark.held+=view.top-scrollPane.scrollTop;
+      }
+    }
+    return travel;
+  }
   function update(){
     frame=0;
     if(!store||!layout||pageBusy||composing)return;
@@ -1305,6 +1327,7 @@ const flow=(()=>{
       }).then(schedule);
       return;
     }
+    pendingWheel(true);
     const y=scrollPane.scrollTop,h=height();
     const target=layout.locate(y+h*.4);
     const outside=target!=null;
@@ -1325,11 +1348,15 @@ const flow=(()=>{
     const [first,count]=next;
     if(first===head()&&count===store.pieces.length)return;
     if(loading||failure?.first===first&&failure.count===count)return;
+    const moving=!outside&&!active&&state.large&&desktop&&window.__rillMac===true&&
+      !streamSelection.current&&!streamGridSelection.current;
     move(first,count,records=>{
       if(visibleGrid())return;
-      const y=scrollPane.scrollTop,goal=layout.locate(y+h*.4);
+      const y=scrollPane.scrollTop;
+      const travel=pendingWheel(false);
+      const goal=travel?null:layout.locate(y+h*.4);
       const bottom=y+h>=scrollPane.scrollHeight-2;
-      const view=goal==null?readingPosition():visible(),old=store.point(view.pos);
+      const view=travel||(goal==null?readingPosition():visible()),old=store.point(view.pos);
       const caret=active?.field?cursor():null,last=caret?cursor(true):null;
       const retain=caret&&visibleField();
       // A keypress or a new selection can race this read. Recompute its
@@ -1362,10 +1389,17 @@ const flow=(()=>{
       else if(mark!=null&&pos!=null&&active?.field===document.activeElement)
         scrollPane.scrollTop+=caretY(active.field)-mark;
       paint();
-    }).then(ok=>{if(ok)schedule()});
+    },moving?'adjacent':'scroll').then(ok=>{if(ok)schedule()});
   }
   hooks.start.push(()=>{
     if(desktop&&window.__rillMac===true){
+      scrollPane.addEventListener('wheel',event=>{
+        const mark=loading?.motion;
+        if(!mark||event.defaultPrevented||event.ctrlKey||event.metaKey||event.deltaMode!==0||!event.deltaY)return;
+        // A reversal scrolls back into the visible text immediately.
+        if(mark.held*event.deltaY<0){loading.motion=null;return}
+        mark.wheel+=event.deltaY;
+      },{passive:true});
       for(const type of ['keydown','beforeinput','input','compositionstart','paste','cut','copy'])
         window.addEventListener(type,resumeInput,true);
       document.addEventListener('focusin',e=>{

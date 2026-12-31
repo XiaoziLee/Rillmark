@@ -47,6 +47,16 @@ const streamReading=(()=>{
     const d=Math.abs(direct)<Math.abs(scaled)?direct:scaled;
     if(Math.abs(d)<view.height)return d;
   }
+  // During an adjacent read the wheel can cross into the compressed
+  // scrollbar. Carry the pixel delta from the previous measured row only
+  // if actual wheel events account for it. A thumb seek must still win.
+  function continuedWheel(mark,view,wheel){
+    if(mark.raw!==view.raw||mark.width!==view.width||mark.height!==view.height||
+       view.top<=0||view.top>=view.span-1)return;
+    const distance=view.top-mark.top+mark.held;
+    if(wheel*distance<=0||Math.abs(wheel-distance)>Math.max(view.height,Math.abs(wheel)*.08))return;
+    return {pos:mark.pos,dy:mark.dy-distance,glyph:mark.glyph};
+  }
   function visits(){
     const recent=[];
     function remember(mark){
@@ -67,5 +77,5 @@ const streamReading=(()=>{
     }
     return {remember,find,clear(){recent.length=0}};
   }
-  return {bookmark,target,delta,visits};
+  return {bookmark,target,delta,continuedWheel,visits};
 })();

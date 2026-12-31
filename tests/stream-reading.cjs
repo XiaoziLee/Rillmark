@@ -4,7 +4,7 @@ const {readFileSync}=require('node:fs');
 const assert=require('node:assert/strict');
 const PAGE=65536;
 const pagePlain=(raw,page)=>(page?raw:raw.replace(/^\ufeff/,'')).replace(/\r\n?/g,'\n');
-const {bookmark,target,delta,visits}=runInNewContext(readFileSync('ui/stream-reading.js','utf8')+'\nstreamReading',
+const {bookmark,target,delta,continuedWheel,visits}=runInNewContext(readFileSync('ui/stream-reading.js','utf8')+'\nstreamReading',
   {TextEncoder,TextDecoder,PAGE,pagePlain});
 const raw='🌙\r\n\r\n河畔的第一段。',text=pagePlain(raw,1);
 const source={text,point:offset=>({page:1,offset}),pieces:[{page:1,entry:{offset:PAGE}}]};
@@ -53,4 +53,16 @@ test('the eight latest reading positions expire on edit, stay in their own view 
   assert.equal(map.find({...mark(6),top:18005}).mark.pos,600);
   assert.equal(map.find({...mark(6),top:18040}).mark.pos,768);
   map.clear();assert.equal(map.find(mark(6)),undefined);
+});
+test('adjacent reads preserve the actual scrolled and held pixels in either direction',()=>{
+  const begin={top:46400,dy:-18,pos:2048,glyph:true,width:755,height:690,raw:false,span:7480000};
+  for(const sign of [-1,1]){
+    const mark={...begin,held:sign*3500};
+    const view={...begin,top:begin.top+sign*2080};
+    const wheel=sign*5580;
+    assert.deepEqual({...continuedWheel(mark,view,wheel)},{pos:2048,dy:-18-sign*5580,glyph:true});
+    for(const changed of [{width:800},{height:810},{raw:true},{top:0},{top:view.span},
+      {top:begin.top+sign*25600}])assert.equal(continuedWheel(mark,{...view,...changed},wheel),undefined);
+    for(const amount of [0,-wheel,sign*120])assert.equal(continuedWheel(mark,view,amount),undefined);
+  }
 });
