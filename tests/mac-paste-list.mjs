@@ -7,6 +7,8 @@ await test(async(p,k,f,q)=>{
   const open=await quoteDocument(p,q);
   for(const mode of ['ordinary','dense','disk']){
     for(const [input,clip,target] of [
+      ['- 左|右\n- 终','- 甲\n- 乙','- 左甲\r\n- 乙右|\n- 终'],
+      ['8. 左|右🌱\n9. 终','1. 甲\n2. 乙','8. 左甲\r\n2. 乙右🌱|\n10. 终'],
       ['8. 左🌱|右\n9. 终','甲\r乙','8. 左🌱甲\r\n   乙\r\n9. |右\n10. 终'],
       ['- 左|右\n- 终','甲\n\n乙','- 左甲\r\n\r\n  乙|\r\n- 右\n- 终'],
       ['- [x] 左|右\n- [ ] 终','甲\n乙','- [x] 左甲\r\n  乙\r\n- [x] |右\n- [ ] 终'],

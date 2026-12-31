@@ -19,6 +19,34 @@ fn append_body(out: &mut String, body: &str, width: usize) {
     }
 }
 
+// When pasting a flat list into the middle of an item, only the first
+// marker joins the existing one. The clipboard owns every later marker.
+// Never consume a checkbox, nested item or ambiguous continuation.
+fn flat_clip(body: &str) -> Option<(&str, i32)> {
+    let mut rows = body.split('\n');
+    let first = rows.next()?;
+    let (n, _) = list_prefix(first)?;
+    if n != indent(first)?
+        || first.starts_with([' ', '\t'])
+        || first[n..].trim().is_empty()
+        || compact_child(first).is_some()
+    {
+        return None;
+    }
+    let mut extra = 0i32;
+    for row in rows {
+        let (width, _) = list_prefix(row)?;
+        if row.starts_with([' ', '\t'])
+            || row[width..].trim().is_empty()
+            || compact_child(row).is_some()
+        {
+            return None;
+        }
+        extra = extra.checked_add(1)?;
+    }
+    (extra > 0).then_some((&body[n..], extra))
+}
+
 pub(crate) fn paste(s: &str, start: usize, end: usize, value: &str) -> Option<Edit> {
     let (a, b) = (byte(s, start)?, byte(s, end)?);
     let begin = s[..a].rfind('\n').map_or(0, |i| i + 1);
@@ -38,8 +66,18 @@ pub(crate) fn paste(s: &str, start: usize, end: usize, value: &str) -> Option<Ed
         return None;
     }
     let body = value.trim_matches('\n');
-    if !body.contains('\n') || list_prefix(body).is_some() {
+    if !body.contains('\n') {
         return None;
+    }
+    if list_prefix(body).is_some() {
+        if b == stop || line.starts_with(' ') {
+            return None;
+        }
+        let (items, extra) = flat_clip(body)?;
+        let mut out = format!("{}{}{}", &s[..a], items, &s[b..stop]);
+        let at = units(&out);
+        out.push_str(&shift_siblings(&s[stop..], line, extra));
+        return Some(caret(out, at));
     }
     let width = indent(line)?;
     let marker = next.strip_suffix("[ ] ").unwrap_or(&next);
@@ -135,6 +173,28 @@ mod tests {
     }
 
     #[test]
+    fn flat_list_keeps_later_markers_and_places_the_caret_after_the_suffix() {
+        check(
+            "- Left|Right\n- End",
+            "- 甲\n- 乙",
+            "- Left甲\n- 乙Right|\n- End",
+        );
+        check(
+            "8. Left|Right\n9. End",
+            "1. 甲\n2. 乙",
+            "8. Left甲\n2. 乙Right|\n10. End",
+        );
+        check(
+            "8. A|🌊\n9. B\n1. C",
+            "- 一\n- 二\n- 三",
+            "8. A一\n- 二\n- 三🌊|\n11. B\n1. C",
+        );
+        for clip in ["- [x] task\n- B", "- a\n  - b", "- a\ntext", "- a\n- "] {
+            assert!(paste("- AB", 3, 3, clip).is_none());
+        }
+    }
+
+    #[test]
     fn paste_changes_only_selected_characters_in_one_verified_item() {
         let s = "8. 🌱XY\n9. Z";
         assert_eq!(
@@ -144,7 +204,7 @@ mod tests {
         for (a, b) in [(0, 0), (4, 5), (5, 4), (5, 8), (40, 40)] {
             assert!(paste(s, a, b, "a\nb").is_none());
         }
-        for clip in ["\n", "a", "x\r\ny", "- one\n- two"] {
+        for clip in ["\n", "a", "x\r\ny", "- one\n  - two"] {
             assert!(paste(s, 5, 5, clip).is_none());
         }
     }
