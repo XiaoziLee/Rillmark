@@ -12,6 +12,7 @@ pub struct PageContext {
     pub line: u64,
     pub column: u64,
     pub line_page: u64,
+    pub line_in_page: u64,
     pub continued: bool,
     /// A possible delimiter is undecided until the physical line ends.
     /// Keep this prefix independent of edits to the incoming page.
@@ -38,6 +39,10 @@ pub struct PageContext {
 struct ListOrder {
     delimiter: char,
     next: u64,
+    // First marker's logical page and row. They remain meaningful when
+    // editing earlier pages changes the global byte or line count.
+    #[serde(default)]
+    origin: [u64; 2],
 }
 
 fn ordered_prefix(line: &[u8]) -> &[u8] {
@@ -57,17 +62,21 @@ fn ordered_prefix(line: &[u8]) -> &[u8] {
 }
 
 impl ListOrder {
-    fn advance(prior: Option<Self>, line: &[u8]) -> Option<Self> {
+    fn advance(prior: Option<Self>, line: &[u8], origin: [u64; 2]) -> Option<Self> {
         let prefix = ordered_prefix(line).strip_suffix(b" ")?;
         let (&mark, digits) = prefix.split_last()?;
         let delimiter = char::from(mark);
-        let current = match prior {
-            Some(order) if order.delimiter == delimiter => order.next,
-            _ => digits.iter().fold(0, |n, d| n * 10 + u64::from(d - b'0')),
+        let (current, origin) = match prior {
+            Some(order) if order.delimiter == delimiter => (order.next, order.origin),
+            _ => (
+                digits.iter().fold(0, |n, d| n * 10 + u64::from(d - b'0')),
+                origin,
+            ),
         };
         Some(Self {
             delimiter,
             next: current + 1,
+            origin,
         })
     }
 }
@@ -177,6 +186,8 @@ pub struct Cursor {
     breaks: u64,
     column: u64,
     line_page: u64,
+    #[serde(default)]
+    line_in_page: u64,
     block: Option<Block>,
     fence: Option<Fence>,
     pending: Fragment,
@@ -208,9 +219,13 @@ impl Cursor {
             && self.pending.prefix.len() as u64 <= self.column
             && self.column <= self.offset
             && self.breaks <= self.offset
+            && self.line_in_page <= self.breaks
             && self.offset < u64::MAX / 2
             && self.list_order.is_none_or(|o| {
-                matches!(o.delimiter, '.' | ')') && o.next <= 999_999_999 + self.breaks
+                matches!(o.delimiter, '.' | ')')
+                    && o.next <= 999_999_999 + self.breaks
+                    && o.origin[0] <= self.line_page
+                    && o.origin[1] <= self.breaks
             })
             && self
                 .block
@@ -359,7 +374,7 @@ impl Cursor {
             _ => "paragraph",
         };
         if kind == "list" && line.first().is_some_and(u8::is_ascii_digit) {
-            self.list_order = ListOrder::advance(order, line);
+            self.list_order = ListOrder::advance(order, line, [self.line_page, self.line_in_page]);
         }
         if self
             .block
@@ -391,7 +406,9 @@ impl Cursor {
             let lone_cr = memchr::memchr_iter(b'\r', rows)
                 .filter(|i| rows.get(i + 1) != Some(&b'\n'))
                 .count();
-            self.breaks += (memchr::memchr_iter(b'\n', rows).count() + lone_cr) as u64;
+            let count = (memchr::memchr_iter(b'\n', rows).count() + lone_cr) as u64;
+            self.breaks += count;
+            self.line_in_page = if last == text.len() { 0 } else { count };
             self.line_page = page + u64::from(last == text.len());
             self.column = (text.len() - last) as u64;
             self.pending = Fragment::default();
@@ -403,6 +420,11 @@ impl Cursor {
 
     fn feed_lines(&mut self, page: u64, text: &[u8]) {
         let mut start = 0;
+        let first = self.breaks;
+        if self.column == 0 && !text.is_empty() {
+            self.line_page = page;
+            self.line_in_page = 0;
+        }
         for end in memchr::memchr2_iter(b'\n', b'\r', text) {
             if end < start {
                 continue;
@@ -426,6 +448,11 @@ impl Cursor {
                 start += 1;
             }
             self.line_page = page + u64::from(start == text.len());
+            self.line_in_page = if start == text.len() {
+                0
+            } else {
+                self.breaks - first
+            };
         }
         if start < text.len() {
             self.pending.append(&text[start..]);
@@ -486,6 +513,7 @@ impl Cursor {
             line: self.breaks + 1,
             column: self.column,
             line_page: self.line_page,
+            line_in_page: self.line_in_page,
             continued: self.column > 0,
             fence_prefix: self.pending_fence(),
             breaks: 0,
@@ -530,11 +558,27 @@ mod tests {
                 scan.context(2).list_order,
                 Some(ListOrder {
                     delimiter: '.',
-                    next: 13
+                    next: 13,
+                    origin: [u64::from(i == 0), 0]
                 })
             );
         }
     }
+    #[test]
+    fn list_origin_tracks_the_page_and_row_containing_the_first_digit() {
+        let mut scan = Cursor::default();
+        scan.consume(0, b"\xef\xbb\xbfheading\r\n\r\n> fir\n\n1");
+        scan.consume(1, b"2. a\n1. b\r\n1.");
+        scan.consume(2, b" c\n1. d\n");
+        let order = scan.context(3).list_order.unwrap();
+        assert_eq!(order.origin, [0, 4]);
+        assert_eq!(order.next, 16);
+        scan.consume(3, b"\r\n12. e\n1. f\n");
+        let order = scan.context(4).list_order.unwrap();
+        assert_eq!(order.origin, [3, 1]);
+        assert_eq!(order.next, 14);
+    }
+
     #[test]
     fn order_resets_at_structural_changes_and_prefix_omits_labels() {
         for boundary in [
@@ -555,7 +599,8 @@ mod tests {
             row.list_order,
             Some(ListOrder {
                 delimiter: ')',
-                next: 6
+                next: 6,
+                origin: [0, 2]
             })
         );
         assert_eq!(row.list_prefix, "1) ");

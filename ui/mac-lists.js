@@ -5,13 +5,14 @@ const macLists=(()=>{
   // The scanner stops before this page. Complete a cut marker using only
   // the live first line, which can differ from the saved file.
   function priorOrder(text,meta){
-    const order=meta?.listOrder;
+    const order=macListStarts.continued(meta?.listOrder);
     if(!meta?.continued)return order;
     if(!meta.listPrefix)return;
     const match=/^(\d{1,9})([.)]) /.exec(meta.listPrefix+text.slice(0,11));
     if(!match)return;
     const delimiter=match[2];
-    return {delimiter,next:1+(order?.delimiter===delimiter?order.next:Number(match[1]))};
+    if(order?.delimiter===delimiter)return {delimiter,next:1+order.next};
+    return macListStarts.continued({delimiter,next:1+Number(match[1]),origin:[meta.linePage,meta.lineInPage]});
   }
   // Rust groups physical lines into small independent render requests.
   // Count siblings once, outside the mount/scroll path, without modifying

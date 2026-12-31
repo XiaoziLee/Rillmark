@@ -10,6 +10,17 @@ const macListStarts=(()=>{
     const {page,offset}=point(at);
     return starts.find(s=>s.page===page&&s.offset===offset&&state.text.startsWith(s.token,at))?.number;
   }
+  function rowAt(text,offset){
+    let row=0;
+    for(let i=text.indexOf('\n');i>=0&&i<offset;i=text.indexOf('\n',i+1))row++;
+    return row;
+  }
+  function continued(order){
+    if(!order?.origin||!starts.length||!state.large)return order;
+    const [page,row]=order.origin;
+    const start=starts.find(s=>s.page===page&&s.row===row&&s.token.endsWith(order.delimiter+' '));
+    return start?{...order,next:order.next+start.number-parseInt(start.token,10)}:order;
+  }
   function pull(block,list,text){
     if(!list||!['ol','ul'].includes(list.tag)||block.listPart?.previous||list.rows[0].level||
        list.rows.length===1&&block.listPart?.after)return;
@@ -59,7 +70,8 @@ const macListStarts=(()=>{
       const {at,number,token}=pending;
       const {page,offset}=point(at);
       starts=starts.filter(s=>s.page!==page||s.offset!==offset);
-      starts.push({page,offset,number,token});
+      const row=state.large?rowAt(flow.store.pieces.find(p=>p.page===page).plain,offset):undefined;
+      starts.push({page,offset,number,token,row});
     }
     // Coalesced keystrokes have one pre-edit state and one final state.
     entry.listStarts={before:entry.listStarts?.before??before,after:starts};
@@ -79,9 +91,12 @@ const macListStarts=(()=>{
         const n=Math.min(old.length,next.length);
         while(a<n&&old[a]===next[a])a++;
         while(b<n-a&&old.at(-b-1)===next.at(-b-1))b++;
-        spans.set(page,[a,old.length-a-b,next.length-a-b]);
+        spans.set(page,{at:a,cut:old.length-a-b,add:next.length-a-b,next});
       }
-      return shift(s,...spans.get(page));
+      const {at,cut,add,next}=spans.get(page);
+      const moved=shift(s,at,cut,add);
+      if(moved&&moved!==s)moved.row=rowAt(next,moved.offset);
+      return moved;
     });
   }
   function replay(entry,backwards){
@@ -93,5 +108,5 @@ const macListStarts=(()=>{
       if(list)list.start=b.listStart;
     }
   });
-  return {number,pull,replace,split,splice,pages,replay};
+  return {number,continued,pull,replace,split,splice,pages,replay};
 })();

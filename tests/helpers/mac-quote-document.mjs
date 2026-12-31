@@ -7,6 +7,16 @@ export async function quoteDocument(p,q){
     window.__rillMac=true;
     window.ipc={postMessage:async raw=>{
       const {op,id,first,count,documentId}=JSON.parse(raw);
+      if(op==='readIndex'){
+        let cursor,rows=[];
+        for(let i=0;i<first+count;i+=4){
+          const pages=await readWebPages(disk,i,Math.min(4,first+count-i));
+          const scan=call({op:'scanContext',pages,cursor});
+          cursor=scan.cursor;
+          rows.push(...scan.pages.filter(row=>row.page>=first));
+        }
+        rillNative({type:'indexData',id,documentId,pages:rows});
+      }
       if(op==='readWindow')rillNative({type:'windowData',id,documentId,pages:await readWebPages(disk,first,count)});
     }};
   });
