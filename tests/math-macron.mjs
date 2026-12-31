@@ -144,3 +144,22 @@ await test(async(p,k,f,q)=>{
   assert.equal(await p.evaluate(()=>state.text),text);
 });
 console.log('Short bars on 85 symbols retain their MathML operators and TeX spacing in WebKit and styled HTML');
+
+// The same TeX italic correction must be present under a full-width
+// line. The bar glyph's own advance must not set a minimum for i or l.
+if(browserType.name()==='webkit')await test(async(p,k,f,q)=>{
+  const text=samples.map(([c])=>'$\\overline{'+c+'}$ $\\underline{'+c+'}$').join(' ');
+  await p.evaluate(text=>{state.inline=true;loadFile({name:'记号.md',text})},text);
+  for(const size of [16,24,36,48]){
+    const rows=await q('#paper math').evaluateAll(async(ms,px)=>{
+      for(const m of ms)m.style.fontSize=px+'px';
+      ms[0].getBoundingClientRect();await document.fonts.ready;
+      return ms.map(m=>m.getBoundingClientRect().width*10/px);
+    },size);
+    assert.equal(rows.length,2*samples.length);
+    const errors=rows.map((width,i)=>Math.abs(width-samples[Math.floor(i/2)][1]));
+    const worst=errors.indexOf(Math.max(...errors));
+    assert.ok(errors[worst]<.25,JSON.stringify({size,symbol:samples[Math.floor(worst/2)],width:rows[worst]}));
+    console.log(size+'px: 170 rules, maximum width error '+errors[worst].toFixed(3)+'pt');
+  }
+});

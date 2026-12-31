@@ -91,6 +91,31 @@ math mtext a[data-equation] {color:inherit;text-decoration:none}
   }
   math mover.rm-mark-vec > mo {margin-inline:-.5135em;--rm-mark-shift:.1em}
   math mover.rm-mark-check > mo {margin-top:-.545em}
+  /* WebKit's combining low line can be wider than its base or touch
+     the letter. Let the base set the width. A TeX overbar reserves five
+     rule thicknesses, including the ink. A border also works in print. */
+  math :is(mover,munder):has(> mo.rm-accent-line) {
+    position:relative;--rm-line-gap:clamp(.1em, .2em - 1px, .16em);
+  }
+  @media (min-resolution:2dppx) {
+    math :is(mover,munder):has(> mo.rm-accent-line) {--rm-line-gap:.16em}
+  }
+  math mover:has(> mo.rm-accent-line) {
+    border-top:.04em solid currentColor;padding-top:var(--rm-line-gap);
+  }
+  math munder:has(> mo.rm-accent-line) {
+    border-bottom:.04em solid currentColor;padding-bottom:var(--rm-line-gap);
+  }
+  math mo.rm-accent-line {position:absolute;opacity:0;pointer-events:none}
+  /* A line is not a script. Retain the inline radical's clearance when
+     a formula gains a rule, without touching nested or indexed roots. */
+  math:not([display=block]) > :is(mover,munder):has(> mo.rm-accent-line) > msqrt > .rm-short-root {
+    padding-top:var(--rm-ruled-root-gap,0em);
+  }
+  math .rm-short-root.rm-x-height {--rm-ruled-root-gap:.235em}
+  math .rm-short-root.rm-intermediate {--rm-ruled-root-gap:.14em}
+  math .rm-short-root.rm-ascender {--rm-ruled-root-gap:.11em}
+  math mn.rm-short-root {--rm-ruled-root-gap:.114em}
   math mover:has(> .rm-macron) {position:relative}
   math .rm-bar-italic {margin-right:var(--rm-ic)}
   math .rm-macron > mo {position:absolute;opacity:0;pointer-events:none}

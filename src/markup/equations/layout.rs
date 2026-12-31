@@ -867,6 +867,19 @@ fn mark_operators(html: String) -> String {
             start = index + consumed;
             continue;
         }
+        // Both \overline and \underline use the combining low line.
+        // As an accent it has no left or right operator spacing. Match
+        // only the generated stretchy mark, never plain text or \bar.
+        const LINE: &str = " stretchy=\"true\">\u{0332}</mo>";
+        if let Some(tail) = tag.strip_prefix(LINE)
+            && (tail.starts_with("</mover>") || tail.starts_with("</munder>"))
+        {
+            waves::line_base(&html[start..index], &mut out, tail.starts_with("</munder>"));
+            out.push_str(r#"<mo class="rm-accent-line" lspace="0" rspace="0""#);
+            out.push_str(LINE);
+            start = index + 3 + LINE.len();
+            continue;
+        }
         if let Some((glyph, len)) = wide_accent(tag) {
             let prefix = &html[start..index];
             let wave = if glyph == "˜" {
@@ -951,6 +964,30 @@ fn mark_operators(html: String) -> String {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn overlines_and_underlines_stay_with_their_base_in_scripts_and_groups() {
+        let expr = r"\overline{x}+\underline{AB}+\overline{\overline{i}}+a_{\underline{g}}+\bar{x}";
+        for delim in ["$", "$$"] {
+            let html = &render(&format!("{delim}{expr}{delim}"), true)[0].html;
+            let mark = "<mo class=\"rm-accent-line\" lspace=\"0\" rspace=\"0\" stretchy=\"true\">\u{0332}</mo>";
+            assert_eq!(html.matches(mark).count(), 5, "{html}");
+            assert_eq!(html.matches("rm-macron").count(), 1, "{html}");
+            assert!(html.contains(r#"<mi class="rm-kern-B">B</mi>"#));
+            assert!(html.contains(r#"<mi class="rm-kern-g">g</mi>"#));
+            assert!(html.contains(&format!("{mark}</mover>{mark}</mover>")));
+            assert!(html.contains(&format!("{mark}</munder></msub>")));
+        }
+    }
+
+    #[test]
+    fn low_line_is_not_decorated_outside_generated_stretchy_accents() {
+        let raw = concat!(
+            "<mtext>a\u{0332}</mtext><mo stretchy=\"true\">\u{0332}</mo>",
+            "<mover><mi>x</mi><mo stretchy=\"false\">\u{0332}</mo></mover>"
+        );
+        assert_eq!(super::mark_operators(raw.into()), raw);
+    }
 
     #[test]
     fn compound_limit_terminal_italics_do_not_add_space_before_indices() {

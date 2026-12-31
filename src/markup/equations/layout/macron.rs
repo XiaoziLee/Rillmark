@@ -42,6 +42,38 @@ fn skew(c: char) -> Option<i8> {
     })
 }
 
+fn correction(c: char) -> usize {
+    // The Latin advances are shared with wide accents. Greek advances
+    // below include the remaining italic correction in Latin Modern Math.
+    match c {
+        'β' => 53,
+        'γ' => 55,
+        'δ' => 39,
+        'ζ' => 73,
+        'θ' => 28,
+        'ν' => 64,
+        'ξ' => 46,
+        'τ' => 114,
+        'η' | 'π' | 'σ' | 'υ' | 'ψ' | 'ω' => 36,
+        _ => 0,
+    }
+}
+
+pub(super) fn variable(out: &mut String, tag: &str, c: char) {
+    let correction = correction(c);
+    if c.is_ascii_alphabetic() {
+        write!(out, r#"<mi class="rm-kern-{c}">{c}</mi>"#).unwrap();
+    } else if correction > 0 {
+        write!(
+            out,
+            r#"<mi class="rm-bar-italic" style="--rm-ic:.{correction:03}em">{c}</mi>"#
+        )
+        .unwrap();
+    } else {
+        write!(out, "<{tag}>{c}</{tag}>").unwrap();
+    }
+}
+
 pub(super) fn emit(source: &str, before: &str, out: &mut String) -> Option<usize> {
     let tail = source.strip_prefix(OPEN)?;
     let (tag, body) = if let Some(s) = tail.strip_prefix("<mi>") {
@@ -70,20 +102,7 @@ pub(super) fn emit(source: &str, before: &str, out: &mut String) -> Option<usize
         r#"<mo stretchy="false">¯"# => "bar",
         _ => return None,
     };
-    // The Latin advances are shared with wide accents. Greek advances
-    // below include the remaining italic correction in Latin Modern Math.
-    let correction = match c {
-        'β' => 53,
-        'γ' => 55,
-        'δ' => 39,
-        'ζ' => 73,
-        'θ' => 28,
-        'ν' => 64,
-        'ξ' => 46,
-        'τ' => 114,
-        'η' | 'π' | 'σ' | 'υ' | 'ψ' | 'ω' => 36,
-        _ => 0,
-    };
+    let correction = correction(c);
     if kind != "bar" {
         out.push_str(before);
         let kern = if c.is_ascii_alphabetic() {
@@ -124,17 +143,7 @@ pub(super) fn emit(source: &str, before: &str, out: &mut String) -> Option<usize
     };
     out.push_str(before);
     out.push_str(OPEN);
-    if c.is_ascii_alphabetic() {
-        write!(out, r#"<mi class="rm-kern-{c}">{c}</mi>"#).unwrap();
-    } else if correction > 0 {
-        write!(
-            out,
-            r#"<mi class="rm-bar-italic" style="--rm-ic:.{correction:03}em">{c}</mi>"#
-        )
-        .unwrap();
-    } else {
-        write!(out, "<{tag}>{c}</{tag}>").unwrap();
-    }
+    variable(out, tag, c);
     write!(out,r#"<mrow class="rm-macron" style="--rm-skew:{skew}">{MARK}<mspace width="0" height="{height}em"></mspace><mtext aria-hidden="true"></mtext></mrow></mover>"#).unwrap();
     Some(consumed)
 }

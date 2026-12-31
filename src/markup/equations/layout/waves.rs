@@ -27,6 +27,25 @@ enum Row {
     Letters { lower: bool, advance: usize },
 }
 
+// A rule follows the measured nucleus with no minimum width. Include
+// the same italic correction as a short macron, even for a single W.
+pub(super) fn line_base(before: &str, out: &mut String, under: bool) {
+    let open = if under { UNDER } else { OVER };
+    if emit_row(before, out, open, false).is_some() {
+        return;
+    }
+    if let Some(head) = before.strip_suffix("</mi>")
+        && let Some(c) = head.chars().next_back()
+        && let Some(prefix) = head[..head.len() - c.len_utf8()].strip_suffix("<mi>")
+        && prefix.ends_with(open.strip_suffix("<mrow>").unwrap())
+    {
+        out.push_str(prefix);
+        super::macron::variable(out, "mi", c);
+    } else {
+        out.push_str(before);
+    }
+}
+
 // TeX includes the same italic advances in a brace as in a wide accent.
 // Restrict this path to sums. Short single letters retain the brace minimum.
 pub(super) fn brace_row(before: &str, out: &mut String, under: bool) {
