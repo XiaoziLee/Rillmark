@@ -59,16 +59,18 @@ fn correction(c: char) -> usize {
     }
 }
 
-pub(super) fn variable(out: &mut String, tag: &str, c: char) {
+pub(super) fn variable(out: &mut String, tag: &str, c: char, extra: &str) {
     let correction = correction(c);
     if c.is_ascii_alphabetic() {
-        write!(out, r#"<mi class="rm-kern-{c}">{c}</mi>"#).unwrap();
+        write!(out, r#"<mi class="rm-kern-{c}{extra}">{c}</mi>"#).unwrap();
     } else if correction > 0 {
         write!(
             out,
-            r#"<mi class="rm-bar-italic" style="--rm-ic:.{correction:03}em">{c}</mi>"#
+            r#"<mi class="rm-bar-italic{extra}" style="--rm-ic:.{correction:03}em">{c}</mi>"#
         )
         .unwrap();
+    } else if let Some(class) = extra.strip_prefix(' ') {
+        write!(out, r#"<mi class="{class}">{c}</mi>"#).unwrap();
     } else {
         write!(out, "<{tag}>{c}</{tag}>").unwrap();
     }
@@ -143,7 +145,7 @@ pub(super) fn emit(source: &str, before: &str, out: &mut String) -> Option<usize
     };
     out.push_str(before);
     out.push_str(OPEN);
-    variable(out, tag, c);
+    variable(out, tag, c, "");
     write!(out,r#"<mrow class="rm-macron" style="--rm-skew:{skew}">{MARK}<mspace width="0" height="{height}em"></mspace><mtext aria-hidden="true"></mtext></mrow></mover>"#).unwrap();
     Some(consumed)
 }

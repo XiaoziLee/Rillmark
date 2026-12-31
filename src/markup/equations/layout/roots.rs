@@ -2,6 +2,32 @@
 //! Restrict the adjustment to known display shapes and fixed-size variants.
 use super::{index_spacing, short_base};
 
+// TeX includes the terminal italic correction under the rule. Only
+// complete one-letter inline roots qualify. In particular, the same
+// glyphs in a script, a quotient or a nested sign use other metrics.
+pub(super) fn inline_letter(rest: &str, ruled: bool) -> Option<(char, &'static str)> {
+    let body = rest.strip_prefix("<mi>")?;
+    let c = body.chars().next()?;
+    let tail = body[c.len_utf8()..].strip_prefix("</mi></msqrt>")?;
+    if ruled && !tail.starts_with("<mo stretchy=\"true\">\u{0332}</mo>") {
+        return None;
+    }
+    let class = match c {
+        'A' => " rm-short-root rm-root-apex",
+        'B'..='P' | 'R'..='Z' | 'k' | 'l' | 'δ' | 'θ' | 'λ' => " rm-short-root rm-ascender",
+        'g' | 'q' | 'γ' | 'η' | 'μ' | 'ρ' | 'χ' => {
+            " rm-short-root rm-intermediate rm-descending-root"
+        }
+        'r' | 'v' | 'w' | 'ϵ' | 'ι' | 'κ' | 'ν' | 'τ' | 'υ' | 'ω' => {
+            " rm-short-root rm-x-height"
+        }
+        'j' => " rm-root-j",
+        'f' | 'β' | 'ζ' | 'ξ' | 'ψ' => "",
+        _ => return None,
+    };
+    Some((c, class))
+}
+
 // Display style in a 10pt Computer Modern article. The small sign and
 // its extra rule clearance occupy 10.39996pt. TeX divides unused space
 // equally above and below the base, so the upper edge depends on the
@@ -396,6 +422,44 @@ pub(super) fn mark_chains(html: String) -> String {
 #[cfg(test)]
 mod tests {
     use crate::markup::render;
+
+    #[test]
+    fn single_inline_root_spacing_uses_the_letter_and_preserves_the_operator() {
+        let html = &render(
+            r"$\sqrt{V}+\sqrt{\nu}+\sqrt{j}+\sqrt{\mu}+\overline{\sqrt{A}}$",
+            true,
+        )[0]
+        .html;
+        assert_eq!(html.matches("<msqrt>").count(), 5);
+        assert_eq!(html.matches("</msqrt>").count(), 5);
+        assert!(
+            html.contains("rm-kern-V rm-short-root rm-ascender"),
+            "{html}"
+        );
+        assert!(
+            html.contains(
+                r#"rm-bar-italic rm-short-root rm-x-height" style="--rm-ic:.064em">ν</mi>"#
+            )
+        );
+        assert!(html.contains("rm-kern-j rm-root-j"));
+        assert!(html.contains("rm-descending-root\">μ</mi>"));
+        assert!(html.contains("rm-root-apex\">A</mi>"));
+        assert!(!html.contains("rm-root-box"));
+    }
+
+    #[test]
+    fn inline_root_metrics_do_not_cross_formula_boundaries_or_script_levels() {
+        for expr in [
+            r"$$\sqrt{V}$$",
+            r"$\sqrt[3]{V}+\sqrt{V+V}+\sqrt{\sqrt{V}}$",
+            r"$x_{\sqrt{V}}+\frac{1}{\sqrt{V}}+\sqrt{V^2}$",
+            r"$\hat{\sqrt{V}}+\sqrt{\text{V}}+\sqrt{\mathbf{V}}$",
+        ] {
+            let html = &render(expr, true)[0].html;
+            assert!(html.contains("<math"), "{expr}");
+            assert!(!html.contains("rm-kern-V"), "{expr}: {html}");
+        }
+    }
 
     #[test]
     fn reserve_only_known_text_height_display_radicals() {

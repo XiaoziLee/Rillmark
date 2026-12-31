@@ -428,6 +428,19 @@ fn mark_display_shapes(html: String) -> String {
         }
         let content = index + "<msqrt>".len();
         let base = &html[content..];
+        if !display
+            && !indexed
+            && (depth == 2
+                || depth == 3
+                    && (html[..index].ends_with(r#"<mover accent="true">"#)
+                        || html[..index].ends_with(r#"<munder accentunder="true">"#)))
+            && let Some((letter, class)) = roots::inline_letter(base, depth == 3)
+        {
+            out.push_str(&html[from..content]);
+            macron::variable(&mut out, "mi", letter, class);
+            from = content + "<mi></mi>".len() + letter.len_utf8();
+            continue;
+        }
         let pair = base.starts_with("<mrow>");
         let power = display && depth == 2 && base.starts_with("<msup>");
         let (parsed, marker, length) = if pair {
@@ -1330,7 +1343,14 @@ mod tests {
         let expr = r"\sqrt{y}\sqrt{z}\sqrt{k}\sqrt{\theta}\sqrt{\sigma}\sqrt[3]{p}\sqrt{i}\sqrt{x}";
         for (delim, inline) in [("$", true), ("$$", false)] {
             let html = &render(&format!("{delim}{expr}{delim}"), inline)[0].html;
-            assert_eq!(html.matches("rm-italic-base").count(), 5, "{html}");
+            if inline {
+                // The two measured advances replace the shared .04em gap.
+                assert_eq!(html.matches("rm-italic-base").count(), 3, "{html}");
+                assert!(html.contains(r#"rm-kern-k rm-short-root rm-ascender">k"#));
+                assert!(html.contains(r#"style="--rm-ic:.028em">θ"#));
+            } else {
+                assert_eq!(html.matches("rm-italic-base").count(), 5, "{html}");
+            }
             assert_eq!(html.matches("rm-descending-root").count(), 2, "{html}");
             assert!(
                 html.contains(r#"rm-italic-base rm-descending-root">y"#),

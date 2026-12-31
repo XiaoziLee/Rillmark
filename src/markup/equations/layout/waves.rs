@@ -40,7 +40,7 @@ pub(super) fn line_base(before: &str, out: &mut String, under: bool) {
         && prefix.ends_with(open.strip_suffix("<mrow>").unwrap())
     {
         out.push_str(prefix);
-        super::macron::variable(out, "mi", c);
+        super::macron::variable(out, "mi", c, "");
     } else {
         out.push_str(before);
     }

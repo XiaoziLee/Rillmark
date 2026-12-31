@@ -116,6 +116,10 @@ math mtext a[data-equation] {color:inherit;text-decoration:none}
   math .rm-short-root.rm-intermediate {--rm-ruled-root-gap:.14em}
   math .rm-short-root.rm-ascender {--rm-ruled-root-gap:.11em}
   math mn.rm-short-root {--rm-ruled-root-gap:.114em}
+  /* The pointed apex of A and the dotted descender j have different
+     ink extents from the straight-sided capitals and plain descenders. */
+  math msqrt > .rm-root-apex {padding-top:.083em;--rm-ruled-root-gap:.083em}
+  math msqrt > .rm-root-j {padding-top:.028em}
   math mover:has(> .rm-macron) {position:relative}
   math .rm-bar-italic {margin-right:var(--rm-ic)}
   math .rm-macron > mo {position:absolute;opacity:0;pointer-events:none}
