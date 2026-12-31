@@ -28,12 +28,15 @@ fn numeral_width(text: &str, digit: f32, point: f32) -> Option<f32> {
 }
 
 // TeX Live 2026: 10pt article, \setbox0=\hbox{$\scriptscriptstyle x$}.
-// Width in thousandths of a point, including italic correction, a-z,A-Z.
-const DEEP: [u16; 52] = [
-    3872, 3167, 3247, 3699, 3385, 4010, 3682, 4138, 2668, 3236, 3872, 2402, 6140, 4404, 3514, 3699,
-    3474, 3530, 3351, 2818, 4230, 3791, 5179, 3958, 3832, 3628, 5181, 5418, 5320, 5723, 5292, 5205,
-    5320, 5924, 3517, 4340, 6035, 4778, 6965, 5924, 5411, 5245, 5411, 5158, 4535, 5030, 5265, 5528,
-    7264, 5948, 5510, 5056,
+// Width in points, including italic correction, a-z,A-Z. Preserve
+// precision through a whole product before rounding to MathML ems.
+const DEEP: [f32; 52] = [
+    3.87215, 3.16667, 3.24713, 3.69852, 3.38509, 4.01045, 3.68231, 4.13779, 2.66785, 3.23586,
+    3.87157, 2.40164, 6.14014, 4.40399, 3.51392, 3.69855, 3.47397, 3.53014, 3.35072, 2.81831,
+    4.23040, 3.79053, 5.17947, 3.95836, 3.83220, 3.62848, 5.18063, 5.41846, 5.32020, 5.72299,
+    5.29173, 5.20493, 5.32020, 5.92366, 3.51738, 4.34030, 6.03479, 4.77783, 6.96533, 5.92366,
+    5.41118, 5.24484, 5.41116, 5.15805, 4.53476, 5.02959, 5.26460, 5.52786, 7.26400, 5.94800,
+    5.51048, 5.05562,
 ];
 
 // The same scriptstyle Latin base omits its italic correction before
@@ -74,7 +77,7 @@ fn deep(c: u8) -> (f32, f32) {
     if c.is_ascii_digit() {
         return (3.40283, 3.22221);
     }
-    let width = f32::from(DEEP[latin(c)]) / 1000.;
+    let width = DEEP[latin(c)];
     let height = if matches!(c, b'i' | b'j') {
         3.33234
     } else {
@@ -505,9 +508,9 @@ mod tests {
     #[test]
     fn unsupported_fraction_subscripts_keep_native_layout() {
         for src in [
-            r"$\frac{x_{ijk}}{y_j}$",
+            r"$\frac{x_{i\,jk}}{y_j}$",
             r"$\frac{x_{\aleph}}{1}$",
-            r"$\frac{x_{ijk}^2}{y_j}$",
+            r"$\frac{x_{ij_k}^2}{y_j}$",
             r"$\frac{x_i^{n+1+k}}{y_j}$",
             r"$$\frac{x_i}{x_j}$$",
             r"$\dfrac{x_i}{y_j}$",

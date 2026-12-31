@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn mixed_roots_do_not_partially_style_unsupported_arguments() {
         for tex in [
-            r"$\frac{1+\sqrt{x^2+y^{n+2k}}}{2a}$",
+            r"$\frac{1+\sqrt{x^2+y^{n+2k+1}}}{2a}$",
             r"$\frac{a-\sqrt{x+\sqrt{y}}}{2a}$",
             r"$\frac{-b+\sqrt{b^2-4a\,c}}{2a}$",
             r"$\frac{a+\sqrt{x}}{2\,b}$",
@@ -447,7 +447,7 @@ mod tests {
         // a different advance for plus and minus in the radicand.
         assert_eq!(html.matches(r#"height="0.91670em""#).count(), 2, "{html}");
         for src in [
-            r"$\frac{1}{\sqrt{x^2+y_{ijk}^2}}$",
+            r"$\frac{1}{\sqrt{x^2+y_{ij_k}^2}}$",
             r"$\frac{1}{\sqrt{x_{i_j}}}$",
             r"$\frac{1}{\sqrt{x^{n^2}}}$",
             r"$\frac{1}{\sqrt{1+x+2+3+4+5+6+7+8}}$",

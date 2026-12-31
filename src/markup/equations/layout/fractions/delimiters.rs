@@ -467,6 +467,7 @@ mod tests {
         for (expr, tall, count) in [
             (r"\left(\frac{x_i}{1}\right)", false, 1),
             (r"\left(\frac{x_{ij}}{1}\right)", false, 1),
+            (r"\left(\frac{x_{ijk}}{1}\right)", false, 1),
             (r"\left(\frac{1}{x_{i+1}}\right)", true, 1),
             (r"\left(\frac{1}{x_i}\right)", true, 1),
             (r"\left(\frac{x_1+x_2}{2}\right)", false, 2),
@@ -487,7 +488,7 @@ mod tests {
             assert_eq!(html.matches("<msub>").count(), count, "{expr} {html}");
         }
         for src in [
-            r"$\left(\frac{x_{ijk}}{1}\right)$",
+            r"$\left(\frac{x_{i\,jk}}{1}\right)$",
             r"$\left(\frac{1}{x_{i+1+j}}\right)$",
             r"$$\left(\frac{x_i}{1}\right)$$",
         ] {

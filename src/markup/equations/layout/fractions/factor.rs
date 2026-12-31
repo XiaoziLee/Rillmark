@@ -982,8 +982,8 @@ mod tests {
         for src in [
             r"$\frac{\left|x\right|_2}{2}$",
             r"$\frac{\lvert x\rVert_2^2}{2}$",
-            r"$\frac{|x|_{abcd}}{2}$",
-            r"$\frac{|x|_{ijk}^2}{2}$",
+            r"$\frac{|x|_{ab\,cd}}{2}$",
+            r"$\frac{|x|_{ij_k}^2}{2}$",
         ] {
             let h = &render(src, true)[0].html;
             assert!(

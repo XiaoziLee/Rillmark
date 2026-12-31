@@ -8,12 +8,20 @@ use std::fmt::Write;
 enum Item<'a> {
     Single(Glyph),
     Number(&'a str, f32),
+    Sign(char),
 }
 
 impl<'a> Item<'a> {
     fn read(src: &'a str) -> Option<(Self, &'a str)> {
         if let Some((glyph, rest)) = Glyph::read(src) {
             return Some((Self::Single(glyph), rest));
+        }
+        if let Some(op) = src.strip_prefix(r#"<mo lspace="0" rspace="0">"#) {
+            let sign = op.chars().next().filter(|c| matches!(c, '+' | '−'))?;
+            return Some((
+                Self::Sign(sign),
+                op[sign.len_utf8()..].strip_prefix("</mo>")?,
+            ));
         }
         let (text, rest) = src.strip_prefix("<mn>")?.split_once("</mn>")?;
         let width = super::numeral_width(text, super::deep(b'0').0, 2.29169)?;
@@ -23,6 +31,8 @@ impl<'a> Item<'a> {
     fn size(self) -> (f32, f32, f32) {
         match self {
             Self::Single(g) => (g.width, g.height, g.depth),
+            // No binary glue in scriptscriptstyle. The minus is wider.
+            Self::Sign(c) => (if c == '+' { 5.13898 } else { 5.41673 }, 3.33336, 0.83336),
             Self::Number(_, width) => (width, super::deep(b'0').1, 0.),
         }
     }
@@ -31,120 +41,96 @@ impl<'a> Item<'a> {
         write!(out, r#"<mpadded width="{:.5}em">"#, self.size().0 / 5.).unwrap();
         match self {
             Self::Single(g) => g.write(out),
+            Self::Sign(c) => write!(out, r#"<mo lspace="0" rspace="0">{c}</mo>"#).unwrap(),
             Self::Number(s, _) => write!(out, "<mn>{s}</mn>").unwrap(),
         }
         out.push_str("</mpadded>");
     }
 }
 
-// The two items in -2t and 2-t have the same advances. Preserve where
-// the sign belongs when writing the adjusted MathML.
+// Keep the measured row as a slice of the original MathML. This avoids
+// copying an array of glyphs into every factor of a paired script.
 #[derive(Clone, Copy)]
-enum Sign {
-    Prefix(char),
-    Between(char),
-}
-
-impl Sign {
-    fn read(row: &str) -> Option<(char, &str)> {
-        let op = row.strip_prefix(r#"<mo lspace="0" rspace="0">"#)?;
-        let c = op.chars().next()?;
-        if !matches!(c, '+' | '−') {
-            return None;
-        }
-        Some((c, op[c.len_utf8()..].strip_prefix("</mo>")?))
-    }
-
-    fn symbol(self) -> char {
-        match self {
-            Self::Prefix(c) | Self::Between(c) => c,
-        }
-    }
-
-    // No implicit binary glue at this size. The 5pt minus is wider than the plus.
-    fn advance(self) -> f32 {
-        if self.symbol() == '+' {
-            5.13898
-        } else {
-            5.41673
-        }
-    }
-
-    fn write(self, out: &mut String) {
-        write!(
-            out,
-            r#"<mpadded width="{:.5}em"><mo lspace="0" rspace="0">{}</mo></mpadded>"#,
-            self.advance() / 5.,
-            self.symbol(),
-        )
-        .unwrap();
-    }
+enum Content<'a> {
+    Atom(Item<'a>),
+    Row(&'a str),
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Label<'a> {
-    first: Option<Item<'a>>,
-    sign: Option<Sign>,
-    last: Item<'a>,
+    content: Content<'a>,
+    size: (f32, f32, f32),
 }
 
 impl<'a> Label<'a> {
     pub(super) fn read(input: &'a str) -> Option<(Self, &'a str)> {
-        if !input.starts_with(UPRIGHT)
-            && let Some(row) = input.strip_prefix("<mrow>")
-        {
-            let (prefix, row) =
-                Sign::read(row).map_or((None, row), |(c, tail)| (Some(Sign::Prefix(c)), tail));
-            let (item, row) = Item::read(row)?;
-            if prefix.is_some()
-                && let Some(rest) = row.strip_prefix("</mrow>")
-            {
-                return Some((
-                    Self {
-                        first: None,
-                        sign: prefix,
-                        last: item,
-                    },
-                    rest,
-                ));
+        let Some(row) = input
+            .strip_prefix("<mrow>")
+            .filter(|_| !input.starts_with(UPRIGHT))
+        else {
+            let (item, rest) = Item::read(input)?;
+            if matches!(item, Item::Sign(_)) {
+                return None;
             }
-            let (sign, row) = match prefix {
-                Some(_) => (prefix, row),
-                None => {
-                    Sign::read(row).map_or((None, row), |(c, tail)| (Some(Sign::Between(c)), tail))
+            return Some((
+                Self {
+                    content: Content::Atom(item),
+                    size: item.size(),
+                },
+                rest,
+            ));
+        };
+        // Accept a bounded product with at most one prefix or infix
+        // sign. Nested scripts, explicit spacing and operators still
+        // belong to the general renderer. Consume the complete row.
+        let mut rest = row;
+        let mut factors = 0;
+        let mut signed = false;
+        let mut last_sign = false;
+        let (mut width, mut height, mut depth) = (0., 0_f32, 0_f32);
+        while !rest.starts_with("</mrow>") {
+            let (item, next) = Item::read(rest)?;
+            last_sign = matches!(item, Item::Sign(_));
+            if last_sign {
+                if signed {
+                    return None;
                 }
-            };
-            let first = Some(item);
-            let (last, rest) = Item::read(row)?;
-            return Some((Self { first, sign, last }, rest.strip_prefix("</mrow>")?));
+                signed = true;
+            } else {
+                factors += 1;
+                if factors > 8 {
+                    return None;
+                }
+            }
+            let (w, h, d) = item.size();
+            width += w;
+            height = height.max(h);
+            depth = depth.max(d);
+            rest = next;
         }
-        let (last, rest) = Item::read(input)?;
+        if last_sign || factors == 0 || factors == 1 && !signed {
+            return None;
+        }
+        let content = Content::Row(&row[..row.len() - rest.len()]);
         Some((
             Self {
-                first: None,
-                sign: None,
-                last,
+                content,
+                size: (width, height, depth),
             },
-            rest,
+            rest.strip_prefix("</mrow>")?,
         ))
     }
 
     pub(super) fn width(self) -> f32 {
-        self.first.map_or(0., |a| a.size().0)
-            + self.sign.map_or(0., Sign::advance)
-            + self.last.size().0
+        self.size.0
     }
 
     pub(super) fn height(self) -> f32 {
-        let h = self
-            .first
-            .map_or(0., |a| a.size().1)
-            .max(self.last.size().1);
-        if self.sign.is_some() {
-            h.max(3.33336)
-        } else {
-            h
-        }
+        self.size.1
+    }
+
+    pub(super) fn depth(self) -> f32 {
+        self.size.2
     }
 
     // TeX takes max(sub1, ht(script)-0.8*xheight) with sub1=1pt and
@@ -162,37 +148,20 @@ impl<'a> Label<'a> {
         }
     }
 
-    pub(super) fn depth(self) -> f32 {
-        let d = self
-            .first
-            .map_or(0., |a| a.size().2)
-            .max(self.last.size().2);
-        if self.sign.is_some() {
-            d.max(0.83336)
-        } else {
-            d
-        }
-    }
-
     pub(super) fn write(self, out: &mut String) {
-        if self.first.is_none() && self.sign.is_none() {
-            return match self.last {
-                Item::Single(c) => c.write(out),
-                number => number.write(out),
-            };
+        match self.content {
+            Content::Atom(Item::Single(g)) => g.write(out),
+            Content::Atom(item) => item.write(out),
+            Content::Row(mut rest) => {
+                out.push_str("<mrow>");
+                while !rest.is_empty() {
+                    let (item, next) = Item::read(rest).expect("validated script row");
+                    item.write(out);
+                    rest = next;
+                }
+                out.push_str("</mrow>");
+            }
         }
-        out.push_str("<mrow>");
-        if let Some(sign @ Sign::Prefix(_)) = self.sign {
-            sign.write(out);
-        }
-        if let Some(a) = self.first {
-            a.write(out);
-        }
-        if let Some(sign @ Sign::Between(_)) = self.sign {
-            sign.write(out);
-        }
-        self.last.write(out);
-        out.push_str("</mrow>");
     }
 }
 
@@ -204,6 +173,14 @@ mod tests {
         for (index, expected, depth) in [
             ("ij", 5.9037, 1.97221),
             ("ik", 6.53941, 1.06111),
+            ("ijk", 9.77527, 2.03332),
+            ("-ijk", 15.192, 2.03332),
+            ("abcd", 13.98447, 1.06111),
+            ("2n+1", 16.34863, 1.83336),
+            ("ij+1", 14.44551, 1.97221),
+            (r"-i\omega t", 15.51404, 1.83336),
+            (r"-2\pi i t", 18.64084, 1.83336),
+            (r"-i\theta j", 14.87949, 2.03332),
             ("12", 6.80566, 1.),
             ("001", 10.20849, 1.),
             ("0.5", 9.09735, 1.),
@@ -242,9 +219,24 @@ mod tests {
                     .unwrap();
                 assert!((7. * value - pt).abs() < 0.001, "{src} {html}");
             }
-            if index.as_bytes()[0].is_ascii_digit() {
+            if index.bytes().all(|c| c.is_ascii_digit() || c == b'.') {
                 assert!(html.contains(&format!("<mn>{index}</mn>")), "{html}");
             }
+        }
+    }
+
+    #[test]
+    fn product_labels_work_inside_existing_pairs_groups_and_roots() {
+        for (src, expected) in [
+            (r"$\frac{x_{ijk}}{y_j}$", "rm-frac-index"),
+            (r"$\frac{x_{ijk}^2}{y_j}$", "rm-frac-pair"),
+            (r"$\frac{|x|_{abcd}}{2}$", "rm-frac-abs"),
+            (r"$\frac{|x|_{ijk}^2}{2}$", "rm-frac-pair"),
+            (r"$\frac{1}{\sqrt{x^2+y_{ijk}^2}}$", "rm-script-root"),
+            (r"$\frac{1+\sqrt{x^2+y^{n+2k}}}{2a}$", "rm-script-root"),
+        ] {
+            let html = &render(src, true)[0].html;
+            assert!(html.contains(expected), "{src} {html}");
         }
     }
 
@@ -310,12 +302,15 @@ mod tests {
     }
 
     #[test]
-    fn leave_nested_labels_longer_rows_and_manual_spacing_untouched() {
+    fn leave_nested_labels_unbounded_rows_and_manual_spacing_untouched() {
         for src in [
             r"$\frac{x_{i\!j}}1$",
-            r"$\frac{x_{ijk}}1$",
-            r"$\frac{x_{-ijk}}1$",
+            r"$\frac{x_{abcdefghi}}1$",
+            r"$\frac{x_{-abcdefghi}}1$",
             r"$\frac{x_{-i+j}}1$",
+            r"$\frac{x_{ijk-}}1$",
+            r"$\frac{x_{--ijk}}1$",
+            r"$\frac{x_{i+j+k}}1$",
             r"$\frac{x_{-i\,j}}1$",
             r"$\frac{x_{i_j}}1$",
             r"$\frac{x_{i\cdot j}}1$",
