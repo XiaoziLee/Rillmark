@@ -32,8 +32,20 @@ function pairPanel(panel){
 }
 (()=>{
   const sessions=new WeakMap();
-  function blockBounds(field,at){
-    if(state.raw||active.inlineEquation||streamSelection.current)return;
+  function blockBounds(field,at,keyAt=at){
+    if(state.raw||streamSelection.current)return;
+    const row=active.inlineEquation;
+    if(row){
+      // Only the confirmed TeX body owns its brackets. A stale preview
+      // must never consume prose or the ')' of the closing delimiter.
+      const value=field.value,cache=active.inlineCache;
+      if(cache?.value!==value||!cache.rows.includes(row)||keyAt<row.start||at>row.end)return;
+      // A TeX escape such as \{ is literal, even next to an empty group.
+      let i=keyAt;
+      while(i>row.start&&value[i-1]==='\\')i--;
+      if((keyAt-i)%2===0)return row;
+      return;
+    }
     const block=active.block;
     let bounds;
     if(block.kind==='math'&&!sourceFragment(block))bounds=equationBounds(field.value);
@@ -43,7 +55,7 @@ function pairPanel(panel){
     }
     if(bounds&&bounds.start<=at&&at<=bounds.end)return bounds;
   }
-  // In a program or display equation, an existing closing bracket also
+  // In a program or equation, an existing closing bracket also
   // completes the argument after a reload, without creating a history entry.
   function blockBracket(e,field,at,key){
     if(!'()[]{}'.includes(key))return false;
@@ -76,7 +88,7 @@ function pairPanel(panel){
   }
   function blockBackspace(e,field,at){
     if(!at||!['()','[]','{}'].includes(field.value.slice(at-1,at+1)))return false;
-    const bounds=blockBounds(field,at);
+    const bounds=blockBounds(field,at,at-1);
     if(!bounds||at===bounds.start||at===bounds.end)return false;
     const pos=active.start+at;
     editCommands.record([pos,pos,'none'],[pos-1,pos-1,'none'],()=>
