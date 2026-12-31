@@ -46,7 +46,7 @@
     if(!neighbor)return skip();
     const left=backwards?neighbor:active.block,right=backwards?active.block:neighbor;
     if(mac&&removeRule(event,left,right,backwards))return true;
-    if(mac&&!backwards&&left.kind==='quote')return macQuotes.append(event,left,right);
+    if(mac&&!backwards&&left.kind==='quote')return macQuotes.append(event,left,right,heading(right));
     const head=heading(left);
     if(left.kind!=='paragraph'&&!head)return skip();
     const title=heading(right);
