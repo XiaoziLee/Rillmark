@@ -65,7 +65,7 @@
     const visible=head?left.start+head.end:a;
     const suffix=state.text.slice(visible,a);
     const at=backwards?b:visible;
-    let to=visible,replacement='';
+    let to=visible,replacement='',order;
     if(mac&&/^\n{4,}$/.test(gap)){
       // Even in a compressed run of empty paragraphs, one key removes
       // only one paragraph. Never erase all the off-screen line breaks.
@@ -77,8 +77,10 @@
       if(!plan||!(quote?plan.tag==='blockquote':['ul','ol'].includes(plan.tag)))return skip();
       if(left.start===left.end)to+=plan.rows[0].body;
       else{
-        const end=quote?macQuotes.firstEnd(right):right.end;
-        replacement=end==null?null:call({op:quote?'macQuoteTakeFirst':'macListTakeFirst',text:state.text.slice(b,end)});
+        const item=quote?null:macListStarts.pull(right,plan,text);
+        const end=quote?macQuotes.firstEnd(right):item?.end;
+        order=item?.order;
+        replacement=quote&&end!=null?call({op:'macQuoteTakeFirst',text:state.text.slice(b,end)}):item?.value;
         if(replacement==null){
           // Do not join an ambiguous subtree to the preceding text.
           event.preventDefault();return true;
@@ -110,9 +112,8 @@
       replacement=next+suffix;
     }
     event.preventDefault();
-    const replace=()=>replaceRange(a,b,replacement);
-    editCommands.record([at,at,'none'],[to,to,'none'],()=>structured&&right.kind==='quote'?
-      lineEndings.join(replace):replace());
+    editCommands.record([at,at,'none'],[to,to,'none'],()=>structured?
+      macListStarts.replace(a,b,replacement,order):replaceRange(a,b,replacement));
     draw(to);
     return true;
   }

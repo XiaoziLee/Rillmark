@@ -4,14 +4,14 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {runInNewContext}=require('node:vm');
 const {readFileSync}=require('node:fs');
-const source=['stream-store','segment-undo'].map(name=>readFileSync('ui/'+name+'.js','utf8')).join('\n');
+const source=['stream-store','mac-list-starts','segment-undo'].map(name=>readFileSync('ui/'+name+'.js','utf8')).join('\n');
 function fixture(mac=false){
   const ranges=[],directions=[],cells=[],readers=[];
   let window;
-  const pageEdits=new Map(),pageChanged=[],pageReset=[],hooks={key:[]},jumps=[],notices=[],spans=[];
+  const pageEdits=new Map(),pageChanged=[],pageReset=[],hooks={key:[],mount:[]},jumps=[],notices=[],spans=[];
   const events=[],streamInput={pending:false,hold(){events.push('hold')},cancel(){this.pending=false;events.push('cancel')}};
   const recorder=runInNewContext(source+'\npageHistory',{
-    __rillMac:mac,performance,TextEncoder,streamInput, hooks, pageEdits, pageChanged, pageReset,
+    resetHooks:[],__rillMac:mac,performance,TextEncoder,streamInput, hooks, pageEdits, pageChanged, pageReset,
     flow:{
       replayWindow:()=>window?.(pageEdits),
       jump:(p,end,edit,view,opt)=>{

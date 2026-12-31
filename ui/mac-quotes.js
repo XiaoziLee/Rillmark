@@ -155,7 +155,7 @@ const macQuotes=(()=>{
     let end=prose&&(state.dense||state.large)?flow.paragraphEnd(right):right.end;
     if(end==null||end-right.start>(prose?65536:8192))return;
     const text=state.text.slice(right.start,end);
-    let value;
+    let value,order;
     if(prose){
       if(projectContents.isMarker(state.text,right)||/\n[ \t]*\n/.test(text))return;
       value=text.replaceAll('\n','\n> ');
@@ -163,16 +163,14 @@ const macQuotes=(()=>{
       // Use the same UTF-16 body as heading selection. An underline or a
       // closing hash run belongs to the heading, never to the quote.
       value=text.slice(title.body,title.end);
-    }else if(right.kind==='list'&&!right.listPart?.previous){
-      const list=macBlocks.describe(text,right);
-      if(!list||!['ol','ul'].includes(list.tag)||list.rows[0].level||
-         list.rows.length===1&&right.listPart?.after)return;
-      value=call({op:'macListIntoQuote',text});
-      end=right.start+list.rows[0].end;
+    }else if(right.kind==='list'){
+      const pull=macListStarts.pull(right,macBlocks.describe(text,right),text);
+      if(!pull)return;
+      ({value,end,order}=pull);
     }
     if(value==null)return;
     const caret=[at,at,'none'];
-    editCommands.record(caret,caret,()=>lineEndings.join(()=>replaceRange(at,end,value)));
+    editCommands.record(caret,caret,()=>macListStarts.replace(at,end,value,order));
     draw(at);
   }
   // A selection starting at the exact end of one section owns its last

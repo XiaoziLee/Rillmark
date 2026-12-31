@@ -51,7 +51,11 @@ const pageHistory=(()=>{
     }
     while(undo.length>1&&units>8*1024*1024)units-=cost(undo.shift());
   }
-  pageChanged.push(record);
+  pageChanged.push(t=>{
+    if(!t)return;
+    record(t);
+    macListStarts.pages(undo.at(-1),t.changes);
+  });
   function checkpoint(){
     // Typing on opposite sides of a save is never a single undo unit, even
     // when the next character arrived within the usual coalescing interval.
@@ -400,6 +404,7 @@ const pageHistory=(()=>{
     if(backwards)checkpoint();
     const reader=flow.replayWindow();
     restoreEdits(pageEdits,target.changes,backwards?'before':'after');
+    macListStarts.replay(target,backwards);
     // Null keeps history replay out of the recorder. The affected pages
     // still tell the context index which earlier checkpoints remain valid.
     status();pageChanged.forEach(fn=>fn(null,target));

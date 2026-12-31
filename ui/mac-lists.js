@@ -47,6 +47,7 @@ const macLists=(()=>{
         last.list.after=true;last.list.task=task;
         if(number!=null)number=last.next;
       }else if(r.start===first&&mark===prior?.delimiter)number=prior.next;
+      if(number!=null&&!linked)number=macListStarts.number(r.start)??number;
       const list={number,length:stop-r.start,previous:linked?r.start-last.final:0,
         open:!lastPage&&r.blockEnd===text.length,following:0};
       last={list,block:r.blockStart,end:r.end,final,mark,next:number+count};
@@ -83,6 +84,8 @@ const macLists=(()=>{
     if(!depth&&from===body.length)return items;
   }
   function sections(block,run,selection){
+    const origin=macListStarts.number(block.start);
+    if(origin!=null)block.listStart=origin;
     const context=run?.list&&run.start===block.start&&run.list.length===block.end-block.start?run.list:null;
     if(!context&&block.end-block.start<128*3)return [block];
     const text=state.text.slice(block.start,block.end);
@@ -118,14 +121,14 @@ const macLists=(()=>{
       // must not acquire the wrong parent just to enable live editing.
       const plan=macBlocks.describe(source,block);
       if(!plan||plan.tag!==tag||plan.rows.filter(r=>!r.level&&!r.continuation).length!==limit-begin)return [block];
-      const number=tag==='ol'?(context?.number??parseInt(head,10))+begin:null;
+      const number=tag==='ol'?(origin??context?.number??parseInt(head,10))+begin:null;
       const opening=number==null?'<ul>\n':'<ol start="'+number+'">\n';
       const after=limit<rows.length||context?.after;
       const task=i=>/^<li>(?:\n<p>)?<input /.test(items[i]);
       const part={number,after,taskGap:after&&task(limit-1)&&(limit<rows.length?task(limit):context.task),
         loose:next-stop>1,previous:begin?from-rows[begin-1].index:context?.previous??0,
         remaining:text.length-stop,following:context?.following??0,open:context?.open};
-      result.push({...block,start:block.start+from,end:block.start+stop,listPart:part,
+      result.push({...block,start:block.start+from,end:block.start+stop,listPart:part,listStart:number,
         html:opening+items.slice(begin,limit).join('')+'</'+tag+'>\n'});
       begin=limit;
     }

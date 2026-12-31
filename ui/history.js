@@ -59,6 +59,7 @@ const ordinaryHistory=(()=>{
       undo.push({at,cut,add,typing,endings,selection:span,
         html:active?.htmlSource&&start===active.start&&end===active.end});
     }
+    macListStarts.splice(undo.at(-1),at,cut.length,add.length);
     lastAction=now;
     redo.length=0;
     if(!joint)cost+=units({cut,add,endings});
@@ -94,6 +95,7 @@ const ordinaryHistory=(()=>{
     if(backward)ordinaryHistory.checkpoint();
     const previous=state.text;
     lineEndings.apply(change.endings,backward);
+    macListStarts.replay(change,backward);
     state.text=previous.slice(0,at)+after+previous.slice(at+before.length);
     hooks.splice.forEach(fn=>fn(at,before.length,after.length));
     cost+=(backward?-1:1)*units(change);

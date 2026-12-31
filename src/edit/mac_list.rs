@@ -362,7 +362,7 @@ fn flat_first(s: &str) -> Option<(&str, &str, &str)> {
 
 /// Replace only through the first item's text. Keep the original source
 /// numbers and line endings of all siblings, including those off screen.
-pub(crate) fn into_quote(s: &str) -> Option<String> {
+pub(crate) fn take_first(s: &str) -> Option<String> {
     let (first, body, tail) = flat_first(s)?;
     if compact_child(first).is_some() || body.trim().is_empty() {
         return None;
@@ -373,16 +373,6 @@ pub(crate) fn into_quote(s: &str) -> Option<String> {
     } else {
         body.to_owned()
     })
-}
-
-/// Pull just the first flat item into a preceding paragraph or heading.
-pub(crate) fn take_first(s: &str) -> Option<String> {
-    let (first, body, tail) = flat_first(s)?;
-    if tail.is_empty() {
-        return Some(body.to_owned());
-    }
-    let rest = shift_siblings(tail, first, -1);
-    Some(format!("{body}\n\n{}", rest.trim_start_matches('\n')))
 }
 
 // Forward Delete is asymmetric with Backspace. It joins the next visible
@@ -827,36 +817,25 @@ mod tests {
     }
 
     #[test]
-    fn quote_pull_stops_before_the_original_list_tail() {
+    fn pulling_an_item_keeps_the_original_list_tail() {
         for (source, expected) in [
             ("8. 北\n9. 南\n10. 东", "北\n\n9. 南\n10. 东"),
+            ("1. 早\n2. 午\n3. 晚", "早\n\n2. 午\n3. 晚"),
+            ("9) 早\n10) 午\n11) 晚", "早\n\n10) 午\n11) 晚"),
+            ("8. 早\n1. 午\n1. 晚", "早\n\n1. 午\n1. 晚"),
             ("- [x] **甲**\n\n- [ ] 乙", "**甲**\n\n- [ ] 乙"),
+            ("- [x] 晨🌅\n- [ ] 夜", "晨🌅\n\n- [ ] 夜"),
+            ("- 甲\n\n- 乙", "甲\n\n- 乙"),
             ("* 岸🌿", "岸🌿"),
+            ("+ 尾项", "尾项"),
         ] {
             let end = source.find('\n').unwrap_or(source.len());
-            assert_eq!(into_quote(source).unwrap() + &source[end..], expected);
-        }
-        for s in ["- 甲\n  - 乙", "- - 子", "- a\n  b", "- [ ] ", "8.   "] {
-            assert!(into_quote(s).is_none(), "{s:?}");
+            assert_eq!(take_first(source).unwrap() + &source[end..], expected);
         }
     }
 
     #[test]
-    fn pulling_an_item_keeps_remaining_tasks_and_restarts_at_the_first_number() {
-        assert_eq!(
-            take_first("1. 早\n2. 午\n3. 晚").unwrap(),
-            "早\n\n1. 午\n2. 晚"
-        );
-        assert_eq!(
-            take_first("9) 早\n10) 午\n11) 晚").unwrap(),
-            "早\n\n9) 午\n10) 晚"
-        );
-        assert_eq!(
-            take_first("- [x] 晨🌅\n- [ ] 夜").unwrap(),
-            "晨🌅\n\n- [ ] 夜"
-        );
-        assert_eq!(take_first("- 甲\n\n- 乙").unwrap(), "甲\n\n- 乙");
-        assert_eq!(take_first("+ 尾项").unwrap(), "尾项");
+    fn do_not_pull_empty_or_ambiguous_items() {
         for s in [
             "正文",
             "- ",
@@ -864,8 +843,11 @@ mod tests {
             "- 甲\n  注",
             "- 甲\n\n\n- 乙",
             "  - 子",
+            "- - 子",
+            "- [ ] ",
+            "8.   ",
         ] {
-            assert!(take_first(s).is_none());
+            assert!(take_first(s).is_none(), "{s:?}");
         }
     }
 

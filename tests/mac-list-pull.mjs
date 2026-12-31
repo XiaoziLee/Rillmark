@@ -8,10 +8,10 @@ await test(async(p,k,f,q)=>{
     serialized(),active.start+el.selectionStart,el===document.activeElement,dirty]),[text,at,true,changed]);
   for(const [first,list,result] of [
     ['### 标题','- 第一项\n- 第二项','第一项\n\n- 第二项'],
-    ['正文','1. 早上\n2. 中午\n3. 晚上','早上\n\n1. 中午\n2. 晚上'],
+    ['正文','1. 早上\n2. 中午\n3. 晚上','早上\n\n2. 中午\n3. 晚上'],
     ['任务','- [x] 完成\n- [ ] 下一项','完成\n\n- [ ] 下一项'],
     ['开头🌅','- **唯一**','**唯一**'],
-    ['前','9. 甲\n10. 乙\n11. 丙','甲\n\n9. 乙\n10. 丙'],
+    ['前','9. 甲\n10. 乙\n11. 丙','甲\n\n10. 乙\n11. 丙'],
   ]){
     const tail='\n\n结尾',text=first+'\n\n'+list+tail,at=first.length;
     await open(text,at);await k.press('Delete');await check(first+result+tail,at);

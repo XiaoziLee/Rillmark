@@ -447,7 +447,7 @@ const macBlocks=(()=>{
     }
     const levels=[container];
     let listLevels;
-    if(plan.tag==='ol')container.start=active.block.listPart?.number??plan.rows[0].number;
+    if(plan.tag==='ol')container.start=active.block.listStart??active.block.listPart?.number??plan.rows[0].number;
     for(const row of plan.rows){
       if(row.listGap)continue;
       if(row.level!=null&&!row.list){
