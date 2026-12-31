@@ -167,7 +167,7 @@ const mathTools=(()=>{
         const hint=document.createElement('small');
         hint.textContent='候选 · Tab 补全 · Esc 取消';
         sample.append(hint);
-        preview.before(sample);
+        preview.before(sample);watchMacRules(sample);
       }
       const top=option.offsetTop;
       if(top<list.scrollTop)list.scrollTop=top;
@@ -213,7 +213,7 @@ const mathTools=(()=>{
       if(!math||math.querySelector('mtable')||!math.textContent.trim()||/^\\(?:smash|math[clr]lap)$/.test(command))continue;
       // One visual symbol is enough for entries such as alpha or infty.
       if(label===math.textContent)option.lastElementChild.hidden=true;
-      sample.replaceChildren(math);option.append(sample);
+      sample.replaceChildren(math);option.append(sample);watchMacRules(sample);
     }
   }
   function suggest(ui){
@@ -280,7 +280,7 @@ const mathTools=(()=>{
       preview.innerHTML=samples[i];
       option.append(preview,label);
     });
-    active.node.append(list);
+    active.node.append(list);watchMacRules(list);
     if(inline)macInlineFloat.menu(list);
     ui.trigger.setAttribute('aria-expanded','true');
     ui.field.setAttribute('aria-controls',list.id);

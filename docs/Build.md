@@ -140,7 +140,11 @@ In `\frac{1.20\times10^{-03}}{0.50^{+10}}`, check that the decimal zeros and exp
 
 Compare `\frac{e^{-2x}}{n}` and `\frac{e^{2-x}}{n}`. The sign changes position. In `\frac{x_i^{-0.5}}{\sqrt{e^{-0.50t}}}`, check that the decimal point is clear and the trailing zero survives export.
 
+On macOS, compare `\frac{f^{(n)}(0)}{n!}` and `\binom{n}{2}` at normal zoom. The fraction needs a visible bar and the binomial needs an empty gap. The screen test checks 15 sizes at eight vertical positions at both 1× and 2× pixel density. It also edits the second copy of a formula, undoes the change and checks print and HTML export.
+
 ```sh
+node --test tests/math-rules.cjs
+node tests/run.cjs --reuse --engine=webkit math-mac-rule-ink math-mac-inline-legible
 python3 -B tests/bench/verify-fractions.py
 node tests/run.cjs --reuse --engine=webkit math-fraction-indexed-surds math-fraction-root-ratios math-fraction-number-spacing
 node tests/run.cjs --reuse --engine=webkit math-fraction-operator-surds math-fraction-operators math-fraction-slash math-fraction-function-spacing

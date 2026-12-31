@@ -83,6 +83,7 @@ const watchMacFormula=(()=>{
       box.classList.remove('mac-tex-tight');
     }
     if(!math)return;
+    watchMacRules(math);
     prepareFont();
     watched.set(box,{math});observer.observe(box);queue(box);
   }

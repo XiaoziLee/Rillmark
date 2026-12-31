@@ -100,7 +100,7 @@ function inlineFormulaSpans(block,text,projection){
   const spans=[];
   let previous=0;
   for(const [i,{start,end,html}] of rows.entries()){
-    if(!Number.isInteger(start)||!Number.isInteger(end)||start>=end||rendered[i].outerHTML!==html)return null;
+    if(!Number.isInteger(start)||!Number.isInteger(end)||start>=end||sourceMathHTML(rendered[i])!==html)return null;
     const size=text[start-1]==='$'&&text[end]==='$'?1:
       text.slice(start-2,start)==='\\('&&text.slice(end,end+2)==='\\)'?2:0;
     const open=start-size,close=end+size;
@@ -304,7 +304,7 @@ function renderInlinePreview(field,row,exitCell){
     active.node.append(bar);
   }
   const preview=bar.querySelector('.inline-preview');
-  if(row.html)preview.innerHTML=row.html;
+  if(row.html){preview.innerHTML=row.html;watchMacRules(preview)}
   else if(row.commandStart)preview.textContent=row.start===row.end?'输入公式…':'输入 TeX 命令…';
   else showTexIssue(preview,field,row,row.issue);
   macInlineFloat?.watch(bar,exitCell?field:null);

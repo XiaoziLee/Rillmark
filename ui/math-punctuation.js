@@ -140,7 +140,7 @@ function retainMacInline(sheet,view,boxes,pictures,offsets,formulas){
     // The projection stores the parser's serialized MathML. Verify the
     // actual live tree against it, without parsing a throwaway copy.
     if(!a||!formulas.has(b)||a.childNodes.length!==1||
-       a.firstElementChild?.outerHTML!==formulas.get(b))return false;
+       sourceMathHTML(a.firstElementChild)!==formulas.get(b))return false;
     const left=edges(prior,a),right=edges(phrase,b);
     if(!left||!right||left[0]!==right[0]||left[1]!==right[1])return false;
     changes.set(box,{a,b});

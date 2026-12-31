@@ -19,7 +19,7 @@ const watchMacMathStrip=(()=>{
     if(!memory)views.set(block,memory=new Map());
     const index=slot(block,this);
     if(!this.scrollLeft)memory.delete(index);
-    else memory.set(index,{x:this.scrollLeft,html:this.querySelector('math').outerHTML});
+    else memory.set(index,{x:this.scrollLeft,html:sourceMathHTML(this.querySelector('math'))});
   }
   function fit(box){
     if(!box.isConnected||!box.firstElementChild){
@@ -35,7 +35,7 @@ const watchMacMathStrip=(()=>{
       }else if(!mounted.has(box)){
         const block=box.closest('.block'),memory=views.get(block);
         const saved=memory?.get(slot(block,box));
-        if(saved&&saved.html===box.querySelector('math').outerHTML)box.scrollLeft=saved.x;
+        if(saved&&saved.html===sourceMathHTML(box.querySelector('math')))box.scrollLeft=saved.x;
       }
     }
     mounted.add(box);edge(box);
@@ -77,6 +77,7 @@ const watchMacMathStrip=(()=>{
     });
   }
   function watch(box){
+    watchMacRules(box);
     stripTap(box);
     box.addEventListener('scroll',remember,{passive:true});
     observer.observe(box);observer.observe(box.firstElementChild);

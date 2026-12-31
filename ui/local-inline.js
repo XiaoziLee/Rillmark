@@ -409,7 +409,7 @@ const localInline=(()=>{
     if(edge&&sheet.layout?.source===field.value){
       const atom=edge.math.closest('.inline-typeset-math');
       const run=sheet.layout.runs.find(r=>r.tag==='math'&&r.tail===offsets.get(atom));
-      if(!run||run.html!==edge.math.outerHTML)return;
+      if(!run||run.html!==sourceMathHTML(edge.math))return;
       const at=macMathEdgeOffset(edge,sheet.layout.source,run,sheet.layout.runs);
       if(at!=null)return {node:target,local:hit.offset??hit.startOffset,at};
       return;
@@ -575,7 +575,7 @@ const localInline=(()=>{
     if(!sheet||!active?.node.contains(sheet)||sheet.layout?.source!==active.field?.value||
        active.field.value!==state.text.slice(active.start,active.end))return;
     const run=sheet.layout.runs.find(r=>r.tag==='math'&&r.tail===offsets.get(atom));
-    if(run?.html===math.outerHTML)return run;
+    if(run?.html===sourceMathHTML(math))return run;
   }
   // Only a painted token is a single Shift-arrow stop. The same source
   // can be visible as literal text inside code or in a TeX editing field.

@@ -4,6 +4,13 @@ import {test} from './browser.mjs';
 await test(async(p,k,f,q)=>{
   await p.addInitScript(()=>{window.__rillMac=true;window.ipc={postMessage(){}}});
   await p.reload();await q('body[data-ready]').waitFor();
+  const reading=formula=>formula.evaluate(async el=>{
+    // Both snapshots include the screen-specific fraction rule, applied
+    // before paint. Compare the complete DOM, including presentation.
+    await document.fonts.ready;
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    return el.outerHTML;
+  });
   const measure=async()=>p.evaluate(async()=>{
     await document.fonts.ready;
     for(let n=0;n<3;n++)await new Promise(done=>requestAnimationFrame(done));
@@ -34,7 +41,7 @@ await test(async(p,k,f,q)=>{
         paper.style.setProperty('--document-scale',String(scale));
       },{text,scale});
       const formula=q('#paper math').first();
-      const initial=await formula.evaluate(el=>el.outerHTML);
+      const initial=await reading(formula);
       await formula.click();
       const d=await measure();
       assert.deepEqual(d.digits.map(n=>n>.95),full,tex+JSON.stringify(d));
@@ -44,7 +51,7 @@ await test(async(p,k,f,q)=>{
       assert.ok(Math.abs(changed.next-d.next)<1&&changed.focus&&changed.fits);
       await k.press('Meta+z');await k.press('Escape');
       assert.deepEqual(await p.evaluate(()=>[serialized(),dirty]),[text,false]);
-      assert.equal(await formula.evaluate(el=>el.outerHTML),initial);
+      assert.equal(await reading(formula),initial);
     }
   }
 });
