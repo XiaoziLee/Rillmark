@@ -58,6 +58,45 @@ fn split_heading(s: &str, a: usize, b: usize, begin: usize) -> Option<Edit> {
     .ok()
 }
 
+/// Only return the insertion. Keeping both sides of the selection outside
+/// the edit also keeps every pre-existing physical line ending in place.
+pub(crate) fn paste(s: &str, start: usize, end: usize, text: &str) -> Option<String> {
+    let (a, b) = (byte(s, start)?, byte(s, end)?);
+    let begin = s[..a].rfind('\n').map_or(0, |i| i + 1);
+    let stop = s[a..].find('\n').map_or(s.len(), |i| a + i);
+    if b < a || b > stop || !text.contains('\n') || text.contains('\r') {
+        return None;
+    }
+    let line = &s[begin..stop];
+    let rest = line.trim_start_matches("> ");
+    let bare = rest == ">" && a == stop;
+    let depth = (line.len() - rest.len()) / 2 + usize::from(bare);
+    if !(1..=6).contains(&depth) || a < begin + line.len() - rest.len() {
+        return None;
+    }
+    let body = text.trim_matches('\n');
+    if body.is_empty() {
+        return None;
+    }
+    let prefix = "> ".repeat(depth);
+    let mut out = String::with_capacity(body.len());
+    if bare {
+        out.push(' ');
+    }
+    for (i, row) in body.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+            out.push_str(if row.is_empty() {
+                prefix.trim_end()
+            } else {
+                &prefix
+            });
+        }
+        out.push_str(row);
+    }
+    Some(out)
+}
+
 pub(crate) fn enter(s: &str, start: usize, end: usize, soft: bool) -> Result<Edit, String> {
     let a = byte(s, start).ok_or("光标不在字符边界")?;
     let b = byte(s, end).ok_or("光标不在字符边界")?;
@@ -192,6 +231,24 @@ pub(crate) fn backspace(s: &str, at: usize) -> Option<Edit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pasted_lines_inherit_only_the_quote_depth_of_the_caret() {
+        let s = "> Start\n> > 🌱AB\n> End";
+        let a = units("> Start\n> > 🌱");
+        assert_eq!(
+            paste(s, a, a + 1, "\n甲\n\n乙\n").as_deref(),
+            Some("甲\n> >\n> > 乙")
+        );
+        assert_eq!(paste(">", 1, 1, "a\nb").as_deref(), Some(" a\n> b"));
+        assert_eq!(paste("> ", 2, 2, "> A\n> B").as_deref(), Some("> A\n> > B"));
+        for (start, end) in [(a - 1, a), (a, a - 2), (a, a + 3), (1, 2)] {
+            assert!(paste(s, start, end, "a\nb").is_none());
+        }
+        for text in ["", "\n\n", "a", "a\r\nb"] {
+            assert!(paste(s, a, a, text).is_none());
+        }
+    }
+
     #[test]
     fn quoted_headings_copy_the_level_only_for_a_split() {
         for soft in [false, true] {

@@ -318,6 +318,9 @@ fn run(q: Request) -> Result<Value, String> {
         ))),
         "macQuoteTakeFirst" => Ok(json!(edit::mac_quote::take_first(&q.text))),
         "macQuoteBackspace" => Ok(json!(edit::mac_quote::backspace(&q.text, q.start))),
+        "macQuotePaste" => Ok(json!(edit::mac_quote::paste(
+            &q.text, q.start, q.end, &q.value
+        ))),
         "macQuoteEnter" => Ok(json!(edit::mac_quote::enter(
             &q.text,
             q.start,
