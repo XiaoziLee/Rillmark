@@ -624,7 +624,14 @@ function draw(pos=null,end=pos,opt={}){
 function finish(advance){
   if(state.readOnly||!active||state.raw)return;
   const pos=active.end;
-  if(!advance){state.caret=pos;if(!restoreParagraph())draw();return}
+  if(!advance){
+    state.caret=pos;
+    if(!restoreParagraph())draw();
+    // Removing the selected textarea in WebKit may leave the document
+    // selection collapsed without delivering a selectionchange event.
+    documentStats.leaveEditor();
+    return;
+  }
   const tail=state.text.slice(pos);
   if(!tail.startsWith('\n\n')){
     replaceActive(state.text.slice(active.start,pos)+(tail.startsWith('\n')?'\n':'\n\n'));

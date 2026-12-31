@@ -294,5 +294,8 @@ const documentStats = (() => {
     hooks.changes.push(() => close());
   });
   document.addEventListener('selectionchange',schedule);
-  return {pageStatus,schedule};
+  function leaveEditor(){
+    if(selected&&macSelection())schedule();
+  }
+  return {pageStatus,schedule,leaveEditor};
 })();
