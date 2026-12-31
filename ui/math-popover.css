@@ -39,7 +39,9 @@
   #paper .mac-tex-draft:is(:hover,:focus-visible) .mac-tex-unknown{text-decoration:underline}
   #paper .mac-tex-float .tex-retained{display:none}
   #paper .mac-tex-float .mac-formula-actions{display:flex;align-items:center;padding-right:4px}
-  #paper .mac-tex-float:not(:hover,:focus-within) .mac-formula-actions:not(:has(.math-steps:not([hidden]))){
+  /* An error is a clickable target. Reserve its actions from the
+     first frame so hovering cannot recenter it under a template button. */
+  #paper .mac-tex-float:not(:hover,:focus-within,:has(.tex-issue)) .mac-formula-actions:not(:has(.math-steps:not([hidden]))){
     position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
   }
   #paper .mac-tex-float .mac-formula-actions button{font:12px var(--text);padding:4px;white-space:nowrap}
