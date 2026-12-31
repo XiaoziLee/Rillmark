@@ -293,6 +293,10 @@ try{
     const {macGiBDrag}=await import('./mac-gib-drag.mjs');
     await macGiBDrag(exercise);
     console.log(checks,'Mac GiB page-spanning drag edits, deletion, undo, IME, delayed saves and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_QUOTE_JOINS_ONLY==='1'){
+    const {macGiBQuoteJoins}=await import('./mac-gib-quote-joins.mjs');
+    await macGiBQuoteJoins(exercise);
+    console.log(checks,'Mac GiB quote joins, soft breaks, titles, numbered siblings, delayed saves and full disk checks passed');
   }else if(process.env.RILLMARK_MAC_GIB_QUOTES_ONLY==='1'){
     const {macGiBQuotes}=await import('./mac-gib-lists.mjs');
     await macGiBQuotes(exercise);
