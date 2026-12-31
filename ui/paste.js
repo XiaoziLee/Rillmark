@@ -38,6 +38,21 @@ function richPasteEdit(clip,text='',start=0,end=0){
     return call({op:'edit',action:'pasteHtml',text,start,end,value:pasteTree(html)});
   }catch{/* Unsupported or oversized content stays plain. */}
 }
+// A suffix glued to a table's last pipe can become a hidden extra cell.
+// Only make a paragraph for it after a verified, complete Markdown block.
+// Source mode and explicit plain paste keep their literal splice.
+function separatePasteSuffix(field,start,end,value){
+  if(end===field.value.length||field.value[end]==='\n'||value.endsWith('\n\n')||
+     start+value.length>65536||!/[|$\x60~\\]/.test(value))return value;
+  const text=field.value.slice(0,start)+value;
+  const last=call({op:'render',text,inline:state.inline,tags:equationTags}).at(-1);
+  const lf=value.endsWith('\n');
+  if(!last||last.start<start||last.end<text.length-Number(lf))return value;
+  const source=text.slice(last.start,last.end);
+  if(last.kind==='table'||last.kind==='math'&&equationBounds(source)||last.kind==='code'&&completeFence(source))
+    return value+(lf?'\n':'\n\n');
+  return value;
+}
 // A textarea can only restyle its own block. Reparse a multiline splice
 // before the next keystroke so the caret belongs to its final paragraph.
 function pasteMacBlocks(e,clip,start,end){
@@ -61,6 +76,7 @@ function pasteMacBlocks(e,clip,start,end){
     text=call({op:'macQuotePaste',text:field.value,start,end,value:text});
     if(text==null)return;
   }else if(block.kind==='quote'||block.kind==='list')return;
+  else text=separatePasteSuffix(field,start,end,text);
   if(field.maxLength>=0&&field.value.length-end+start+text.length>field.maxLength)return;
   const from=active.start+start,to=active.start+end;
   const macEdge=end===field.value.length&&(to===state.text.length||state.text[to]==='\n')?'paste':undefined;
