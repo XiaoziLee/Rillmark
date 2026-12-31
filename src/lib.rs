@@ -158,10 +158,22 @@ fn run(q: Request) -> Result<Value, String> {
         }
         "streamEdit" => {
             let pages: Vec<_> = q.pages.into_iter().map(stream::Page::from).collect();
-            let edit = if q.action == "join" {
-                stream::edit_with_endings(&pages, q.start, q.end, &q.value, true)
-            } else {
-                stream::edit(&pages, q.start, q.end, &q.value)
+            let edit = match q.action.as_str() {
+                "join" => stream::edit_with_endings(
+                    &pages,
+                    q.start,
+                    q.end,
+                    &q.value,
+                    stream::Breaks::FromEnd,
+                ),
+                "insertBreak" => stream::edit_with_endings(
+                    &pages,
+                    q.start,
+                    q.end,
+                    &q.value,
+                    stream::Breaks::Insert(q.row),
+                ),
+                _ => stream::edit(&pages, q.start, q.end, &q.value),
             };
             Ok(json!(edit?))
         }

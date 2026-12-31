@@ -139,7 +139,14 @@ fn append(output: &mut String, part: &str) {
     output.push_str(part);
 }
 
-fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, keep_tail: bool) -> Vec<Page> {
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Breaks {
+    FromStart,
+    FromEnd,
+    Insert(usize),
+}
+
+fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, policy: Breaks) -> Vec<Page> {
     let mut result = Vec::new();
     for i in a.index..=b.index {
         let original = &pages[i];
@@ -151,7 +158,7 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, keep_tail: bool) ->
             // A paragraph join discards a leading gap but may also
             // rewrite prefixes on the following lines. Those lines
             // still own their original physical separators.
-            let skip = if keep_tail {
+            let skip = if policy == Breaks::FromEnd {
                 selected(pages, a, b)
                     .flat_map(endings)
                     .count()
@@ -163,11 +170,15 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, keep_tail: bool) ->
             let mut last = None;
             let mut parts = value.split('\n');
             text.push_str(parts.next().unwrap());
-            for part in parts {
-                let eol = removed
-                    .next()
-                    .or(last)
-                    .unwrap_or_else(|| nearby_ending(pages, a));
+            for (index, part) in parts.enumerate() {
+                let eol = if policy == Breaks::Insert(index) {
+                    last.unwrap_or_else(|| nearby_ending(pages, a))
+                } else {
+                    removed
+                        .next()
+                        .or(last)
+                        .unwrap_or_else(|| nearby_ending(pages, a))
+                };
                 last = Some(eol);
                 append(&mut text, eol);
                 text.push_str(part);
@@ -189,7 +200,7 @@ fn splice(pages: &[Page], a: Cursor, b: Cursor, value: &str, keep_tail: bool) ->
 /// Replace an LF-normalized UTF-16 range, including a whole textarea value
 /// sent after IME composition. Preserve matching edges on their original pages.
 pub fn edit(pages: &[Page], start: usize, end: usize, value: &str) -> Result<Edit, String> {
-    edit_with_endings(pages, start, end, value, false)
+    edit_with_endings(pages, start, end, value, Breaks::FromStart)
 }
 
 pub(crate) fn edit_with_endings(
@@ -197,7 +208,7 @@ pub(crate) fn edit_with_endings(
     start: usize,
     end: usize,
     value: &str,
-    keep_tail: bool,
+    mut policy: Breaks,
 ) -> Result<Edit, String> {
     if pages.is_empty()
         || pages
@@ -230,12 +241,27 @@ pub(crate) fn edit_with_endings(
                 caret,
             });
         }
-        let prefix: usize = old
+        let mut prefix: usize = old
             .chars()
             .zip(value.chars())
             .take_while(|(x, y)| x == y)
             .map(|(ch, _)| ch.len_utf8())
             .sum();
+        // A split can share the next line's entire prefix ("2. ").
+        // Never let common-edge trimming assign the existing separator
+        // to the new item, even when several following numbers change.
+        let mut limit = value.len();
+        if let Breaks::Insert(row) = policy {
+            if let Some((at, _)) = value.match_indices('\n').nth(row)
+                && old.matches('\n').count() + 1 == value.matches('\n').count()
+            {
+                prefix = prefix.min(at);
+                limit = value.len() - at - 1;
+                policy = Breaks::Insert(row - value[..prefix].matches('\n').count());
+            } else {
+                policy = Breaks::FromStart;
+            }
+        }
         let suffix: usize = old[prefix..]
             .chars()
             .rev()
@@ -243,6 +269,7 @@ pub(crate) fn edit_with_endings(
             .take_while(|(x, y)| x == y)
             .map(|(ch, _)| ch.len_utf8())
             .sum();
+        let suffix = suffix.min(limit);
         if prefix + suffix > 0 {
             let head = value[..prefix].encode_utf16().count();
             let tail = value[value.len() - suffix..].encode_utf16().count();
@@ -251,7 +278,7 @@ pub(crate) fn edit_with_endings(
         }
     }
     Ok(Edit {
-        pages: splice(pages, a, b, replacement, keep_tail),
+        pages: splice(pages, a, b, replacement, policy),
         caret,
     })
 }
@@ -343,7 +370,7 @@ mod tests {
             .encode_utf16()
             .count();
         let target = "HeadNorth🌊\nmoss\ndawn\n\n> End";
-        let result = edit_with_endings(&pages, 0, end, target, true).unwrap();
+        let result = edit_with_endings(&pages, 0, end, target, Breaks::FromEnd).unwrap();
         assert_eq!(
             result.pages,
             [page(7, "HeadNorth🌊\nmoss\r\ndawn\n"), page(8, "\r\n> End"),]
@@ -354,6 +381,40 @@ mod tests {
         let response: Value =
             serde_json::from_slice(&crate::exchange(request.to_string().as_bytes())).unwrap();
         assert_eq!(response, json!({"ok":result}));
+    }
+
+    #[test]
+    fn inserted_list_rows_do_not_borrow_the_next_siblings_line_ending() {
+        let pages = [page(4, "1. A\r\n2. "), page(5, "B\n3. C\r\n4. D")];
+        let old = visible(&pages);
+        for (row, target, expected) in [
+            (
+                0,
+                "1. A\n2. \n3. B\n4. C\n5. D",
+                "1. A\r\n2. \r\n3. B\n4. C\r\n5. D",
+            ),
+            (
+                1,
+                "1. A\n2. B\n3. \n4. C\n5. D",
+                "1. A\r\n2. B\r\n3. \n4. C\r\n5. D",
+            ),
+            (
+                1,
+                "8. A\n9. B\n10. \n11. C\n12. D",
+                "8. A\r\n9. B\r\n10. \n11. C\r\n12. D",
+            ),
+        ] {
+            let req = json!({"op":"streamEdit","action":"insertBreak","row":row,
+                "pages":pages,"start":0,"end":old.len(),"value":target});
+            let reply: Value =
+                serde_json::from_slice(&crate::exchange(req.to_string().as_bytes())).unwrap();
+            let mut all = pages.each_ref().map(|p| p.text.as_str());
+            for item in reply["ok"]["pages"].as_array().unwrap() {
+                let at = item["page"].as_u64().unwrap() as usize - 4;
+                all[at] = item["text"].as_str().unwrap();
+            }
+            assert_eq!(all.concat(), expected);
+        }
     }
 
     #[test]

@@ -1,7 +1,14 @@
 // Textareas expose LF. Only mixed ordinary documents need one code per
 // logical break. The first original separator remains the insertion default.
 const lineEndings=(()=>{
-  let replacement,joining=false;
+  let replacement,joining=false,insertAt;
+  // When Return also rewrites several markers, the text diff alone cannot
+  // distinguish the inserted separator from the existing ones.
+  function insert(at,run){
+    const previous=insertAt;
+    insertAt=at;
+    try{return run()}finally{insertAt=previous}
+  }
   // Joining a paragraph can remove a leading gap and strip several
   // continuation markers at once. Surviving breaks belong to the tail.
   function join(run){
@@ -44,6 +51,8 @@ const lineEndings=(()=>{
     }
     const from=count(cut),to=count(add);
     if(from===to)return;
+    if(insertAt!=null&&to===from+1)
+      return {at:count(state.text,insertAt),cut:'',add:pack(fileInfo.ending)};
     // Keep separators shared by both versions, then splice only the
     // surplus. Never store the whole document's separator map in history.
     const at=count(state.text,start)+(joining&&from>to?0:Math.min(from,to));
@@ -56,5 +65,5 @@ const lineEndings=(()=>{
     const [prev,next]=backward?[add,cut]:[cut,add];
     fileInfo.endings=order.slice(0,at)+next+order.slice(at+prev.length);
   }
-  return {read,plan,apply,withOrder,reordered,join,get joining(){return joining}};
+  return {read,plan,apply,withOrder,reordered,insert,get insertAt(){return insertAt},join,get joining(){return joining}};
 })();

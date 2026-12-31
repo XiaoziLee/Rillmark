@@ -645,7 +645,12 @@ const macBlocks=(()=>{
           event.preventDefault();finish(true);return true;
         }
         if(info?.row.list)return quoteListEdit(event,info,event.shiftKey?'soft':'enter');
-        if(info?.row.level!=null)return listBreak(event,info);
+        if(info?.row.level!=null){
+          const {row,at}=info;
+          if(!event.shiftKey&&row.number!=null&&!row.level&&row.end>row.body)
+            return lineEndings.insert(active.start+at,()=>listBreak(event,info));
+          return listBreak(event,info);
+        }
         if(info&&/^h[1-6]$/.test(info.plan.tag))return headingEnter(event,info);
         if(info?.row.heading&&info.at>=info.row.body&&info.f.selectionEnd<=info.row.end){
           const {at,f}=info,base=active.start;

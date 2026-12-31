@@ -953,7 +953,7 @@ const flow=(()=>{
   }
   function edit(start,end,value,typing){
     initialPlan=null;
-    const change=state.dense?null:store.edit(start,end,value,typing,lineEndings.joining);
+    const change=state.dense?null:store.edit(start,end,value,typing,lineEndings.joining,lineEndings.insertAt);
     // An emptied field and its successor share an offset. The live
     // section, not that shared position, owns the next insertion.
     const owner=start===end&&runs.find(r=>r.items?.includes(active.block))||runFor(start);
