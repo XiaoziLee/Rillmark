@@ -361,6 +361,10 @@ try{
     const {macGiBGrid}=await import('./mac-gib-grid.mjs');
     await macGiBGrid(exercise);
     console.log(checks,'Mac GiB grid edits, equations, late input, history and byte comparisons passed');
+  }else if(process.env.RILLMARK_MAC_GIB_READ_INPUT_ONLY==='1'){
+    const {macGiBReadInput}=await import('./mac-gib-read-input.mjs');
+    await macGiBReadInput(exercise);
+    console.log(checks,'Mac GiB edits after a pending disk jump, deferred save, undo, redo and reopening passed');
   }else if(process.env.RILLMARK_MAC_GIB_ONLY==='1'){
     const {macGiBScroll}=await import('./mac-gib-scroll.mjs');
     await macGiBScroll(exercise);
