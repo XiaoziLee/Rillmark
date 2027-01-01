@@ -991,12 +991,16 @@ const flow=(()=>{
       (locating||replay)&&(
       switching||owner!==active||source!==state.text||raw!==state.raw||
       a!==owner?.field?.selectionStart||b!==owner?.field?.selectionEnd);
+    const prior=loading;
     loading={first,count,id};
     try{
       if(mode==='adjacent')loading.motion={...scrollTrack(),...readingPosition(),source,owner,wheel:0,held:0};
       // Queue the visible bytes first, even on a host that dispatches IPC
       // in order. Start context in the same turn to keep both reads in flight.
-      const incoming=streamWindow.fetch(store,first,count);
+      // An arrow at the visible edge often requests the exact same
+      // bytes as the scroll prefetch. Only the new request can bind them.
+      const reuse=writer&&!pageEdits.size&&prior?.first===first&&prior.count===count;
+      const incoming=loading.incoming=(reuse&&prior.incoming)||streamWindow.fetch(store,first,count);
       const cold=first&&index&&!state.raw&&!index.get(first)&&(!desktop||!pageEdits.size);
       const context=cold?index.lookup(first).catch(()=>null):null;
       const deadline=performance.now()+80;
@@ -1202,7 +1206,7 @@ const flow=(()=>{
   }
   async function jump(point,to=point,edit=true,valid=()=>true,opt={}){
     if(!store||pageBusy||composing||streamInput.hold())return false;
-    let [first,count]=range(point.page);
+    let [first,count]=range(opt.macStep?.page??point.page);
     count=Math.max(count,to.page-first+1);
     const apply=records=>{
       if(!valid()||streamInput.hold())return;
@@ -1237,7 +1241,7 @@ const flow=(()=>{
     // Otherwise the first visible source unit can masquerade as file zero.
     const preceding=desktop&&window.__rillMac===true&&state.large&&!edit&&
       point.offset===0&&point.page>first&&point.page===head();
-    const missing=preceding||count>3&&(head()>first||tail()<first+count-1);
+    const missing=opt.macStep||preceding||count>3&&(head()>first||tail()<first+count-1);
     if(!missing&&store.local(point)!=null&&store.local(to)!=null){
       serial++;loading=null;
       // Undoing a deletion may have repopulated dozens of blank pages.
@@ -1257,7 +1261,7 @@ const flow=(()=>{
       }
       refreshReplay();
     }
-    const writer=opt.macEdge&&macReadInput.start();
+    const writer=(opt.macEdge||opt.macStep)&&macReadInput.start(opt.macStep?.key);
     const ok=await move(first,count,apply,edit?'edit':'locate',opt.replay,writer);
     // A failed read must also let the input method confirm its candidate
     // before offering the committed text for recovery.

@@ -85,6 +85,27 @@ const deferWindowDeletion=(()=>{
   };
 })();
 
+// A final LF may already be in this page while the first character
+// following it is still in flight. Keep the old caret as the anchor:
+// binding page+1 at offset zero would ignore indentation and columns.
+function macReadStep(key,at,body,first,last,total){
+  if(key==='arrowright'||key==='arrowdown'){
+    if(last+1<total&&(at===body.length||at===body.length-1&&body[at]==='\n'))
+      return {page:last+1,key:key==='arrowright'?'ArrowRight':'ArrowDown'};
+  }else if((key==='arrowleft'||key==='arrowup')&&!at&&first>0)
+    return {page:first-1,key:key==='arrowleft'?'ArrowLeft':'ArrowUp'};
+}
+function macStepOutside(key){
+  if(!state.large||!desktop||window.__rillMac!==true||state.readOnly||state.raw||
+     !active?.field||active.field!==document.activeElement||streamSelection.current)return false;
+  const {pieces,total}=flow.store;
+  const left=key==='arrowleft'||key==='arrowup';
+  const macStep=macReadStep(key,left?active.start:active.end,state.text,pieces[0].page,pieces.at(-1).page,total);
+  if(!macStep)return false;
+  flow.jump(flow.cursor(),undefined,true,undefined,{macStep});
+  return true;
+}
+
 // Native fields own selection inside their block. Cross a virtual boundary
 // using document offsets so that Backspace can never delete an unmounted span.
 function flowBoundary(key,field){
@@ -94,6 +115,7 @@ function flowBoundary(key,field){
   if(!left&&!right||left&&field.selectionStart||right&&field.selectionEnd!==field.value.length&&
      !(key!=='delete'&&active.block.kind==='heading'&&active.start+field.selectionEnd===macBlocks.last(active.block)))return false;
   if((key==='backspace'||key==='delete')&&deferWindowDeletion(field,left))return true;
+  if(macStepOutside(key))return true;
   const at=left?active.start:active.end;
   if(left&&at===0||right&&at===state.text.length){
     const {pieces,total}=flow.store;

@@ -3,11 +3,12 @@
 // the old field, on a different document, or before an IME commit.
 const macReadInput=(()=>{
   let current;
-  function start(){
+  function start(step){
     if(current||!state.large||!desktop||window.__rillMac!==true||composing||pageBusy||
        switching||state.raw||state.readOnly||streamSelection.current)return;
     const store=flow.store,source=state.text,origin=document.activeElement;
     const field=document.createElement('textarea'),actions=[];
+    if(step)actions.push({key:step});
     field.id='mac-read-input';
     field.setAttribute('aria-label','等待读取目标位置');
     field.spellcheck=false;
@@ -81,7 +82,7 @@ const macReadInput=(()=>{
       if(key==='Escape'||(metaKey||ctrlKey)&&!altKey&&!shiftKey&&key.toLowerCase()==='z'){
         event.preventDefault();event.stopPropagation();cancel();return;
       }
-      if(metaKey||ctrlKey||altKey||!['Backspace','Delete','Enter','Tab'].includes(key))return;
+      if(metaKey||ctrlKey||altKey||!['Backspace','Delete','Enter','Tab','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(key))return;
       event.preventDefault();event.stopPropagation();
       flush();actions.push({key,shiftKey});
     });
@@ -102,7 +103,31 @@ const macReadInput=(()=>{
     const field=document.activeElement;
     if(pageBusy||composing||switching||state.readOnly||field.readOnly||field.disabled||
        field!==active?.field&&!field.matches('.grid-editor :is(td,th) :is(input,textarea.mac-grid-lines)'))return false;
-    if(key&&!field.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,bubbles:true,cancelable:true})))return true;
+    const arrow=key?.startsWith('Arrow');
+    const from=arrow&&active?.start+field.selectionStart;
+    if(key&&!field.dispatchEvent(new KeyboardEvent('keydown',{key,shiftKey,bubbles:true,cancelable:true})))
+      return !arrow||!current&&!!active?.field&&active.start+active.field.selectionStart!==from;
+    if(arrow){
+      // A synthetic key has no browser default. After the pages join,
+      // a soft newline can be inside the same plain textarea. Measure
+      // just those two lines, using the normal editor's column helpers.
+      if(shiftKey||field!==active?.field)return false;
+      const left=key==='ArrowLeft',value=field.value,pos=field.selectionStart;
+      let at;
+      if(left||key==='ArrowRight'){
+        at=graphemeAt(value,pos-Number(left))?.[left?0:1];
+      }else{
+        const up=key==='ArrowUp';
+        const line=pos?value.lastIndexOf('\n',pos-1)+1:0;
+        const nl=up?line-1:value.indexOf('\n',pos);
+        if(nl<0)return false;
+        const column=sourceColumn(field,line);
+        if(Number.isFinite(column))at=edgeCodePosition(field,up?0:nl+1,up?nl:value.length,up,column);
+      }
+      if(at==null||at===pos)return false;
+      field.setSelectionRange(at,at);markCaret();styleField();showCaret();
+      return true;
+    }
     const back=key==='Backspace';
     if(key&&!back&&key!=='Delete')return false;
     const inputType=!key?'insertText':back?'deleteContentBackward':'deleteContentForward';

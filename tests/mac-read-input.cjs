@@ -58,3 +58,21 @@ test('Cancelling a jump detaches its save and late result without cancelling the
   assert.deepEqual(saves,[]);
   assert.deepEqual(recovered,[]);
 });
+
+test('Page stepping includes a trailing line terminator but never invents a neighbouring page',()=>{
+  const step=runInNewContext(readFileSync('ui/flow-keys.js','utf8')+'\nmacReadStep');
+  for(const key of ['arrowdown','arrowright']){
+    assert.equal(step(key,3,'end\n',0,1,3).page,2);
+    assert.equal(step(key,3,'end',0,1,3).page,2);
+    assert.equal(step(key,3,'end!',0,1,3),undefined);
+    assert.equal(step(key,3,'end\n\n',0,1,3),undefined);
+    assert.equal(step(key,3,'end\n',0,1,2),undefined);
+  }
+  for(const key of ['arrowup','arrowleft']){
+    assert.equal(step(key,0,'start',2,4,10).page,1);
+    assert.equal(step(key,0,'start',0,2,10),undefined);
+    assert.equal(step(key,1,'start',2,4,10),undefined);
+  }
+  assert.equal(step('delete',3,'end\n',0,1,3),undefined);
+  assert.equal(step('backspace',0,'start',2,4,10),undefined);
+});

@@ -1,7 +1,7 @@
 // Keep the preferred screen column while crossing editable paragraphs. Let
 // the textarea move between its own physical and wrapped lines. Only measure
 // the source and the immediate destination, never the whole manuscript.
-const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
+const {sameEditorRow,leaveFormulaAtColumn,sourceColumn,edgeCodePosition,codeColumn}=(()=>{
   let goal,passage;
   const reset=()=>{goal=passage=null};
   for(const event of ['pointerdown','beforeinput','input','compositionstart','resize'])window.addEventListener(event,reset,true);
@@ -38,8 +38,9 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     try{return run(point,height/2)}
     finally{mirror.remove()}
   }
-  function nearest(field,value,up,x){
+  function nearest(field,value,up,x,relative=false){
     return measure(field,value,(point,tolerance)=>{
+      if(relative)x+=point(0).x;
       const edge=up?value.length:0,y=point(edge).y;
       let best=edge,distance=Infinity,i=edge;
       // Stop when the first/last line ends, or when passing the desired X.
@@ -170,6 +171,9 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     const index=blocks.indexOf(active.block);
     if(index<0)return false;
     const neighbor=state.large||state.dense?flow.adjacent(active.block,up):blocks[index+(up?-1:1)];
+    if(!neighbor&&mac&&fixed==null&&macStepOutside(up?'arrowup':'arrowdown')){
+      event.preventDefault();return true;
+    }
     if(fixed!=null&&!macRanges.continues(active.block,neighbor,up))return false;
     if(macRule.pick(neighbor)){event.preventDefault();reset();return true}
     if(mac&&enterMacCode?.(neighbor,up)){event.preventDefault();reset();return true}
@@ -324,11 +328,30 @@ const {sameEditorRow,leaveFormulaAtColumn,codeColumn}=(()=>{
     }
     return true;
   }
+  // Formula and code cards have different padding. Keep the distance
+  // from the first visible character, independent of the blank field
+  // between them and of any opening delimiter on that same line.
+  function sourceColumn(field,start){
+    const at=field.selectionStart,text=field.value;
+    const base=at?text.lastIndexOf('\n',at-1)+1:0,nl=text.indexOf('\n',at);
+    return measure(field,text.slice(base,nl<0?text.length:nl),(point,tolerance)=>{
+      const caret=point(at-base),first=point(Math.max(0,start-base));
+      return Math.max(0,caret.x-(Math.abs(first.y-caret.y)<=tolerance?first:point(0)).x);
+    });
+  }
+  function edgeCodePosition(field,start,end,up,x){
+    const text=field.value;
+    const first=up?Math.max(start,text.lastIndexOf('\n',end-1)+1):start;
+    const nl=up?end:text.indexOf('\n',start);
+    const row=text.slice(first,nl<0?end:Math.min(end,nl));
+    const shift=nearest(field,row,up,x,true);
+    if(shift!=null)return first+shift;
+  }
   // Each side of a virtual code seam uses the same font, width, tab
   // stops and padding. Measure the target physical line, including wraps.
   function codeColumn(field,at,line,up){
     const x=measure(field,field.value,point=>point(at).x);
     if(Number.isFinite(x))return nearest(field,line,up,x);
   }
-  return {sameEditorRow,leaveFormulaAtColumn,codeColumn};
+  return {sameEditorRow,leaveFormulaAtColumn,sourceColumn,edgeCodePosition,codeColumn};
 })();
