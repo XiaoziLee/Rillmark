@@ -981,7 +981,7 @@ const flow=(()=>{
     if(change?.changes.length)pageChanged.forEach(fn=>fn(change,undefined,'field'));
     failure=null;
   }
-  async function move(first,count,fn,mode='scroll',replay=false){
+  async function move(first,count,fn,mode='scroll',replay=false,writer){
     const id=++serial;
     const locating=mode==='locate',owner=active,source=state.text,raw=state.raw;
     const a=owner?.field?.selectionStart,b=owner?.field?.selectionEnd;
@@ -1014,6 +1014,8 @@ const flow=(()=>{
         await Promise.race([context,new Promise(resolve=>setTimeout(resolve,deadline-performance.now()))]);
         if(stale())return false;
       }
+      if(writer?.wait())await writer.wait();
+      if(stale()||writer&&!writer.claim())return false;
       fn(records);
       return true;
     }catch(error){
@@ -1255,7 +1257,13 @@ const flow=(()=>{
       }
       refreshReplay();
     }
-    return move(first,count,apply,edit?'edit':'locate',opt.replay);
+    const writer=opt.macEdge&&macReadInput.start();
+    const ok=await move(first,count,apply,edit?'edit':'locate',opt.replay,writer);
+    // A failed read must also let the input method confirm its candidate
+    // before offering the committed text for recovery.
+    if(writer?.wait())await writer.wait();
+    writer?.finish(ok);
+    return ok;
   }
   function schedule(){if(!frame&&store)frame=requestAnimationFrame(update)}
   // An active table has cell inputs rather than an editor textarea. Keep

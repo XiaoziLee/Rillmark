@@ -9,6 +9,7 @@ const streamInput=(()=>{
     return pair&&replaced?pair.left+value+pair.right:value;
   }
   function cancel(){
+    if(macReadInput.current)return macReadInput.current.cancel();
     if(!pending)return;
     pending=null;
     notify('已取消等待读取的输入，未替换选区');
@@ -196,6 +197,10 @@ const streamInput=(()=>{
   // A committed replacement owns the selection until every original byte
   // has been read. Do not let navigation silently change its destination.
   function hold(){
+    if(macReadInput.current){
+      notify('正在读取目标位置，按 Esc 可取消');
+      return true;
+    }
     if(!pending)return false;
     if(!composing&&!document.querySelector('dialog[open]')){
       const target=document.getElementById('stream-selection');
@@ -205,6 +210,14 @@ const streamInput=(()=>{
     return true;
   }
   function deferSave(as,automatic){
+    const move=macReadInput.current;
+    if(move){
+      if(!automatic){
+        move.save=!!(as||move.save);
+        notify('跳转并应用输入后保存');
+      }
+      return true;
+    }
     if(document.querySelector('#stream-input-recovery[open]')){
       if(!automatic)notify('请先保留未应用的输入再保存');
       return true;
@@ -227,6 +240,6 @@ const streamInput=(()=>{
     }
     return true;
   }
-  return {replace,reserve,ready,cancel,interrupt,hold,deferSave,recover,get pending(){return !!pending},
+  return {replace,reserve,ready,cancel,interrupt,hold,deferSave,recover,get pending(){return !!pending||!!macReadInput.current},
     get recovering(){return !!document.querySelector('#stream-input-recovery[open]')}};
 })();

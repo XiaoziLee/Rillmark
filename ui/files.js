@@ -62,6 +62,7 @@ const resetHooks=[];
 let retryDraft=()=>{}, flushDraft=()=>{}, resumedDraft=()=>{}, draftReply=()=>{};
 function canReplaceDocument(){
   if(streamInput.recovering){notify('请先复制未应用的输入并关闭恢复窗口');return false}
+  if(macReadInput.current){notify('请等待读取目标位置，或按 Esc 取消');return false}
   if(desktop)return true;
   // The Web file can finish reading long after the picker returned,
   // including while an export or bulk change owns the page lock.
